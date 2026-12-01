@@ -2,7 +2,6 @@ package dk.ek.smartprojectplanner.service;
 
 import dk.ek.smartprojectplanner.exception.InvalidInputException;
 import dk.ek.smartprojectplanner.exception.NotFoundException;
-import dk.ek.smartprojectplanner.model.Project;
 import dk.ek.smartprojectplanner.model.SubProject;
 import dk.ek.smartprojectplanner.repository.ProjectRepository;
 import dk.ek.smartprojectplanner.repository.SubProjectRepository;
@@ -18,8 +17,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.LocalDate;
-import java.util.List;
-import java.util.Optional;
+
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -39,9 +37,6 @@ class SubProjectServiceTest {
     @Mock
     private SubProjectRepository subProjectRepository;
 
-    @Mock
-    private ProjectRepository projectRepository;
-
     @InjectMocks
     private SubProjectService subProjectService;
 
@@ -49,7 +44,7 @@ class SubProjectServiceTest {
 
     /**
      * Test of name being null, empty, whitespace og tab
-     * @param name
+     * @param name takes @NullAndEmptySource + manually added strings in
      */
     @ParameterizedTest
     @NullAndEmptySource
@@ -161,7 +156,7 @@ class SubProjectServiceTest {
 
     /**
      * Test creating subProject with Null, Empty, 0 or -1 as ProjectId, which is not allowed
-     * @param projectId
+     * @param projectId uses @Nullsource + @ValueSource to test for multiple things in one test
      */
     @ParameterizedTest
     @NullSource
