@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="da" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Dashboard')}"><title>Dashboard</title></head>
+<body>
+<div class="app">
+    <aside th:replace="~{fragments/page :: sidebar('dashboard')}"></aside>
+    <div class="app__main">
+        <header th:replace="~{fragments/page :: topbar(~{::crumbs})}">
+            <nav th:fragment="crumbs" aria-label="Brødkrummer">
+                <ol class="crumbs">
+                    <li><span class="crumbs__current" aria-current="page">Dashboard</span></li>
+                </ol>
+            </nav>
+        </header>
+        <main class="app__content page">
+            <div class="page__head">
+                <div>
+                    <h1 class="page__title">Overblik</h1>
+                    <p class="page__subtitle">Alle dine projekter samlet ét sted.</p>
+                </div>
+                <div class="page__actions"
+                     th:if="${session.userRole != null and session.userRole.name() == 'MANAGER'}">
+                    <a class="btn btn--primary" th:href="@{/projects/new}">+ Opret projekt</a>
+                </div>
+            </div>
+
+            <th:block th:if="${flash}"><p th:replace="~{fragments/layout :: flash(${flash})}"></p></th:block>
+
+            <!-- Key numbers. The projects come sorted by deadline, so the first one has the nearest deadline -->
+            <div class="stats">
+                <div class="stat">
+                    <span class="stat__label">Projekter</span>
+                    <span class="stat__value" th:text="${projects.size()}">3</span>
+                </div>
+                <div class="stat">
+                    <span class="stat__label">Nærmeste deadline</span>
+                    <span class="stat__value" th:if="${projects.isEmpty()}">–</span>
+                    <span class="stat__value" th:unless="${projects.isEmpty()}"
+                          th:text="${#temporals.format(projects[0].deadline, 'dd.MM.yyyy')}">28.05.2027</span>
+                    <span class="stat__hint" th:unless="${projects.isEmpty()}"
+                          th:text="${projects[0].name}">Nyt parcelhus</span>
+                </div>
+            </div>
+
+            <p class="text-muted" th:if="${projects.isEmpty()}">Du har ingen projekter endnu.</p>
+
+            <!-- One row per project. "Samlet tid" (US9) and "Dagligt behov" (US10) show "–" until they exist -->
+            <ul class="item-list" th:unless="${projects.isEmpty()}">
+                <li class="item" th:each="p : ${projects}">
+                    <div>
+                        <h2 class="item__title" th:text="${p.name}">Nyt parcelhus</h2>
+                        <p class="item__meta"
+                           th:text="|${#temporals.format(p.startDate, 'dd.MM.yyyy')} – ${#temporals.format(p.deadline, 'dd.MM.yyyy')}|">01.03.2027 – 28.05.2027</p>
+                    </div>
+                    <div class="item__hours">
+                        <span class="item__hours-value">–</span>
+                        <span class="item__hours-rate">Samlet tid</span>
+                    </div>
+                    <div class="item__hours">
+                        <span class="item__hours-value">–</span>
+                        <span class="item__hours-rate">Dagligt behov</span>
+                    </div>
+                </li>
+            </ul>
+        </main>
+        <footer th:replace="~{fragments/layout :: footer}"></footer>
+    </div>
+</div>
+</body>
+</html>

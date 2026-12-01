@@ -18,11 +18,13 @@
     </div>
 -->
 
-<!-- Sidebar: the main menu. active is 'projects' or 'employees'.
-     "Dashboard" (wireframe 02) is added here when the dashboard exists -->
+<!-- Sidebar: the main menu. active is 'dashboard', 'projects' or 'employees' -->
 <aside th:fragment="sidebar(active)" class="sidebar">
-    <a class="sidebar__brand" th:href="@{/projects}">Smart Project Planner</a>
+    <a class="sidebar__brand" th:href="@{/}">Smart Project Planner</a>
     <nav class="sidebar__nav" aria-label="Hovedmenu">
+        <a class="sidebar__link" th:href="@{/}"
+           th:classappend="${active == 'dashboard'} ? 'sidebar__link--active'"
+           th:aria-current="${active == 'dashboard'} ? 'page'">Dashboard</a>
         <a class="sidebar__link" th:href="@{/projects}"
            th:classappend="${active == 'projects'} ? 'sidebar__link--active'"
            th:aria-current="${active == 'projects'} ? 'page'">Projekter</a>
