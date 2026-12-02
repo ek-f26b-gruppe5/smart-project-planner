@@ -8,6 +8,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import static dk.ek.smartprojectplanner.TestData.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -35,7 +36,7 @@ class LoginInterceptorTest {
         // proves the interceptor let the request through to HomeController
 
         // Act + Assert
-        mockMvc.perform(get("/").sessionAttr("userId", 1).sessionAttr("userName", "Test"))
+        mockMvc.perform(get("/").sessionAttr("userId", MANAGER_ID).sessionAttr("userName", MANAGER_NAME))
                 .andExpect(redirectedUrl("/projects"));
     }
 

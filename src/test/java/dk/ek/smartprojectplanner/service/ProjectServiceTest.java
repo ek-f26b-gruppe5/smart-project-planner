@@ -17,6 +17,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.LocalDate;
 
+import static dk.ek.smartprojectplanner.TestData.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
@@ -24,10 +25,6 @@ import static org.mockito.Mockito.*;
 /** Unit tests for ProjectService: the repository is mocked. */
 @ExtendWith(MockitoExtension.class)
 class ProjectServiceTest {
-
-    private static final int MANAGER_ID = 1;
-    private static final LocalDate START = LocalDate.of(2027, 3, 1);
-    private static final LocalDate DEADLINE = LocalDate.of(2027, 5, 28);
 
     @Mock
     private ProjectRepository projectRepository;
@@ -57,10 +54,10 @@ class ProjectServiceTest {
     void create_creatorIsEmployee_throwsForbiddenAndSavesNothing() {
         // Arrange: valid input, so only the role can be the reason
         doThrow(new ForbiddenException(UserService.ACCESS_DENIED)).when(userService).requireManager(Role.EMPLOYEE);
-        Project form = form("Projekt", null, START, DEADLINE);
+        Project form = form(PROJECT_NAME, null, START, DEADLINE);
 
         // Act + Assert
-        assertThrows(ForbiddenException.class, () -> service.create(Role.EMPLOYEE, 2, form));
+        assertThrows(ForbiddenException.class, () -> service.create(Role.EMPLOYEE, EMPLOYEE_ID, form));
         verifyNoInteractions(projectRepository);
     }
 
@@ -71,10 +68,10 @@ class ProjectServiceTest {
     void create_creatorRoleNull_throwsForbidden() {
         // Arrange
         doThrow(new ForbiddenException(UserService.ACCESS_DENIED)).when(userService).requireManager(null);
-        Project form = form("Projekt", null, START, DEADLINE);
+        Project form = form(PROJECT_NAME, null, START, DEADLINE);
 
         // Act + Assert
-        assertThrows(ForbiddenException.class, () -> service.create(null, 1, form));
+        assertThrows(ForbiddenException.class, () -> service.create(null, MANAGER_ID, form));
         verifyNoInteractions(projectRepository);
     }
 
@@ -88,7 +85,7 @@ class ProjectServiceTest {
         Project form = form("", null, null, null);
 
         // Act + Assert
-        assertThrows(ForbiddenException.class, () -> service.create(Role.EMPLOYEE, 2, form));
+        assertThrows(ForbiddenException.class, () -> service.create(Role.EMPLOYEE, EMPLOYEE_ID, form));
     }
 
     /**
@@ -97,7 +94,7 @@ class ProjectServiceTest {
     @Test
     void create_manager_checksRoleThenSaves() {
         // Arrange
-        Project form = form("Projekt", null, START, DEADLINE);
+        Project form = form(PROJECT_NAME, null, START, DEADLINE);
 
         // Act
         service.create(Role.MANAGER, MANAGER_ID, form);
@@ -118,15 +115,15 @@ class ProjectServiceTest {
         when(projectRepository.save(any())).thenReturn(7);
 
         // Act
-        int id = service.create(Role.MANAGER, MANAGER_ID, form("  Nyt parcelhus  ", "  Byggeri ", START, DEADLINE));
+        int id = service.create(Role.MANAGER, MANAGER_ID, form("  " + PROJECT_NAME + "  ", "  " + PROJECT_DESCRIPTION + " ", START, DEADLINE));
 
         // Assert
         assertEquals(7, id);
         ArgumentCaptor<Project> saved = ArgumentCaptor.forClass(Project.class);
         verify(projectRepository).save(saved.capture());
         assertEquals(MANAGER_ID, saved.getValue().getManagerId());
-        assertEquals("Nyt parcelhus", saved.getValue().getName());
-        assertEquals("Byggeri", saved.getValue().getDescription());
+        assertEquals(PROJECT_NAME, saved.getValue().getName());
+        assertEquals(PROJECT_DESCRIPTION, saved.getValue().getDescription());
         assertEquals(START, saved.getValue().getStartDate());
         assertEquals(DEADLINE, saved.getValue().getDeadline());
     }
@@ -137,7 +134,7 @@ class ProjectServiceTest {
     @Test
     void create_blankDescription_savesNull() {
         // Arrange
-        Project form = form("Projekt", "   ", START, DEADLINE);
+        Project form = form(PROJECT_NAME, "   ", START, DEADLINE);
 
         // Act
         service.create(Role.MANAGER, MANAGER_ID, form);
@@ -205,7 +202,7 @@ class ProjectServiceTest {
     @Test
     void create_descriptionOneOverMaxLength_throwsAndSavesNothing() {
         // Arrange
-        Project form = form("Projekt", "a".repeat(ProjectService.MAX_DESCRIPTION_LENGTH + 1), START, DEADLINE);
+        Project form = form(PROJECT_NAME, "a".repeat(ProjectService.MAX_DESCRIPTION_LENGTH + 1), START, DEADLINE);
 
         // Act + Assert
         InvalidInputException e = assertThrows(InvalidInputException.class,
@@ -222,7 +219,7 @@ class ProjectServiceTest {
     @Test
     void create_missingStartDate_throwsAndSavesNothing() {
         // Arrange
-        Project form = form("Projekt", null, null, DEADLINE);
+        Project form = form(PROJECT_NAME, null, null, DEADLINE);
 
         // Act + Assert
         InvalidInputException e = assertThrows(InvalidInputException.class,
@@ -237,7 +234,7 @@ class ProjectServiceTest {
     @Test
     void create_missingDeadline_throwsAndSavesNothing() {
         // Arrange
-        Project form = form("Projekt", null, START, null);
+        Project form = form(PROJECT_NAME, null, START, null);
 
         // Act + Assert
         InvalidInputException e = assertThrows(InvalidInputException.class,
@@ -252,7 +249,7 @@ class ProjectServiceTest {
     @Test
     void create_deadlineOneDayBeforeStart_throwsAndSavesNothing() {
         // Arrange
-        Project form = form("Projekt", null, START, START.minusDays(1));
+        Project form = form(PROJECT_NAME, null, START, START.minusDays(1));
 
         // Act + Assert
         InvalidInputException e = assertThrows(InvalidInputException.class,

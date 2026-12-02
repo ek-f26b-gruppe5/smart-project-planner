@@ -8,6 +8,9 @@ import dk.ek.smartprojectplanner.model.User;
 import dk.ek.smartprojectplanner.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -19,6 +22,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.util.Optional;
 
+import static dk.ek.smartprojectplanner.TestData.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -75,7 +79,7 @@ class UserServiceTest {
 
         // Act + Assert
         ForbiddenException ex = assertThrows(ForbiddenException.class,
-                () -> service.createEmployee(Role.EMPLOYEE, "Anna", "anna@mail.dk", "hunter22"));
+                () -> service.createEmployee(Role.EMPLOYEE, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, VALID_PASSWORD));
 
         assertEquals(UserService.ACCESS_DENIED, ex.getMessage());
         verifyNoInteractions(repository, passwordEncoder);
@@ -90,13 +94,13 @@ class UserServiceTest {
 
         // Act + Assert
         assertThrows(ForbiddenException.class,
-                () -> service.createEmployee(null, "Anna", "anna@mail.dk", "hunter22"));
+                () -> service.createEmployee(null, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, VALID_PASSWORD));
 
         verifyNoInteractions(repository);
     }
 
     /**
-     * An employee with invalid input gets ForbiddenException, not a validation message.
+     * An employee with invalid input → ForbiddenException, not a validation message.
      */
     @Test
     void createEmployee_creatorIsEmployeeAndInputInvalid_throwsForbiddenNotInvalidInput() {
@@ -114,30 +118,185 @@ class UserServiceTest {
      */
     @Test
     void createEmployee_validInput_savesCleanedInputAsEmployeeWithHashedPassword() {
-        // Arrange
-        when(repository.findByEmail("anna@mail.dk")).thenReturn(Optional.empty());
+        // Arrange: messy input, and the e-mail is free
+        when(repository.findByEmail(NEW_EMPLOYEE_EMAIL)).thenReturn(Optional.empty());
 
         // Act
-        service.createEmployee(Role.MANAGER, "  Anna  ", "  ANNA@Mail.dk ", "hunter22");
+        service.createEmployee(Role.MANAGER, "  " + NEW_EMPLOYEE_NAME + "  ", "  " + NEW_EMPLOYEE_EMAIL.toUpperCase() + " ", VALID_PASSWORD);
 
         // Assert
         ArgumentCaptor<String> hash = ArgumentCaptor.forClass(String.class);
-        verify(repository).save(eq("Anna"), eq("anna@mail.dk"), hash.capture(), eq(Role.EMPLOYEE));
-        assertTrue(passwordEncoder.matches("hunter22", hash.getValue()));
+        verify(repository).save(eq(NEW_EMPLOYEE_NAME), eq(NEW_EMPLOYEE_EMAIL), hash.capture(), eq(Role.EMPLOYEE));
+        assertTrue(passwordEncoder.matches(VALID_PASSWORD, hash.getValue()));
+    }
+
+    /**
+     * A name of exactly 100 characters → accepted and saved.
+     */
+    @Test
+    void createEmployee_nameAtMaxLength_saves() {
+        // Arrange: a name exactly at the limit, and the e-mail is free
+        String maxLengthName = "a".repeat(UserService.MAX_NAME_LENGTH);
+        when(repository.findByEmail(NEW_EMPLOYEE_EMAIL)).thenReturn(Optional.empty());
+
+        // Act
+        service.createEmployee(Role.MANAGER, maxLengthName, NEW_EMPLOYEE_EMAIL, VALID_PASSWORD);
+
+        // Assert
+        verify(repository).save(eq(maxLengthName), anyString(), anyString(), eq(Role.EMPLOYEE));
+    }
+
+    /**
+     * A password of exactly 8 characters → accepted and saved.
+     */
+    @Test
+    void createEmployee_passwordAtMinLength_saves() {
+        // Arrange: a password exactly at the limit, and the e-mail is free
+        String eightChars = "a".repeat(UserService.MIN_PASSWORD_LENGTH);
+        when(repository.findByEmail(NEW_EMPLOYEE_EMAIL)).thenReturn(Optional.empty());
+
+        // Act
+        service.createEmployee(Role.MANAGER, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, eightChars);
+
+        // Assert
+        verify(repository).save(eq(NEW_EMPLOYEE_NAME), eq(NEW_EMPLOYEE_EMAIL), anyString(), eq(Role.EMPLOYEE));
     }
 
     // ---------- createEmployee: invalid input ----------
 
     /**
-     * A password under 8 characters → "Adgangskoden skal være mindst 8 tegn." and nothing saved.
+     * Name null, empty, spaces or a tab → "Skriv medarbejderens navn." and nothing saved.
+     */
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"   ", "\t"})
+    void createEmployee_nameMissing_throwsAndDoesNotSave(String name) {
+        // Arrange: a manager, everything valid except the name
+
+        // Act + Assert
+        InvalidInputException ex = assertThrows(InvalidInputException.class,
+                () -> service.createEmployee(Role.MANAGER, name, NEW_EMPLOYEE_EMAIL, VALID_PASSWORD));
+
+        assertEquals(UserService.NAME_REQUIRED, ex.getMessage());
+        verify(repository, never()).save(anyString(), anyString(), anyString(), any(Role.class));
+    }
+
+    /**
+     * A name of 101 characters (one over the limit) → "Navnet må højst være 100 tegn." and nothing saved.
      */
     @Test
-    void createEmployee_passwordTooShort_throwsAndDoesNotSave() {
+    void createEmployee_nameTooLong_throwsAndDoesNotSave() {
+        // Arrange: a name one character too long
+        String tooLongName = "a".repeat(UserService.MAX_NAME_LENGTH + 1);
+
+        // Act + Assert
+        InvalidInputException ex = assertThrows(InvalidInputException.class,
+                () -> service.createEmployee(Role.MANAGER, tooLongName, NEW_EMPLOYEE_EMAIL, VALID_PASSWORD));
+
+        assertEquals(UserService.NAME_TOO_LONG, ex.getMessage());
+        verify(repository, never()).save(anyString(), anyString(), anyString(), any(Role.class));
+    }
+
+    /**
+     * E-mail null, empty, spaces or a tab → "Skriv medarbejderens e-mail." and nothing saved.
+     */
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"   ", "\t"})
+    void createEmployee_emailMissing_throwsAndDoesNotSave(String email) {
+        // Arrange: a manager, everything valid except the e-mail
+
+        // Act + Assert
+        InvalidInputException ex = assertThrows(InvalidInputException.class,
+                () -> service.createEmployee(Role.MANAGER, NEW_EMPLOYEE_NAME, email, VALID_PASSWORD));
+
+        assertEquals(UserService.EMAIL_REQUIRED, ex.getMessage());
+        verify(repository, never()).save(anyString(), anyString(), anyString(), any(Role.class));
+    }
+
+    /**
+     * An e-mail of 256 characters (one over the limit, otherwise valid) → "E-mailen må højst være 255 tegn." and nothing saved.
+     */
+    @Test
+    void createEmployee_emailTooLong_throwsAndDoesNotSave() {
+        // Arrange: a valid-looking e-mail that is one character too long
+        String domain = "@example.com";
+        String tooLongEmail = "a".repeat(UserService.MAX_EMAIL_LENGTH + 1 - domain.length()) + domain;
+
+        // Act + Assert
+        InvalidInputException ex = assertThrows(InvalidInputException.class,
+                () -> service.createEmployee(Role.MANAGER, NEW_EMPLOYEE_NAME, tooLongEmail, VALID_PASSWORD));
+
+        assertEquals(UserService.EMAIL_TOO_LONG, ex.getMessage());
+        verify(repository, never()).save(anyString(), anyString(), anyString(), any(Role.class));
+    }
+
+    /**
+     * E-mails that don't match the format → "E-mailen er ikke gyldig." and nothing saved.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "nina.example.com",   // no @
+            "@example.com",       // nothing before @
+            "nina@@example.com",  // two @
+            "nina@example",      // no dot in the domain
+            "nina@.com",          // nothing between @ and the dot
+            "nina@example.",     // nothing after the dot
+            "ni na@example.com"   // space inside
+    })
+    void createEmployee_emailInvalidFormat_throwsAndDoesNotSave(String email) {
+        // Arrange: a manager, everything valid except the e-mail format
+
+        // Act + Assert
+        InvalidInputException ex = assertThrows(InvalidInputException.class,
+                () -> service.createEmployee(Role.MANAGER, NEW_EMPLOYEE_NAME, email, VALID_PASSWORD));
+
+        assertEquals(UserService.EMAIL_INVALID, ex.getMessage());
+        verify(repository, never()).save(anyString(), anyString(), anyString(), any(Role.class));
+    }
+
+    /**
+     * Password null or empty → "Skriv en adgangskode." and nothing saved.
+     */
+    @ParameterizedTest
+    @NullAndEmptySource
+    void createEmployee_passwordMissing_throwsAndDoesNotSave(String password) {
         // Arrange: a manager, everything valid except the password
 
         // Act + Assert
         InvalidInputException ex = assertThrows(InvalidInputException.class,
-                () -> service.createEmployee(Role.MANAGER, "Anna", "anna@mail.dk", "kort"));
+                () -> service.createEmployee(Role.MANAGER, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, password));
+
+        assertEquals(UserService.PASSWORD_REQUIRED, ex.getMessage());
+        verify(repository, never()).save(anyString(), anyString(), anyString(), any(Role.class));
+    }
+
+    /**
+     * A password well under 8 characters → "Adgangskoden skal være mindst 8 tegn." and nothing saved.
+     */
+    @Test
+    void createEmployee_passwordTooShort_throwsAndDoesNotSave() {
+        // Arrange: a manager, everything valid except the password is far too short
+
+        // Act + Assert
+        InvalidInputException ex = assertThrows(InvalidInputException.class,
+                () -> service.createEmployee(Role.MANAGER, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, "kort"));
+
+        assertEquals(UserService.PASSWORD_TOO_SHORT, ex.getMessage());
+        verify(repository, never()).save(anyString(), anyString(), anyString(), any(Role.class));
+    }
+
+    /**
+     * A password of 7 characters (one under the limit) → "Adgangskoden skal være mindst 8 tegn." and nothing saved.
+     */
+    @Test
+    void createEmployee_passwordOneUnderMinLength_throwsAndDoesNotSave() {
+        // Arrange: a password one character too short
+        String sevenChars = "a".repeat(UserService.MIN_PASSWORD_LENGTH - 1);
+
+        // Act + Assert
+        InvalidInputException ex = assertThrows(InvalidInputException.class,
+                () -> service.createEmployee(Role.MANAGER, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, sevenChars));
 
         assertEquals(UserService.PASSWORD_TOO_SHORT, ex.getMessage());
         verify(repository, never()).save(anyString(), anyString(), anyString(), any(Role.class));
@@ -148,31 +307,31 @@ class UserServiceTest {
      */
     @Test
     void createEmployee_emailAlreadyTaken_throwsAndDoesNotSave() {
-        // Arrange
-        User existing = new User(1, "Anna", "anna@mail.dk", "hash", Role.EMPLOYEE);
-        when(repository.findByEmail("anna@mail.dk")).thenReturn(Optional.of(existing));
+        // Arrange: the new employee is given an e-mail that an existing employee already has
+        User existing = new User(EMPLOYEE_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, "hash", Role.EMPLOYEE);
+        when(repository.findByEmail(EMPLOYEE_EMAIL)).thenReturn(Optional.of(existing));
 
         // Act + Assert
         InvalidInputException ex = assertThrows(InvalidInputException.class,
-                () -> service.createEmployee(Role.MANAGER, "Anna", "anna@mail.dk", "hunter22"));
+                () -> service.createEmployee(Role.MANAGER, NEW_EMPLOYEE_NAME, EMPLOYEE_EMAIL, VALID_PASSWORD));
 
         assertEquals(UserService.EMAIL_TAKEN, ex.getMessage());
         verify(repository, never()).save(anyString(), anyString(), anyString(), any(Role.class));
     }
 
     /**
-     * The e-mail is free when checked but taken when saved (two at once) → the database's error becomes "e-mail taken".
+     * The e-mail is free when checked but taken when saved (two at once) → "Der findes allerede en bruger med den e-mail."
      */
     @Test
     void createEmployee_emailTakenBetweenCheckAndSave_throwsEmailTaken() {
         // Arrange: findByEmail finds nothing, but the UNIQUE constraint rejects the INSERT
-        when(repository.findByEmail("anna@mail.dk")).thenReturn(Optional.empty());
+        when(repository.findByEmail(NEW_EMPLOYEE_EMAIL)).thenReturn(Optional.empty());
         doThrow(new DataIntegrityViolationException("Duplicate entry"))
                 .when(repository).save(anyString(), anyString(), anyString(), any(Role.class));
 
         // Act + Assert
         InvalidInputException ex = assertThrows(InvalidInputException.class,
-                () -> service.createEmployee(Role.MANAGER, "Anna", "anna@mail.dk", "hunter22"));
+                () -> service.createEmployee(Role.MANAGER, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, VALID_PASSWORD));
 
         assertEquals(UserService.EMAIL_TAKEN, ex.getMessage());
     }
@@ -184,12 +343,12 @@ class UserServiceTest {
      */
     @Test
     void login_correctPassword_returnsUser() {
-        // Arrange
-        User user = new User(1, "Anna", "anna@mail.dk", passwordEncoder.encode("hunter22"), Role.MANAGER);
-        when(repository.findByEmail("anna@mail.dk")).thenReturn(Optional.of(user));
+        // Arrange: a user with a known password
+        User user = new User(MANAGER_ID, MANAGER_NAME, MANAGER_EMAIL, passwordEncoder.encode(VALID_PASSWORD), Role.MANAGER);
+        when(repository.findByEmail(MANAGER_EMAIL)).thenReturn(Optional.of(user));
 
         // Act
-        User result = service.login("  ANNA@mail.dk ", "hunter22");
+        User result = service.login("  " + MANAGER_EMAIL.toUpperCase() + " ", VALID_PASSWORD);
 
         // Assert
         assertEquals(user, result);
@@ -200,22 +359,29 @@ class UserServiceTest {
      */
     @Test
     void login_wrongPassword_throws() {
-        // Arrange
-        User user = new User(1, "Anna", "anna@mail.dk", passwordEncoder.encode("hunter22"), Role.MANAGER);
-        when(repository.findByEmail("anna@mail.dk")).thenReturn(Optional.of(user));
+        // Arrange: a user with a known password
+        User user = new User(MANAGER_ID, MANAGER_NAME, MANAGER_EMAIL, passwordEncoder.encode(VALID_PASSWORD), Role.MANAGER);
+        when(repository.findByEmail(MANAGER_EMAIL)).thenReturn(Optional.of(user));
 
         // Act + Assert
         InvalidLoginException ex = assertThrows(InvalidLoginException.class,
-                () -> service.login("anna@mail.dk", "forkert1"));
+                () -> service.login(MANAGER_EMAIL, WRONG_PASSWORD));
 
         assertEquals(UserService.INVALID_LOGIN, ex.getMessage());
     }
 
-    /*
-     * Potential ideas for additional tests:
-     * boundary values: a password of exactly 7 and 8 characters, a name of exactly 100 and 101 characters
-     * equivalence classes: several invalid e-mails in one parameterized test
-     * missing input: null or blank fields
-     * security: an unknown e-mail gives the same message as a wrong password
+    /**
+     * An unknown e-mail → the same message as a wrong password, so it doesn't reveal which e-mails exist.
      */
+    @Test
+    void login_unknownEmail_throwsSameMessageAsWrongPassword() {
+        // Arrange: no user has this e-mail
+        when(repository.findByEmail(UNKNOWN_EMAIL)).thenReturn(Optional.empty());
+
+        // Act + Assert
+        InvalidLoginException ex = assertThrows(InvalidLoginException.class,
+                () -> service.login(UNKNOWN_EMAIL, VALID_PASSWORD));
+
+        assertEquals(UserService.INVALID_LOGIN, ex.getMessage());
+    }
 }

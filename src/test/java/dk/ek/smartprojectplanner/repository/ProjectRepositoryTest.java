@@ -8,9 +8,9 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.jdbc.Sql;
 
-import java.time.LocalDate;
 import java.util.List;
 
+import static dk.ek.smartprojectplanner.TestData.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** Integration tests for ProjectRepository against H2; h2init.sql resets the data before each test. */
@@ -28,21 +28,20 @@ class ProjectRepositoryTest {
     @Test
     void save_validProject_canBeFoundByReturnedIdWithAllFields() {
         // Arrange
-        Project project = new Project(null, 1, "Eksamen", "Gruppe 5",
-                LocalDate.of(2026, 11, 16), LocalDate.of(2026, 12, 16));
+        Project project = new Project(null, MANAGER_ID, PROJECT_NAME, PROJECT_DESCRIPTION, START, DEADLINE);
 
         // Act
         int id = projectRepository.save(project);
 
         // Assert
-        Project saved = projectRepository.findByManagerId(1).stream()
+        Project saved = projectRepository.findByManagerId(MANAGER_ID).stream()
                 .filter(p -> p.getId() == id)
                 .findFirst()
                 .orElseThrow(() -> new AssertionError("Saved project not found by its id " + id));
-        assertEquals("Eksamen", saved.getName());
-        assertEquals("Gruppe 5", saved.getDescription());
-        assertEquals(LocalDate.of(2026, 11, 16), saved.getStartDate());
-        assertEquals(LocalDate.of(2026, 12, 16), saved.getDeadline());
+        assertEquals(PROJECT_NAME, saved.getName());
+        assertEquals(PROJECT_DESCRIPTION, saved.getDescription());
+        assertEquals(START, saved.getStartDate());
+        assertEquals(DEADLINE, saved.getDeadline());
     }
 
     /**
@@ -51,14 +50,13 @@ class ProjectRepositoryTest {
     @Test
     void save_withoutDescription_storesNull() {
         // Arrange
-        Project project = new Project(null, 1, "Uden beskrivelse", null,
-                LocalDate.of(2027, 1, 1), LocalDate.of(2027, 2, 1));
+        Project project = new Project(null, MANAGER_ID, "Uden beskrivelse", null, START, DEADLINE);
 
         // Act
         int id = projectRepository.save(project);
 
         // Assert
-        Project saved = projectRepository.findByManagerId(1).stream()
+        Project saved = projectRepository.findByManagerId(MANAGER_ID).stream()
                 .filter(p -> p.getId() == id)
                 .findFirst()
                 .orElseThrow(() -> new AssertionError("Saved project not found by its id " + id));
@@ -66,18 +64,16 @@ class ProjectRepositoryTest {
     }
 
     /**
-     * Manager 1's list contains their project and not user 2's project.
+     * The manager's list contains their project and not the employee's project.
      */
     @Test
     void findByManagerId_onlyReturnsThatManagersProjects() {
         // Arrange
-        projectRepository.save(new Project(null, 1, "Mit projekt", null,
-                LocalDate.of(2027, 1, 1), LocalDate.of(2027, 2, 1)));
-        projectRepository.save(new Project(null, 2, "Andens projekt", null,
-                LocalDate.of(2027, 1, 1), LocalDate.of(2027, 2, 1)));
+        projectRepository.save(new Project(null, MANAGER_ID, "Mit projekt", null, START, DEADLINE));
+        projectRepository.save(new Project(null, EMPLOYEE_ID, "Andens projekt", null, START, DEADLINE));
 
         // Act
-        List<String> names = projectRepository.findByManagerId(1).stream()
+        List<String> names = projectRepository.findByManagerId(MANAGER_ID).stream()
                 .map(Project::getName)
                 .toList();
 
@@ -92,8 +88,7 @@ class ProjectRepositoryTest {
     @Test
     void save_unknownManager_isRejectedByForeignKey() {
         // Arrange
-        Project project = new Project(null, 999, "Forkert ejer", null,
-                LocalDate.of(2027, 1, 1), LocalDate.of(2027, 2, 1));
+        Project project = new Project(null, 999, "Forkert ejer", null, START, DEADLINE);
 
         // Act + Assert
         assertThrows(DataIntegrityViolationException.class, () -> projectRepository.save(project));
@@ -105,8 +100,7 @@ class ProjectRepositoryTest {
     @Test
     void save_deadlineBeforeStart_isRejectedByCheckConstraint() {
         // Arrange: the service stops this first; the database is the last line of defence
-        Project project = new Project(null, 1, "Baglæns", null,
-                LocalDate.of(2027, 2, 1), LocalDate.of(2027, 1, 1));
+        Project project = new Project(null, MANAGER_ID, "Baglæns", null, DEADLINE, START);
 
         // Act + Assert
         assertThrows(DataIntegrityViolationException.class, () -> projectRepository.save(project));

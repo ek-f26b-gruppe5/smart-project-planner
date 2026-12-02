@@ -12,9 +12,9 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
-import java.time.LocalDate;
 import java.util.List;
 
+import static dk.ek.smartprojectplanner.TestData.*;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasProperty;
 import static org.hamcrest.Matchers.is;
@@ -64,22 +64,22 @@ class ProjectControllerTest {
         // Arrange: nothing to stub; create returns 0, which the controller doesn't use
 
         // Act
-        mockMvc.perform(post(ProjectController.CREATE_PATH).sessionAttr("userId", 1)
+        mockMvc.perform(post(ProjectController.CREATE_PATH).sessionAttr("userId", MANAGER_ID)
                         .sessionAttr("userRole", Role.MANAGER)
-                        .param("name", "Nyt parcelhus")
-                        .param("description", "Byggeri")
-                        .param("startDate", "2027-03-01")
-                        .param("deadline", "2027-05-28"))
+                        .param("name", PROJECT_NAME)
+                        .param("description", PROJECT_DESCRIPTION)
+                        .param("startDate", START.toString())
+                        .param("deadline", DEADLINE.toString()))
                 // Assert
                 .andExpect(redirectedUrl(ProjectController.LIST_PATH))
                 .andExpect(flash().attribute(ProjectController.FLASH, ProjectController.CREATED));
 
         ArgumentCaptor<Project> form = ArgumentCaptor.forClass(Project.class);
-        verify(projectService).create(eq(Role.MANAGER), eq(1), form.capture());
-        assertEquals("Nyt parcelhus", form.getValue().getName());
-        assertEquals("Byggeri", form.getValue().getDescription());
-        assertEquals(LocalDate.of(2027, 3, 1), form.getValue().getStartDate());
-        assertEquals(LocalDate.of(2027, 5, 28), form.getValue().getDeadline());
+        verify(projectService).create(eq(Role.MANAGER), eq(MANAGER_ID), form.capture());
+        assertEquals(PROJECT_NAME, form.getValue().getName());
+        assertEquals(PROJECT_DESCRIPTION, form.getValue().getDescription());
+        assertEquals(START, form.getValue().getStartDate());
+        assertEquals(DEADLINE, form.getValue().getDeadline());
     }
 
     // ---------- Render a view (need the templates) ----------
@@ -90,12 +90,11 @@ class ProjectControllerTest {
     @Test
     void list_loggedIn_putsUsersProjectsInModel() throws Exception {
         // Arrange
-        List<Project> projects = List.of(new Project(5, 1, "Nyt parcelhus", null,
-                LocalDate.of(2027, 3, 1), LocalDate.of(2027, 5, 28)));
-        when(projectService.getProjects(1)).thenReturn(projects);
+        List<Project> projects = List.of(new Project(5, MANAGER_ID, PROJECT_NAME, PROJECT_DESCRIPTION, START, DEADLINE));
+        when(projectService.getProjects(MANAGER_ID)).thenReturn(projects);
 
         // Act + Assert
-        mockMvc.perform(get(ProjectController.LIST_PATH).sessionAttr("userId", 1))
+        mockMvc.perform(get(ProjectController.LIST_PATH).sessionAttr("userId", MANAGER_ID))
                 .andExpect(status().isOk())
                 .andExpect(view().name(ProjectController.LIST_VIEW))
                 .andExpect(model().attribute(ProjectController.PROJECTS, projects));
@@ -109,7 +108,7 @@ class ProjectControllerTest {
         // Arrange: logged in, nothing else
 
         // Act + Assert
-        mockMvc.perform(get(ProjectController.NEW_PATH).sessionAttr("userId", 1)
+        mockMvc.perform(get(ProjectController.NEW_PATH).sessionAttr("userId", MANAGER_ID)
                         .sessionAttr("userRole", Role.MANAGER))
                 .andExpect(status().isOk())
                 .andExpect(view().name(ProjectController.FORM_VIEW))
@@ -124,15 +123,15 @@ class ProjectControllerTest {
     @Test
     void create_ruleBroken_showsFormAgainWithMessageAndTypedValues() throws Exception {
         // Arrange
-        when(projectService.create(eq(Role.MANAGER), eq(1), any()))
+        when(projectService.create(eq(Role.MANAGER), eq(MANAGER_ID), any()))
                 .thenThrow(new InvalidInputException("Deadline kan ikke ligge før startdatoen."));
 
         // Act + Assert
-        mockMvc.perform(post(ProjectController.CREATE_PATH).sessionAttr("userId", 1)
+        mockMvc.perform(post(ProjectController.CREATE_PATH).sessionAttr("userId", MANAGER_ID)
                         .sessionAttr("userRole", Role.MANAGER)
                         .param("name", "Baglæns")
-                        .param("startDate", "2027-05-28")
-                        .param("deadline", "2027-03-01"))
+                        .param("startDate", DEADLINE.toString())
+                        .param("deadline", START.toString()))
                 .andExpect(status().isOk())
                 .andExpect(view().name(ProjectController.FORM_VIEW))
                 .andExpect(model().attribute(ProjectController.ERROR, "Deadline kan ikke ligge før startdatoen."))
@@ -147,11 +146,11 @@ class ProjectControllerTest {
         // Arrange: nothing to stub; the service must not be reached
 
         // Act + Assert
-        mockMvc.perform(post(ProjectController.CREATE_PATH).sessionAttr("userId", 1)
+        mockMvc.perform(post(ProjectController.CREATE_PATH).sessionAttr("userId", MANAGER_ID)
                         .sessionAttr("userRole", Role.MANAGER)
-                        .param("name", "Projekt")
+                        .param("name", PROJECT_NAME)
                         .param("startDate", "ikke-en-dato")
-                        .param("deadline", "2027-05-28"))
+                        .param("deadline", DEADLINE.toString()))
                 .andExpect(view().name(ProjectController.FORM_VIEW))
                 .andExpect(model().attributeHasFieldErrors(ProjectController.PROJECT, "startDate"))
                 .andExpect(model().attribute(ProjectController.ERROR, ProjectController.INVALID_DATE));
@@ -168,7 +167,7 @@ class ProjectControllerTest {
         // Arrange: getProjects returns an empty list (the mock's default)
 
         // Act + Assert
-        mockMvc.perform(get(ProjectController.LIST_PATH).sessionAttr("userId", 1)
+        mockMvc.perform(get(ProjectController.LIST_PATH).sessionAttr("userId", MANAGER_ID)
                         .sessionAttr("userRole", Role.MANAGER))
                 .andExpect(content().string(containsString("href=\"" + UserController.NEW_EMPLOYEE_PATH + "\"")));
     }
@@ -181,7 +180,7 @@ class ProjectControllerTest {
         // Arrange: getProjects returns an empty list (the mock's default)
 
         // Act + Assert
-        mockMvc.perform(get(ProjectController.LIST_PATH).sessionAttr("userId", 2)
+        mockMvc.perform(get(ProjectController.LIST_PATH).sessionAttr("userId", EMPLOYEE_ID)
                         .sessionAttr("userRole", Role.EMPLOYEE))
                 .andExpect(content().string(not(containsString("href=\"" + UserController.NEW_EMPLOYEE_PATH + "\""))));
     }
@@ -198,7 +197,7 @@ class ProjectControllerTest {
                 .when(projectService).requireCanCreate(Role.EMPLOYEE);
 
         // Act + Assert
-        mockMvc.perform(get(ProjectController.NEW_PATH).sessionAttr("userId", 2)
+        mockMvc.perform(get(ProjectController.NEW_PATH).sessionAttr("userId", EMPLOYEE_ID)
                         .sessionAttr("userRole", Role.EMPLOYEE))
                 .andExpect(status().isForbidden())
                 .andExpect(view().name("error/403"));
@@ -214,11 +213,11 @@ class ProjectControllerTest {
                 .when(projectService).requireCanCreate(Role.EMPLOYEE);
 
         // Act + Assert
-        mockMvc.perform(post(ProjectController.CREATE_PATH).sessionAttr("userId", 2)
+        mockMvc.perform(post(ProjectController.CREATE_PATH).sessionAttr("userId", EMPLOYEE_ID)
                         .sessionAttr("userRole", Role.EMPLOYEE)
-                        .param("name", "Projekt")
-                        .param("startDate", "2027-03-01")
-                        .param("deadline", "2027-05-28"))
+                        .param("name", PROJECT_NAME)
+                        .param("startDate", START.toString())
+                        .param("deadline", DEADLINE.toString()))
                 .andExpect(status().isForbidden())
                 .andExpect(view().name("error/403"));
         verify(projectService, never()).create(any(), anyInt(), any());
@@ -232,7 +231,7 @@ class ProjectControllerTest {
         // Arrange: getProjects returns an empty list (the mock's default)
 
         // Act + Assert
-        mockMvc.perform(get(ProjectController.LIST_PATH).sessionAttr("userId", 1)
+        mockMvc.perform(get(ProjectController.LIST_PATH).sessionAttr("userId", MANAGER_ID)
                         .sessionAttr("userRole", Role.MANAGER))
                 .andExpect(content().string(containsString("href=\"" + ProjectController.NEW_PATH + "\"")));
     }
@@ -245,7 +244,7 @@ class ProjectControllerTest {
         // Arrange: getProjects returns an empty list (the mock's default)
 
         // Act + Assert
-        mockMvc.perform(get(ProjectController.LIST_PATH).sessionAttr("userId", 2)
+        mockMvc.perform(get(ProjectController.LIST_PATH).sessionAttr("userId", EMPLOYEE_ID)
                         .sessionAttr("userRole", Role.EMPLOYEE))
                 .andExpect(content().string(not(containsString("href=\"" + ProjectController.NEW_PATH + "\""))));
     }

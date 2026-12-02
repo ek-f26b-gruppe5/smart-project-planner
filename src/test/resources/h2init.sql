@@ -10,9 +10,10 @@ CREATE TABLE app_user (
                           CONSTRAINT chk_app_user_role CHECK (role IN ('MANAGER', 'EMPLOYEE'))
 );
 
+-- Same people and project as TestData.java
 INSERT INTO app_user (id, name, email, password_hash, role) VALUES
-                                                                (1, 'Test Manager',     'manager@test.dk',     'hash', 'MANAGER'),
-                                                                (2, 'Test Medarbejder', 'medarbejder@test.dk', 'hash', 'EMPLOYEE');
+                                                                (1, 'Lea Leder',        'lea.leder@example.com',        'hash', 'MANAGER'),
+                                                                (2, 'Mads Medarbejder', 'mads.medarbejder@example.com', 'hash', 'EMPLOYEE');
 
 ALTER TABLE app_user ALTER COLUMN id RESTART WITH 100;
 
@@ -28,6 +29,6 @@ CREATE TABLE project (
 );
 
 INSERT INTO project (id, manager_id, name, description, start_date, deadline) VALUES
-    (1, 1, 'Nyt parcelhus', 'Byggeri af et parcelhus', '2027-03-01', '2027-05-28');
+    (1, 1, 'Ny webshop', 'Redesign af kundens webshop med ny checkout', '2027-03-01', '2027-05-28');
 
 ALTER TABLE project ALTER COLUMN id RESTART WITH 100;

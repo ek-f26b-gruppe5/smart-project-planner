@@ -8,6 +8,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import static dk.ek.smartprojectplanner.TestData.*;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -28,7 +29,7 @@ class HomeControllerTest {
         // Arrange: logged in, nothing to stub
 
         // Act + Assert
-        mockMvc.perform(get("/").sessionAttr("userId", 1))
+        mockMvc.perform(get("/").sessionAttr("userId", MANAGER_ID))
                 .andExpect(redirectedUrl(ProjectController.LIST_PATH));
     }
 

@@ -12,6 +12,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import static dk.ek.smartprojectplanner.TestData.*;
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
@@ -44,29 +45,29 @@ class UserControllerTest {
     @Test
     void login_correctCredentials_storesUserInSessionAndRedirectsToFrontPage() throws Exception {
         // Arrange
-        User user = new User(1, "Test Manager", "manager@test.dk", "hash", Role.MANAGER);
-        when(userService.login("manager@test.dk", "password123")).thenReturn(user);
+        User user = new User(MANAGER_ID, MANAGER_NAME, MANAGER_EMAIL, "hash", Role.MANAGER);
+        when(userService.login(MANAGER_EMAIL, VALID_PASSWORD)).thenReturn(user);
 
         // Act + Assert
         mockMvc.perform(post("/login")
-                        .param("email", "manager@test.dk")
-                        .param("password", "password123"))
+                        .param("email", MANAGER_EMAIL)
+                        .param("password", VALID_PASSWORD))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/"))
-                .andExpect(request().sessionAttribute("userId", 1))
+                .andExpect(request().sessionAttribute("userId", MANAGER_ID))
                 .andExpect(request().sessionAttribute("userRole", Role.MANAGER));
     }
 
     @Test
     void login_wrongCredentials_showsLoginPageWithError() throws Exception {
         // Arrange
-        when(userService.login("manager@test.dk", "forkert1"))
+        when(userService.login(MANAGER_EMAIL, WRONG_PASSWORD))
                 .thenThrow(new InvalidLoginException("Forkert e-mail eller adgangskode"));
 
         // Act + Assert
         mockMvc.perform(post("/login")
-                        .param("email", "manager@test.dk")
-                        .param("password", "forkert1"))
+                        .param("email", MANAGER_EMAIL)
+                        .param("password", WRONG_PASSWORD))
                 .andExpect(status().isOk())
                 .andExpect(view().name("login"))
                 .andExpect(model().attribute("error", "Forkert e-mail eller adgangskode"));
@@ -98,7 +99,7 @@ class UserControllerTest {
 
         // Act + Assert
         mockMvc.perform(get(UserController.NEW_EMPLOYEE_PATH)
-                        .sessionAttr("userId", 2)
+                        .sessionAttr("userId", EMPLOYEE_ID)
                         .sessionAttr("userRole", Role.EMPLOYEE))
                 .andExpect(status().isForbidden())
                 .andExpect(view().name("error/403"));
@@ -113,7 +114,7 @@ class UserControllerTest {
 
         // Act + Assert
         mockMvc.perform(get(UserController.NEW_EMPLOYEE_PATH)
-                        .sessionAttr("userId", 1)
+                        .sessionAttr("userId", MANAGER_ID)
                         .sessionAttr("userRole", Role.MANAGER))
                 .andExpect(status().isOk())
                 .andExpect(view().name(UserController.EMPLOYEE_FORM_VIEW))
@@ -135,14 +136,14 @@ class UserControllerTest {
 
         // Act + Assert
         mockMvc.perform(post(UserController.CREATE_EMPLOYEE_PATH)
-                        .sessionAttr("userId", 1)
+                        .sessionAttr("userId", MANAGER_ID)
                         .sessionAttr("userRole", Role.MANAGER)
-                        .param("name", "Anna")
-                        .param("email", "anna@mail.dk")
-                        .param("password", "hunter22"))
+                        .param("name", NEW_EMPLOYEE_NAME)
+                        .param("email", NEW_EMPLOYEE_EMAIL)
+                        .param("password", VALID_PASSWORD))
                 .andExpect(redirectedUrl(UserController.NEW_EMPLOYEE_PATH))
                 .andExpect(flash().attribute(UserController.FLASH, UserController.EMPLOYEE_CREATED));
-        verify(userService).createEmployee(Role.MANAGER, "Anna", "anna@mail.dk", "hunter22");
+        verify(userService).createEmployee(Role.MANAGER, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, VALID_PASSWORD);
     }
 
     /**
@@ -152,20 +153,20 @@ class UserControllerTest {
     void createEmployee_invalidInput_showsFormAgainWithErrorAndTypedValues() throws Exception {
         // Arrange
         doThrow(new InvalidInputException("Adgangskoden skal være mindst 8 tegn."))
-                .when(userService).createEmployee(Role.MANAGER, "Anna", "anna@mail.dk", "kort");
+                .when(userService).createEmployee(Role.MANAGER, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, "kort");
 
         // Act + Assert
         mockMvc.perform(post(UserController.CREATE_EMPLOYEE_PATH)
-                        .sessionAttr("userId", 1)
+                        .sessionAttr("userId", MANAGER_ID)
                         .sessionAttr("userRole", Role.MANAGER)
-                        .param("name", "Anna")
-                        .param("email", "anna@mail.dk")
+                        .param("name", NEW_EMPLOYEE_NAME)
+                        .param("email", NEW_EMPLOYEE_EMAIL)
                         .param("password", "kort"))
                 .andExpect(status().isOk())
                 .andExpect(view().name(UserController.EMPLOYEE_FORM_VIEW))
                 .andExpect(model().attribute("error", "Adgangskoden skal være mindst 8 tegn."))
-                .andExpect(model().attribute("name", "Anna"))
-                .andExpect(model().attribute("email", "anna@mail.dk"));
+                .andExpect(model().attribute("name", NEW_EMPLOYEE_NAME))
+                .andExpect(model().attribute("email", NEW_EMPLOYEE_EMAIL));
     }
 
     /**
@@ -175,15 +176,15 @@ class UserControllerTest {
     void createEmployee_employee_shows403Page() throws Exception {
         // Arrange
         doThrow(new ForbiddenException("Du har ikke adgang til denne side."))
-                .when(userService).createEmployee(Role.EMPLOYEE, "Anna", "anna@mail.dk", "hunter22");
+                .when(userService).createEmployee(Role.EMPLOYEE, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, VALID_PASSWORD);
 
         // Act + Assert
         mockMvc.perform(post(UserController.CREATE_EMPLOYEE_PATH)
-                        .sessionAttr("userId", 2)
+                        .sessionAttr("userId", EMPLOYEE_ID)
                         .sessionAttr("userRole", Role.EMPLOYEE)
-                        .param("name", "Anna")
-                        .param("email", "anna@mail.dk")
-                        .param("password", "hunter22"))
+                        .param("name", NEW_EMPLOYEE_NAME)
+                        .param("email", NEW_EMPLOYEE_EMAIL)
+                        .param("password", VALID_PASSWORD))
                 .andExpect(status().isForbidden())
                 .andExpect(view().name("error/403"));
     }
