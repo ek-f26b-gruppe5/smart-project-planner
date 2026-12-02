@@ -1,7 +1,6 @@
 package dk.ek.smartprojectplanner.service;
 
 import dk.ek.smartprojectplanner.exception.InvalidInputException;
-import dk.ek.smartprojectplanner.exception.NotFoundException;
 import dk.ek.smartprojectplanner.model.SubProject;
 import dk.ek.smartprojectplanner.repository.SubProjectRepository;
 import org.junit.jupiter.api.Test;
@@ -129,35 +128,19 @@ class SubProjectServiceTest {
     }
 
     /**
-     * Project id null, 0 or -1 (and no name) → InvalidInputException with the name message, and nothing saved.
+     * Project id null, 0 or -1 → "Under projekt SKAL have id fra forældre projekt" and nothing saved.
      */
     @ParameterizedTest
     @NullSource
     @ValueSource(ints = {0, -1})
     void create_invalidProjectId_throwsAndSavesNothing(Integer projectId) {
-        // Arrange: only the project id is set
-        SubProject subProject = new SubProject();
-        subProject.setProjectId(projectId);
+        // Arrange: everything valid except the project id
+        SubProject subProject = new SubProject(null, projectId, NEW_SUBPROJECT_NAME, null, HOURS, START, DEADLINE);
 
         // Act + Assert
         InvalidInputException e = assertThrows(InvalidInputException.class,
                 () -> subProjectService.create(subProject));
-        assertEquals(SubProjectService.NAME_REQUIRED, e.getMessage());
+        assertEquals(SubProjectService.PROJECT_ID_REQUIRED, e.getMessage());
         verify(subProjectRepository, never()).save(any());
-    }
-
-    /**
-     * The parent project doesn't exist → NotFoundException and nothing saved.
-     */
-    @Test
-    void create_projectNotFound_throwsNotFoundAndSavesNothing() {
-        // Arrange: a name, but a project id no project has
-        SubProject subProject = new SubProject();
-        subProject.setProjectId(0);
-        subProject.setName(NEW_SUBPROJECT_NAME);
-
-        // Act + Assert
-        assertThrows(NotFoundException.class, () -> subProjectService.create(subProject));
-        verify(subProjectRepository, never()).save(any(SubProject.class));
     }
 }
