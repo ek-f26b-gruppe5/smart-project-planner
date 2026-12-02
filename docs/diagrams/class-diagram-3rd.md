@@ -1,116 +1,107 @@
-## Klassediagram
+### 1. Domænemodel og relationer
 
 ```mermaid
 classDiagram
-direction RL
-    namespace Config {
-        class LoginInterceptor {
-            +PreHandle()
-        }
-        class SecurityConfig {
-            +Passwordencoder()
-        }
-        class WebConfig {
-            +addInterceptors()
-        }
+    direction LR
+
+    class User {
+        -id : Integer
+        -name : String
+        -email : String
+        -role : Role
     }
 
-    namespace Exceptions {
-        class ExceptionTypes["Exceptions"] {
-            +InvalidInputException
-            +InvalidLoginException
-			+ForbiddenException
-            +NotFoundException
-        }
-        class GlobalExceptionHandler {
-            +handleNotFound()
-			+handleForbidden()
-            +handleDatabaseError()
-        }
-    }
-    namespace Model {
-		class Project {
-		- id : Integer 
-    	- managerId Integer 
-    	- name : String
-    	- description : Integer 
-    	- startDate : LocalDate
-    	- deadline : LocalDate
-		}
-		class Role {
-            -MANAGER : ENUM
-            -EMPLOYEE : ENUM
-        }
-		class SubProject {
-		- id : Integer 
-    	- projectId Integer 
-    	- name : String
-    	- status : Integer 
-		- hours : Integer 
-    	- startDate : LocalDate
-    	- deadline : LocalDate
-		}
-        class User {
-            -id : Integer
-            -name : String
-            -email : String
-            -passwordHash : String
-            -role : Role
-        }
-       
-    }
-    namespace Controllers {
-        class HomeController {
-            +index() GET
-			+health() GET
-        }
-		class ProjectController {
-			+list() GET
-			+showCreateForm() GET
-			+create() POST
-		}
-        class UserController {
-            +showLoginForm() GET
-            +showEmployeeForm() GET
-            +createEmployee() POST
-            +login() POST
-            +logout() POST
-        }
+    class Role {
+        <<enumeration>>
+        MANAGER
+        EMPLOYEE
     }
 
-    namespace Service {
-		class HealthService {
-			+databaseStatus()
-		}
-		class ProjectService{
-			+requireCanCreate()
-			+create()
-			+getProjects()
-		}
-		class SubProjectService{
-			+create()
-		}
-        class UserService {
-            +login()
-            +requireManager()
-			+createEmployee()
-        }
+    class Project {
+        -id : Integer
+        -managerId : Integer
+        -name : String
+        -startDate : LocalDate
+        -deadline : LocalDate
     }
 
-    namespace Repository {
-        class HealthRepository {
-			+isDatabaseUp()
-		}
-		class ProjectRepository {
-			+save()
-			+findByManagerId()
-		}
-		class SubProjectRepository {
-			+save()
-			+findSubProjectByProjectId()
-		}
-		class UserRepository {
-            +findByEmail()
-            +save()
-        }
+    class SubProject {
+        -id : Integer
+        -projectId : Integer
+        -name : String
+        -status : String
+        -hours : Integer
+        -startDate : LocalDate
+        -deadline : LocalDate
     }
+
+    User --> Role : has role
+    User "1" --> "0..*" Project : manages
+    Project "1" --> "0..*" SubProject : contains
+```
+
+### 2. Controller, Service og Repository
+```mermaid
+classDiagram
+    direction LR
+
+    class ProjectController {
+        +list()
+        +showCreateForm()
+        +create()
+    }
+    class UserController {
+        +showLoginForm()
+        +createEmployee()
+        +login()
+    }
+    class HomeController {
+        +index()
+        +health()
+    }
+
+    class ProjectService {
+        +requireCanCreate()
+        +create()
+        +getProjects()
+    }
+    class SubProjectService {
+        +create()
+    }
+    class UserService {
+        +login()
+        +requireManager()
+        +createEmployee()
+    }
+    class HealthService {
+        +databaseStatus()
+    }
+
+    class ProjectRepository {
+        +save()
+        +findByManagerId()
+    }
+    class SubProjectRepository {
+        +save()
+        +findSubProjectByProjectId()
+    }
+    class UserRepository {
+        +findByEmail()
+        +save()
+    }
+    class HealthRepository {
+        +isDatabaseUp()
+    }
+
+    ProjectController --> ProjectService
+    UserController --> UserService
+    HomeController --> HealthService
+
+    ProjectService --> ProjectRepository
+    SubProjectService --> SubProjectRepository
+    SubProjectService --> ProjectRepository
+    UserService --> UserRepository
+    HealthService --> HealthRepository
+```
+
+        
