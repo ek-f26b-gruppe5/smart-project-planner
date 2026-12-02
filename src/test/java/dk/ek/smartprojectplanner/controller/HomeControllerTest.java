@@ -1,6 +1,8 @@
 package dk.ek.smartprojectplanner.controller;
 
+import dk.ek.smartprojectplanner.model.Project;
 import dk.ek.smartprojectplanner.service.HealthService;
+import dk.ek.smartprojectplanner.service.ProjectService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -8,7 +10,11 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import static dk.ek.smartprojectplanner.TestData.*;
+import static org.hamcrest.Matchers.containsString;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -20,17 +26,46 @@ class HomeControllerTest {
     MockMvc mockMvc;
     @MockitoBean
     HealthService healthService;
+    @MockitoBean
+    ProjectService projectService;
+
+    // ---------- dashboard TEST (User story #12 - #60) ----------
 
     /**
-     * Logged in, the front page sends the user to their projects.
+     * Logged in with one project, the front page shows the dashboard with that project.
      */
     @Test
-    void index_loggedIn_redirectsToProjects() throws Exception {
-        // Arrange: logged in, nothing to stub
+    void index_loggedIn_showsDashboardWithProjects() throws Exception {
+        // Arrange: the user has one project
+        Project project = new Project();
+        project.setName(PROJECT_NAME);
+        project.setStartDate(START);
+        project.setDeadline(DEADLINE);
+        List<Project> projects = new ArrayList<>();
+        projects.add(project);
+        when(projectService.getProjects(MANAGER_ID)).thenReturn(projects);
 
         // Act + Assert
         mockMvc.perform(get("/").sessionAttr("userId", MANAGER_ID))
-                .andExpect(redirectedUrl(ProjectController.LIST_PATH));
+                .andExpect(status().isOk())
+                .andExpect(view().name(HomeController.DASHBOARD_VIEW))
+                .andExpect(model().attribute(ProjectController.PROJECTS, projects))
+                .andExpect(content().string(containsString(PROJECT_NAME)));
+    }
+
+    /**
+     * Logged in with no projects, the dashboard still shows and says there are none.
+     */
+    @Test
+    void index_noProjects_showsEmptyDashboard() throws Exception {
+        // Arrange: the user has no projects
+        when(projectService.getProjects(MANAGER_ID)).thenReturn(new ArrayList<>());
+
+        // Act + Assert
+        mockMvc.perform(get("/").sessionAttr("userId", 1))
+                .andExpect(status().isOk())
+                .andExpect(view().name(HomeController.DASHBOARD_VIEW))
+                .andExpect(content().string(containsString("Du har ingen projekter endnu.")));
     }
 
     // ---------- health check ----------

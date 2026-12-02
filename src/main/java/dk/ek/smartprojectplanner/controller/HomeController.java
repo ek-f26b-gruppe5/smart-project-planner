@@ -1,40 +1,48 @@
 package dk.ek.smartprojectplanner.controller;
 
 import dk.ek.smartprojectplanner.service.HealthService;
+import dk.ek.smartprojectplanner.service.ProjectService;
 import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ResponseBody;
+import org.springframework.web.bind.annotation.SessionAttribute;
 
 /**
- * The front page and the health check.
- * The front page has no content of its own yet: it sends the user to their projects
- * until the dashboard exists. The health check is public, so monitoring can use it.
+ * The front page (the dashboard, US12) and the health check.
+ * The health check is public, so monitoring can use it.
  */
 @Controller
 public class HomeController {
 
     static final String HEALTH_PATH = "/health";
+    static final String DASHBOARD_VIEW = "dashboard";
 
     private final HealthService healthService;
+    private final ProjectService projectService;
 
     /**
-     * Creates the controller with the service it needs.
+     * Creates the controller with the services it needs.
      *
-     * @param healthService the service that checks the database
+     * @param healthService  the service that checks the database
+     * @param projectService the service that lists the user's projects
      */
-    public HomeController(HealthService healthService) {
+    public HomeController(HealthService healthService, ProjectService projectService) {
         this.healthService = healthService;
+        this.projectService = projectService;
     }
 
     /**
-     * The front page. Sends the user to their projects until a dashboard exists;
-     * then this method shows the dashboard instead, and nothing else has to change.
+     * The front page: the dashboard with all the logged-in user's projects (US12).
      *
-     * @return a redirect to the project list
+     * @param userId the logged-in user's id, from the session
+     * @param model  gets the list of projects
+     * @return the dashboard template
      */
     @GetMapping("/")
-    public String index() {
-        return "redirect:" + ProjectController.LIST_PATH;
+    public String index(@SessionAttribute("userId") int userId, Model model) {
+        model.addAttribute(ProjectController.PROJECTS, projectService.getProjects(userId));
+        return DASHBOARD_VIEW;
     }
 
     /**

@@ -1,3 +1,4 @@
+DROP TABLE IF EXISTS sub_project;
 DROP TABLE IF EXISTS project;
 DROP TABLE IF EXISTS app_user;
 
@@ -32,3 +33,25 @@ INSERT INTO project (id, manager_id, name, description, start_date, deadline) VA
     (1, 1, 'Ny webshop', 'Redesign af kundens webshop med ny checkout', '2027-03-01', '2027-05-28');
 
 ALTER TABLE project ALTER COLUMN id RESTART WITH 100;
+
+-- SubProject table
+CREATE TABLE sub_project (
+                             id         INT AUTO_INCREMENT PRIMARY KEY,
+                             project_id INT          NOT NULL,
+                             name       VARCHAR(100) NOT NULL,
+                             status     VARCHAR(30)  DEFAULT 'Ikke startet',
+                             hours      INT          NOT NULL DEFAULT 0,
+                             start_date DATE         NOT NULL,
+                             deadline   DATE         NOT NULL,
+                             CONSTRAINT fk_sub_project_project
+                                 FOREIGN KEY (project_id) REFERENCES project (id) ON DELETE CASCADE,
+                             CONSTRAINT chk_sub_project_dates
+                                 CHECK (deadline >= start_date)
+);
+
+-- SubProject dummy data
+INSERT INTO sub_project (id, project_id, name, status, hours, start_date, deadline) VALUES
+                                                                                        (1, 1, 'UnderProjekt#1','NOT_STARTED', 24, '2027-03-01', '2027-03-20'),
+                                                                                        (2, 1, 'UnderProjekt#2','IN_PROGRESS', 60, '2027-03-21', '2027-04-25');
+
+ALTER TABLE sub_project ALTER COLUMN id RESTART WITH 100;

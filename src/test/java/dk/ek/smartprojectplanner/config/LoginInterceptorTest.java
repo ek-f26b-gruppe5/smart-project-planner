@@ -2,6 +2,7 @@ package dk.ek.smartprojectplanner.config;
 
 import dk.ek.smartprojectplanner.controller.HomeController;
 import dk.ek.smartprojectplanner.service.HealthService;
+import dk.ek.smartprojectplanner.service.ProjectService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -22,6 +23,9 @@ class LoginInterceptorTest {
     @MockitoBean
     private HealthService healthService;
 
+    @MockitoBean
+    private ProjectService projectService;
+
     @Test
     void protectedPage_notLoggedIn_redirectsToLogin() throws Exception {
         // Act + Assert
@@ -32,12 +36,13 @@ class LoginInterceptorTest {
 
     @Test
     void protectedPage_loggedIn_reachesController() throws Exception {
-        // Arrange: logged in. "/" redirects to the projects, so landing there (not /login)
+        // Arrange: logged in. "/" shows the dashboard, so getting the dashboard (not /login)
         // proves the interceptor let the request through to HomeController
 
         // Act + Assert
         mockMvc.perform(get("/").sessionAttr("userId", MANAGER_ID).sessionAttr("userName", MANAGER_NAME))
-                .andExpect(redirectedUrl("/projects"));
+                .andExpect(status().isOk())
+                .andExpect(view().name("dashboard"));
     }
 
     /**
