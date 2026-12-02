@@ -1,0 +1,58 @@
+package dk.ek.smartprojectplanner;
+
+import java.time.LocalDate;
+
+/**
+ * Shared test data: a small digital consultancy with one manager, one employee and one client project.
+ * The names tell you the role (Lea Leder = manager, Mads Medarbejder = employee, Nina Ny = not created yet).
+ * The manager and employee match the rows in h2init.sql, so unit and integration tests talk about the same people.
+ * Values that describe a specific test case ("Baglæns", "kort", invalid e-mails) stay in the test itself.
+ */
+public final class TestData {
+
+    private TestData() {
+    }
+
+    // ---------- people ----------
+
+    public static final int MANAGER_ID = 1;
+    public static final String MANAGER_NAME = "Lea Leder";
+    public static final String MANAGER_EMAIL = "lea.leder@example.com";
+
+    public static final int EMPLOYEE_ID = 2;
+    public static final String EMPLOYEE_NAME = "Mads Medarbejder";
+    public static final String EMPLOYEE_EMAIL = "mads.medarbejder@example.com";
+
+    /** Someone the manager is about to create: not in h2init.sql. */
+    public static final String NEW_EMPLOYEE_NAME = "Nina Ny";
+    public static final String NEW_EMPLOYEE_EMAIL = "nina.ny@example.com";
+
+    /** An e-mail no user has. */
+    public static final String UNKNOWN_EMAIL = "ukendt@example.com";
+
+    // ---------- passwords ----------
+
+    /** Meets every password rule. */
+    public static final String VALID_PASSWORD = "Kodeord123";
+
+    /** Valid format, but not the user's password. */
+    public static final String WRONG_PASSWORD = "Forkert123";
+
+    // ---------- project ----------
+
+    /** The project in h2init.sql, owned by the manager. */
+    public static final int PROJECT_ID = 1;
+    public static final String PROJECT_NAME = "Ny webshop";
+    public static final String PROJECT_DESCRIPTION = "Redesign af kundens webshop med ny checkout";
+    public static final LocalDate START = LocalDate.of(2027, 3, 1);
+    public static final LocalDate DEADLINE = LocalDate.of(2027, 5, 28);
+
+    // ---------- subprojects ----------
+
+    /** The two subprojects of the webshop project in h2init.sql, in this order. */
+    public static final String DESIGN_SUBPROJECT_NAME = "Design og prototype";
+    public static final String CHECKOUT_SUBPROJECT_NAME = "Udvikling af checkout";
+
+    /** A subproject that is not created yet: not in h2init.sql. */
+    public static final String NEW_SUBPROJECT_NAME = "Test og lancering";
+}

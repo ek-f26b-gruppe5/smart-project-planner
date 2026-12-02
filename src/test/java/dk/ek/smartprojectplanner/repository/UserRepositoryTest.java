@@ -10,6 +10,7 @@ import org.springframework.test.context.jdbc.Sql;
 
 import java.util.Optional;
 
+import static dk.ek.smartprojectplanner.TestData.*;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -27,18 +28,18 @@ class UserRepositoryTest {
     @Test
     void findByEmail_existingEmail_returnsUserWithRole() {
         // Act
-        Optional<User> user = userRepository.findByEmail("manager@test.dk");
+        Optional<User> user = userRepository.findByEmail(MANAGER_EMAIL);
 
         // Assert
         assertTrue(user.isPresent());
-        assertEquals("Test Manager", user.get().getName());
+        assertEquals(MANAGER_NAME, user.get().getName());
         assertEquals(Role.MANAGER, user.get().getRole());
     }
 
     @Test
     void findByEmail_unknownEmail_returnsEmpty() {
         // Act
-        Optional<User> user = userRepository.findByEmail("ukendt@test.dk");
+        Optional<User> user = userRepository.findByEmail(UNKNOWN_EMAIL);
 
         // Assert
         assertTrue(user.isEmpty());
@@ -55,12 +56,12 @@ class UserRepositoryTest {
         // If save ignored the role, the user would come back as EMPLOYEE and the test would fail
 
         // Act
-        userRepository.save("Ny Bruger", "ny@test.dk", "hash", Role.MANAGER);
+        userRepository.save(NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, "hash", Role.MANAGER);
 
         // Assert
-        Optional<User> saved = userRepository.findByEmail("ny@test.dk");
+        Optional<User> saved = userRepository.findByEmail(NEW_EMPLOYEE_EMAIL);
         assertTrue(saved.isPresent());
-        assertEquals("Ny Bruger", saved.get().getName());
+        assertEquals(NEW_EMPLOYEE_NAME, saved.get().getName());
         assertEquals(Role.MANAGER, saved.get().getRole());
     }
 
@@ -69,6 +70,6 @@ class UserRepositoryTest {
      * constraints: saving an e-mail that already exists throws DataIntegrityViolationException (UNIQUE)
      * roles: the employee from h2init.sql comes back with Role.EMPLOYEE
      * edge cases: an empty string as e-mail returns empty
-     * exact match: the repository doesn't lower-case, so "MANAGER@test.dk" is not found (that's the service's job)
+     * exact match: the repository doesn't lower-case, so an upper-cased e-mail is not found (that's the service's job)
      */
 }

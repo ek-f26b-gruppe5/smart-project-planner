@@ -12,7 +12,9 @@ import org.springframework.test.context.jdbc.Sql;
 import java.time.LocalDate;
 import java.util.List;
 
+import static dk.ek.smartprojectplanner.TestData.*;
 import static org.junit.jupiter.api.Assertions.*;
+
 /** Integration tests for SubProjectRepository against H2; h2init.sql resets the data before each test. */
 @JdbcTest
 @ActiveProfiles("test")
@@ -26,35 +28,68 @@ class SubProjectRepositoryTest {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
+    // ---------- findSubProjectByProjectId ----------
 
     /**
-     * query H2db for entries by projectid 1.<BR>
-     * Then count matching dummy data
+     * The webshop project → its two subprojects from h2init.sql, in order, with all fields.
      */
     @Test
-    void findSubProjectByProjectId_returnsSeededSubProjects() {
-        List<SubProject> result = subProjectRepository.findSubProjectByProjectId(1);
+    void findSubProjectByProjectId_existingProject_returnsOrderedSubProjects() {
+        // Arrange: h2init.sql gives the project two subprojects
 
+        // Act
+        List<SubProject> result = subProjectRepository.findSubProjectByProjectId(PROJECT_ID);
+
+        // Assert
         assertEquals(2, result.size());
+
+        SubProject first = result.getFirst();
+        assertEquals(1, first.getId());
+        assertEquals(PROJECT_ID, first.getProjectId());
+        assertEquals(DESIGN_SUBPROJECT_NAME, first.getName());
+        assertEquals(24, first.getHours());
+        assertEquals(LocalDate.of(2027, 3, 1), first.getStartDate());
+        assertEquals(LocalDate.of(2027, 3, 20), first.getDeadline());
+
+        SubProject second = result.get(1);
+        assertEquals(2, second.getId());
+        assertEquals(CHECKOUT_SUBPROJECT_NAME, second.getName());
+        assertEquals(60, second.getHours());
     }
 
     /**
-     * Save SubProject in H2db, then check id. Id start from 100.
+     * A project id that doesn't exist → an empty list.
      */
     @Test
-    void save_insertsSubProjectAndGeneratesId() {
+    void findSubProjectByProjectId_unknownProject_returnsEmptyList() {
+        // Arrange: no project has id 9999
+
+        // Act
+        List<SubProject> result = subProjectRepository.findSubProjectByProjectId(9999);
+
+        // Assert
+        assertTrue(result.isEmpty());
+    }
+
+    // ---------- save ----------
+
+    /**
+     * Saves a subproject → gets a new id (from 100) back, the id is set on the object, and the row is in the database.
+     */
+    @Test
+    void save_newSubProject_generatesIdAndStoresRow() {
+        // Arrange: a new phase after the two in h2init.sql
         SubProject subProject = new SubProject();
-        subProject.setProjectId(1);
-        subProject.setName("Test og Debug");
+        subProject.setProjectId(PROJECT_ID);
+        subProject.setName(NEW_SUBPROJECT_NAME);
         subProject.setHours(40);
         subProject.setStartDate(LocalDate.of(2027, 4, 26));
         subProject.setDeadline(LocalDate.of(2027, 5, 15));
 
+        // Act
         int generatedId = subProjectRepository.save(subProject);
 
-        // Patrick put this constrain on project tables, so i put it on subprojects as well:
-        // ALTER TABLE sub_project ALTER COLUMN id RESTART WITH 100 ie: new subprojects starts from id 100
-        //only in H2db
+        // Assert: h2init.sql restarts the ids at 100, so a new row gets 100 or more
         assertTrue(generatedId >= 100);
         assertEquals(generatedId, subProject.getId());
 
@@ -64,43 +99,6 @@ class SubProjectRepositoryTest {
                 generatedId,
                 40
         );
-        assertNotNull(count);
         assertEquals(1, count);
     }
-
-    /**
-     * Look non-existing project and expect to get empty list
-     */
-    @Test
-    void findById_nonExistentId_returnsEmptyList() {
-        List<SubProject> result = subProjectRepository.findSubProjectByProjectId(9999);
-
-        assertTrue(result.isEmpty());
-    }
-
-    /**
-     * Get all dummy data for subprojects on parent-project id'ed 1 and test for id, name, date and hours
-     */
-    @Test
-    void findSubProjectByProjectId_existingProject_returnsOrderedSubProjects() {
-        // Act
-        List<SubProject> result = subProjectRepository.findSubProjectByProjectId(1);
-
-        // Assert
-        assertEquals(2, result.size());
-
-        SubProject first = result.getFirst();
-        assertEquals(1, first.getId());
-        assertEquals(1, first.getProjectId());
-        assertEquals("UnderProjekt#1", first.getName());
-        assertEquals(24, first.getHours());
-        assertEquals(LocalDate.of(2027, 3, 1), first.getStartDate());
-        assertEquals(LocalDate.of(2027, 3, 20), first.getDeadline());
-
-        SubProject second = result.get(1);
-        assertEquals(2, second.getId());
-        assertEquals("UnderProjekt#2", second.getName());
-        assertEquals(60, second.getHours());
-    }
-
 }

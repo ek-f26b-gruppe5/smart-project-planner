@@ -10,10 +10,10 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
-import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
+import static dk.ek.smartprojectplanner.TestData.*;
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -38,19 +38,19 @@ class HomeControllerTest {
     void index_loggedIn_showsDashboardWithProjects() throws Exception {
         // Arrange: the user has one project
         Project project = new Project();
-        project.setName("Nyt parcelhus");
-        project.setStartDate(LocalDate.of(2027, 3, 1));
-        project.setDeadline(LocalDate.of(2027, 5, 28));
+        project.setName(PROJECT_NAME);
+        project.setStartDate(START);
+        project.setDeadline(DEADLINE);
         List<Project> projects = new ArrayList<>();
         projects.add(project);
-        when(projectService.getProjects(1)).thenReturn(projects);
+        when(projectService.getProjects(MANAGER_ID)).thenReturn(projects);
 
         // Act + Assert
-        mockMvc.perform(get("/").sessionAttr("userId", 1))
+        mockMvc.perform(get("/").sessionAttr("userId", MANAGER_ID))
                 .andExpect(status().isOk())
                 .andExpect(view().name(HomeController.DASHBOARD_VIEW))
                 .andExpect(model().attribute(ProjectController.PROJECTS, projects))
-                .andExpect(content().string(containsString("Nyt parcelhus")));
+                .andExpect(content().string(containsString(PROJECT_NAME)));
     }
 
     /**
@@ -59,7 +59,7 @@ class HomeControllerTest {
     @Test
     void index_noProjects_showsEmptyDashboard() throws Exception {
         // Arrange: the user has no projects
-        when(projectService.getProjects(1)).thenReturn(new ArrayList<>());
+        when(projectService.getProjects(MANAGER_ID)).thenReturn(new ArrayList<>());
 
         // Act + Assert
         mockMvc.perform(get("/").sessionAttr("userId", 1))

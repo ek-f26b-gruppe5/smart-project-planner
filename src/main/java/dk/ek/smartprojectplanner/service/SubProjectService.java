@@ -49,7 +49,7 @@ public class SubProjectService {
         // 2. validate
         if (name.isEmpty()) throw new InvalidInputException(NAME_REQUIRED);
         if (name.length() > MAX_NAME_LENGTH) throw new InvalidInputException(NAME_TOO_LONG);
-        if (subProject.getProjectId() < 1) throw new NotFoundException(NEEDS_PROJECT); //skal vi have lookup funktion her til at se om projektet findes?
+        if (subProject.getProjectId() == null || subProject.getProjectId() < 1) throw new InvalidInputException(PROJECT_ID_REQUIRED); //skal vi have lookup funktion her til at se om projektet findes?
         if (subProject.getName().length() > MAX_NAME_LENGTH) throw new InvalidInputException(NAME_TOO_LONG);
         if (status.length() > MAX_STATUS_LENGTH) throw new InvalidInputException(STATUS_TOO_LONG);
         if (subProject.getHours() < 0) throw new InvalidInputException(HOURS_NOT_ZERO);

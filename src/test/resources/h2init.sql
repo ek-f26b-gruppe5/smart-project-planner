@@ -11,9 +11,10 @@ CREATE TABLE app_user (
                           CONSTRAINT chk_app_user_role CHECK (role IN ('MANAGER', 'EMPLOYEE'))
 );
 
+-- Same people, project and subprojects as TestData.java
 INSERT INTO app_user (id, name, email, password_hash, role) VALUES
-                                                                (1, 'Test Manager',     'manager@test.dk',     'hash', 'MANAGER'),
-                                                                (2, 'Test Medarbejder', 'medarbejder@test.dk', 'hash', 'EMPLOYEE');
+                                                                (1, 'Lea Leder',        'lea.leder@example.com',        'hash', 'MANAGER'),
+                                                                (2, 'Mads Medarbejder', 'mads.medarbejder@example.com', 'hash', 'EMPLOYEE');
 
 ALTER TABLE app_user ALTER COLUMN id RESTART WITH 100;
 
@@ -29,7 +30,7 @@ CREATE TABLE project (
 );
 
 INSERT INTO project (id, manager_id, name, description, start_date, deadline) VALUES
-    (1, 1, 'ProjektLederTest', 'Test#1', '2027-03-01', '2027-05-28');
+    (1, 1, 'Ny webshop', 'Redesign af kundens webshop med ny checkout', '2027-03-01', '2027-05-28');
 
 ALTER TABLE project ALTER COLUMN id RESTART WITH 100;
 
@@ -48,9 +49,9 @@ CREATE TABLE sub_project (
                                  CHECK (deadline >= start_date)
 );
 
--- SubProject dummy data
+-- SubProject data: two phases of the webshop project
 INSERT INTO sub_project (id, project_id, name, status, hours, start_date, deadline) VALUES
-                                                                                        (1, 1, 'UnderProjekt#1','NOT_STARTED', 24, '2027-03-01', '2027-03-20'),
-                                                                                        (2, 1, 'UnderProjekt#2','IN_PROGRESS', 60, '2027-03-21', '2027-04-25');
+                                                                                        (1, 1, 'Design og prototype',   'NOT_STARTED', 24, '2027-03-01', '2027-03-20'),
+                                                                                        (2, 1, 'Udvikling af checkout', 'IN_PROGRESS', 60, '2027-03-21', '2027-04-25');
 
 ALTER TABLE sub_project ALTER COLUMN id RESTART WITH 100;
