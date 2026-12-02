@@ -12,6 +12,7 @@ import java.sql.PreparedStatement;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 /** SQL for the project table. */
 @Repository
@@ -22,6 +23,8 @@ public class ProjectRepository {
     private static final String SELECT_BY_MANAGER =
             "SELECT id, manager_id, name, description, start_date, deadline FROM project "
                     + "WHERE manager_id = ? ORDER BY deadline, id";
+    private static final String SELECT_BY_ID =
+            "SELECT id, manager_id, name, description, start_date, deadline FROM project WHERE id = ?";
 
     private static final RowMapper<Project> PROJECT_MAPPER = (rs, rowNum) -> new Project(
             rs.getInt("id"),
@@ -65,5 +68,17 @@ public class ProjectRepository {
      */
     public List<Project> findByManagerId(int managerId) {
         return jdbcTemplate.query(SELECT_BY_MANAGER, PROJECT_MAPPER, managerId);
+    }
+
+    /**
+     * Finds one project by its id.
+     *
+     * @param id the project's id
+     * @return the project, or empty if no project has that id
+     */
+    public Optional<Project> findById(int id) {
+        return jdbcTemplate.query(SELECT_BY_ID, PROJECT_MAPPER, id)
+                .stream()
+                .findFirst();
     }
 }

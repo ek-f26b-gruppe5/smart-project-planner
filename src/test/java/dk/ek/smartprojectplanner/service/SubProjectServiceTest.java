@@ -1,8 +1,11 @@
 package dk.ek.smartprojectplanner.service;
 
 import dk.ek.smartprojectplanner.exception.InvalidInputException;
+import dk.ek.smartprojectplanner.exception.NotFoundException;
+import dk.ek.smartprojectplanner.model.Project;
 import dk.ek.smartprojectplanner.model.SubProject;
 import dk.ek.smartprojectplanner.model.SubProjectStatus;
+import dk.ek.smartprojectplanner.repository.ProjectRepository;
 import dk.ek.smartprojectplanner.repository.SubProjectRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -15,12 +18,14 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.util.Optional;
+
 import static dk.ek.smartprojectplanner.TestData.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
-/** Unit tests for SubProjectService: the repository is mocked. */
+/** Unit tests for SubProjectService: both repositories are mocked. */
 @ExtendWith(MockitoExtension.class)
 class SubProjectServiceTest {
 
@@ -29,8 +34,17 @@ class SubProjectServiceTest {
     @Mock
     private SubProjectRepository subProjectRepository;
 
+    @Mock
+    private ProjectRepository projectRepository;
+
     @InjectMocks
     private SubProjectService subProjectService;
+
+    /** The webshop project (START to DEADLINE) exists, so valid input can be saved. */
+    private void givenProjectExists() {
+        Project project = new Project(PROJECT_ID, MANAGER_ID, PROJECT_NAME, PROJECT_DESCRIPTION, START, DEADLINE);
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
+    }
 
     // ---------- valid input ----------
 
@@ -40,6 +54,7 @@ class SubProjectServiceTest {
     @Test
     void create_validInput_savesWithExpectedValuesAndReturnsId() {
         // Arrange
+        givenProjectExists();
         SubProject subProject = new SubProject();
         subProject.setProjectId(PROJECT_ID);
         subProject.setName(NEW_SUBPROJECT_NAME);
@@ -69,6 +84,7 @@ class SubProjectServiceTest {
     @Test
     void create_nameWithSpaces_trimsBeforeSaving() {
         // Arrange
+        givenProjectExists();
         when(subProjectRepository.save(any())).thenReturn(1);
         SubProject subProject = new SubProject(null, PROJECT_ID, "  " + NEW_SUBPROJECT_NAME + " ", SubProjectStatus.IN_PROGRESS,
                 5, START, DEADLINE);
@@ -92,6 +108,7 @@ class SubProjectServiceTest {
     @Test
     void create_noStatus_savesNotStarted() {
         // Arrange: valid input, no status set
+        givenProjectExists();
         SubProject subProject = new SubProject();
         subProject.setProjectId(PROJECT_ID);
         subProject.setName(NEW_SUBPROJECT_NAME);
@@ -114,6 +131,7 @@ class SubProjectServiceTest {
     @Test
     void create_nameAtMaxLengthWithSpaces_isAccepted() {
         // Arrange: 100 characters once trimmed, 104 before
+        givenProjectExists();
         String name = "  " + "a".repeat(SubProjectService.MAX_NAME_LENGTH) + "  ";
         SubProject subProject = new SubProject(null, PROJECT_ID, name, null, HOURS, START, DEADLINE);
 
@@ -130,6 +148,7 @@ class SubProjectServiceTest {
     @Test
     void create_zeroHours_isAccepted() {
         // Arrange
+        givenProjectExists();
         SubProject subProject = new SubProject(null, PROJECT_ID, NEW_SUBPROJECT_NAME, null, 0, START, DEADLINE);
 
         // Act
@@ -218,6 +237,74 @@ class SubProjectServiceTest {
         InvalidInputException e = assertThrows(InvalidInputException.class,
                 () -> subProjectService.create(subProject));
         assertEquals(SubProjectService.HOURS_NEGATIVE, e.getMessage());
+        verify(subProjectRepository, never()).save(any());
+    }
+
+    // ---------- the parent project ----------
+
+    /**
+     * A project id no project has → "Projektet findes ikke" (NotFoundException) and nothing saved.
+     */
+    @Test
+    void create_projectNotFound_throwsNotFoundAndSavesNothing() {
+        // Arrange: valid input, but no project has id 9999
+        when(projectRepository.findById(9999)).thenReturn(Optional.empty());
+        SubProject subProject = new SubProject(null, 9999, NEW_SUBPROJECT_NAME, null, HOURS, START, DEADLINE);
+
+        // Act + Assert
+        NotFoundException e = assertThrows(NotFoundException.class,
+                () -> subProjectService.create(subProject));
+        assertEquals(SubProjectService.PROJECT_NOT_FOUND, e.getMessage());
+        verify(subProjectRepository, never()).save(any());
+    }
+
+    /**
+     * Exactly the project's period (same start, same deadline) → accepted.
+     */
+    @Test
+    void create_sameDatesAsProject_isAccepted() {
+        // Arrange
+        givenProjectExists();
+        SubProject subProject = new SubProject(null, PROJECT_ID, NEW_SUBPROJECT_NAME, null, HOURS, START, DEADLINE);
+
+        // Act
+        subProjectService.create(subProject);
+
+        // Assert
+        verify(subProjectRepository).save(any());
+    }
+
+    /**
+     * Starts one day before the project → "Delprojektet kan ikke starte før projektet." and nothing saved.
+     */
+    @Test
+    void create_startOneDayBeforeProject_throwsAndSavesNothing() {
+        // Arrange
+        givenProjectExists();
+        SubProject subProject = new SubProject(null, PROJECT_ID, NEW_SUBPROJECT_NAME, null, HOURS,
+                START.minusDays(1), DEADLINE);
+
+        // Act + Assert
+        InvalidInputException e = assertThrows(InvalidInputException.class,
+                () -> subProjectService.create(subProject));
+        assertEquals(SubProjectService.START_BEFORE_PROJECT, e.getMessage());
+        verify(subProjectRepository, never()).save(any());
+    }
+
+    /**
+     * Ends one day after the project's deadline → "Delprojektet kan ikke slutte efter projektets deadline." and nothing saved.
+     */
+    @Test
+    void create_deadlineOneDayAfterProject_throwsAndSavesNothing() {
+        // Arrange
+        givenProjectExists();
+        SubProject subProject = new SubProject(null, PROJECT_ID, NEW_SUBPROJECT_NAME, null, HOURS,
+                START, DEADLINE.plusDays(1));
+
+        // Act + Assert
+        InvalidInputException e = assertThrows(InvalidInputException.class,
+                () -> subProjectService.create(subProject));
+        assertEquals(SubProjectService.DEADLINE_AFTER_PROJECT, e.getMessage());
         verify(subProjectRepository, never()).save(any());
     }
 }

@@ -9,6 +9,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.jdbc.Sql;
 
 import java.util.List;
+import java.util.Optional;
 
 import static dk.ek.smartprojectplanner.TestData.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -104,5 +105,35 @@ class ProjectRepositoryTest {
 
         // Act + Assert
         assertThrows(DataIntegrityViolationException.class, () -> projectRepository.save(project));
+    }
+
+    // ---------- findById ----------
+
+    /**
+     * The project from h2init.sql → found with all its fields.
+     */
+    @Test
+    void findById_existingProject_returnsIt() {
+        // Act
+        Optional<Project> project = projectRepository.findById(PROJECT_ID);
+
+        // Assert
+        assertTrue(project.isPresent());
+        assertEquals(MANAGER_ID, project.get().getManagerId());
+        assertEquals(PROJECT_NAME, project.get().getName());
+        assertEquals(START, project.get().getStartDate());
+        assertEquals(DEADLINE, project.get().getDeadline());
+    }
+
+    /**
+     * An id no project has → empty.
+     */
+    @Test
+    void findById_unknownId_returnsEmpty() {
+        // Act
+        Optional<Project> project = projectRepository.findById(9999);
+
+        // Assert
+        assertTrue(project.isEmpty());
     }
 }
