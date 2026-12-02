@@ -16,3 +16,14 @@ CREATE TABLE IF NOT EXISTS project (
     CONSTRAINT fk_project_manager FOREIGN KEY (manager_id) REFERENCES app_user (id),
     CONSTRAINT chk_project_dates  CHECK (deadline >= start_date)
     );
+CREATE TABLE IF NOT EXISTS sub_project (
+    id         INT AUTO_INCREMENT PRIMARY KEY,
+    project_id INT          NOT NULL,
+    name       VARCHAR(100) NOT NULL,
+    status     VARCHAR(30)  DEFAULT 'Ikke startet',
+    hours      INT          NOT NULL DEFAULT 0,
+    start_date DATE         NOT NULL,
+    deadline   DATE         NOT NULL,
+    CONSTRAINT fk_sub_project_project FOREIGN KEY (project_id) REFERENCES project (id) ON DELETE CASCADE,
+    CONSTRAINT chk_sub_project_dates  CHECK (deadline >= start_date)
+    );
