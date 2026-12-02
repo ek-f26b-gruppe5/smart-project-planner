@@ -40,8 +40,19 @@ public final class TestData {
 
     // ---------- project ----------
 
+    /** The project in h2init.sql, owned by the manager. */
+    public static final int PROJECT_ID = 1;
     public static final String PROJECT_NAME = "Ny webshop";
     public static final String PROJECT_DESCRIPTION = "Redesign af kundens webshop med ny checkout";
     public static final LocalDate START = LocalDate.of(2027, 3, 1);
     public static final LocalDate DEADLINE = LocalDate.of(2027, 5, 28);
+
+    // ---------- subprojects ----------
+
+    /** The two subprojects of the webshop project in h2init.sql, in this order. */
+    public static final String DESIGN_SUBPROJECT_NAME = "Design og prototype";
+    public static final String CHECKOUT_SUBPROJECT_NAME = "Udvikling af checkout";
+
+    /** A subproject that is not created yet: not in h2init.sql. */
+    public static final String NEW_SUBPROJECT_NAME = "Test og lancering";
 }

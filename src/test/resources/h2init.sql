@@ -11,7 +11,7 @@ CREATE TABLE app_user (
                           CONSTRAINT chk_app_user_role CHECK (role IN ('MANAGER', 'EMPLOYEE'))
 );
 
--- Same people and project as TestData.java
+-- Same people, project and subprojects as TestData.java
 INSERT INTO app_user (id, name, email, password_hash, role) VALUES
                                                                 (1, 'Lea Leder',        'lea.leder@example.com',        'hash', 'MANAGER'),
                                                                 (2, 'Mads Medarbejder', 'mads.medarbejder@example.com', 'hash', 'EMPLOYEE');
@@ -49,9 +49,9 @@ CREATE TABLE sub_project (
                                  CHECK (deadline >= start_date)
 );
 
--- SubProject dummy data
+-- SubProject data: two phases of the webshop project
 INSERT INTO sub_project (id, project_id, name, status, hours, start_date, deadline) VALUES
-                                                                                        (1, 1, 'UnderProjekt#1','NOT_STARTED', 24, '2027-03-01', '2027-03-20'),
-                                                                                        (2, 1, 'UnderProjekt#2','IN_PROGRESS', 60, '2027-03-21', '2027-04-25');
+                                                                                        (1, 1, 'Design og prototype',   'NOT_STARTED', 24, '2027-03-01', '2027-03-20'),
+                                                                                        (2, 1, 'Udvikling af checkout', 'IN_PROGRESS', 60, '2027-03-21', '2027-04-25');
 
 ALTER TABLE sub_project ALTER COLUMN id RESTART WITH 100;
