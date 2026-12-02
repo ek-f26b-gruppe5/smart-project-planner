@@ -1,6 +1,7 @@
 package dk.ek.smartprojectplanner.repository;
 
 import dk.ek.smartprojectplanner.model.SubProject;
+import dk.ek.smartprojectplanner.model.SubProjectStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.jdbc.support.KeyHolder;
@@ -28,7 +29,7 @@ public class SubProjectRepository {
             rs.getInt("id"),
             rs.getInt("project_id"),
             rs.getString("name"),
-            rs.getString("status"),
+            SubProjectStatus.valueOf(rs.getString("status")),
             rs.getInt("hours"),
             rs.getObject("start_date", LocalDate.class),
             rs.getObject("deadline", LocalDate.class));
@@ -54,7 +55,7 @@ public class SubProjectRepository {
             PreparedStatement ps = connection.prepareStatement(INSERT, Statement.RETURN_GENERATED_KEYS);
             ps.setInt(1, subProject.getProjectId());
             ps.setString(2, subProject.getName());
-            ps.setString(3, subProject.getStatus());
+            ps.setString(3, subProject.getStatus() == null ? null : subProject.getStatus().name());
             ps.setInt(4, subProject.getHours());
             ps.setDate(5, Date.valueOf(subProject.getStartDate()));
             ps.setDate(6, Date.valueOf(subProject.getDeadline()));

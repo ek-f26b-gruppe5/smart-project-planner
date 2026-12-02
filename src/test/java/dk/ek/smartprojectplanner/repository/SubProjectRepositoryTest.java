@@ -1,10 +1,12 @@
 package dk.ek.smartprojectplanner.repository;
 
 import dk.ek.smartprojectplanner.model.SubProject;
+import dk.ek.smartprojectplanner.model.SubProjectStatus;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.jdbc.test.autoconfigure.JdbcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.jdbc.Sql;
@@ -47,6 +49,7 @@ class SubProjectRepositoryTest {
         assertEquals(1, first.getId());
         assertEquals(PROJECT_ID, first.getProjectId());
         assertEquals(DESIGN_SUBPROJECT_NAME, first.getName());
+        assertEquals(SubProjectStatus.NOT_STARTED, first.getStatus());
         assertEquals(24, first.getHours());
         assertEquals(LocalDate.of(2027, 3, 1), first.getStartDate());
         assertEquals(LocalDate.of(2027, 3, 20), first.getDeadline());
@@ -54,6 +57,7 @@ class SubProjectRepositoryTest {
         SubProject second = result.get(1);
         assertEquals(2, second.getId());
         assertEquals(CHECKOUT_SUBPROJECT_NAME, second.getName());
+        assertEquals(SubProjectStatus.IN_PROGRESS, second.getStatus());
         assertEquals(60, second.getHours());
     }
 
@@ -74,7 +78,7 @@ class SubProjectRepositoryTest {
     // ---------- save ----------
 
     /**
-     * Saves a subproject → gets a new id (from 100) back, the id is set on the object, and the row is in the database.
+     * Saves a subproject → gets a new id (from 100) back, the id is set on the object, and the row is in the database with the status as its code.
      */
     @Test
     void save_newSubProject_generatesIdAndStoresRow() {
@@ -82,6 +86,7 @@ class SubProjectRepositoryTest {
         SubProject subProject = new SubProject();
         subProject.setProjectId(PROJECT_ID);
         subProject.setName(NEW_SUBPROJECT_NAME);
+        subProject.setStatus(SubProjectStatus.DONE);
         subProject.setHours(40);
         subProject.setStartDate(LocalDate.of(2027, 4, 26));
         subProject.setDeadline(LocalDate.of(2027, 5, 15));
@@ -94,11 +99,40 @@ class SubProjectRepositoryTest {
         assertEquals(generatedId, subProject.getId());
 
         Integer count = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM sub_project WHERE id = ? AND hours = ?",
+                "SELECT COUNT(*) FROM sub_project WHERE id = ? AND hours = ? AND status = ?",
                 Integer.class,
                 generatedId,
-                40
+                40,
+                "DONE"
         );
         assertEquals(1, count);
+    }
+
+    // ---------- status constraint ----------
+
+    /**
+     * A subproject without a status → rejected by the database (status is NOT NULL).
+     */
+    @Test
+    void save_withoutStatus_isRejectedByDatabase() {
+        // Arrange: the service always sets a status; this is the database as the last line of defence
+        SubProject subProject = new SubProject(null, PROJECT_ID, NEW_SUBPROJECT_NAME, null, 40, START, DEADLINE);
+
+        // Act + Assert
+        assertThrows(DataIntegrityViolationException.class, () -> subProjectRepository.save(subProject));
+    }
+
+    /**
+     * A status that isn't one of the three codes (e.g. the Danish text) → rejected by the CHECK constraint.
+     */
+    @Test
+    void insert_unknownStatusCode_isRejectedByCheckConstraint() {
+        // Arrange: written straight to the table, since the enum can't hold an unknown code
+        String insert = "INSERT INTO sub_project (project_id, name, status, hours, start_date, deadline) "
+                + "VALUES (?, ?, ?, ?, ?, ?)";
+
+        // Act + Assert
+        assertThrows(DataIntegrityViolationException.class,
+                () -> jdbcTemplate.update(insert, PROJECT_ID, NEW_SUBPROJECT_NAME, "Ikke startet", 40, START, DEADLINE));
     }
 }

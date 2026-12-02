@@ -2,6 +2,7 @@ package dk.ek.smartprojectplanner.service;
 
 import dk.ek.smartprojectplanner.exception.InvalidInputException;
 import dk.ek.smartprojectplanner.model.SubProject;
+import dk.ek.smartprojectplanner.model.SubProjectStatus;
 import dk.ek.smartprojectplanner.repository.SubProjectRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -63,13 +64,13 @@ class SubProjectServiceTest {
     }
 
     /**
-     * Name and status with spaces around them → trimmed before saving, and the new id returned.
+     * A name with spaces around it → trimmed before saving; the chosen status is kept, and the new id returned.
      */
     @Test
-    void create_textWithSpaces_trimsBeforeSaving() {
+    void create_nameWithSpaces_trimsBeforeSaving() {
         // Arrange
         when(subProjectRepository.save(any())).thenReturn(1);
-        SubProject subProject = new SubProject(null, PROJECT_ID, "  " + NEW_SUBPROJECT_NAME + " ", " IN_PROGRESS ",
+        SubProject subProject = new SubProject(null, PROJECT_ID, "  " + NEW_SUBPROJECT_NAME + " ", SubProjectStatus.IN_PROGRESS,
                 5, START, DEADLINE);
 
         // Act
@@ -81,20 +82,19 @@ class SubProjectServiceTest {
         verify(subProjectRepository).save(saved.capture());
         assertEquals(PROJECT_ID, saved.getValue().getProjectId());
         assertEquals(NEW_SUBPROJECT_NAME, saved.getValue().getName());
-        assertEquals("IN_PROGRESS", saved.getValue().getStatus());
+        assertEquals(SubProjectStatus.IN_PROGRESS, saved.getValue().getStatus());
         assertEquals(5, saved.getValue().getHours());
     }
 
     /**
-     * A status of only spaces → saved as null.
+     * No status chosen → saved as NOT_STARTED.
      */
     @Test
-    void create_blankStatus_savesNull() {
-        // Arrange
+    void create_noStatus_savesNotStarted() {
+        // Arrange: valid input, no status set
         SubProject subProject = new SubProject();
         subProject.setProjectId(PROJECT_ID);
         subProject.setName(NEW_SUBPROJECT_NAME);
-        subProject.setStatus("   ");
         subProject.setHours(1);
         subProject.setStartDate(START);
         subProject.setDeadline(DEADLINE);
@@ -105,7 +105,7 @@ class SubProjectServiceTest {
         // Assert
         ArgumentCaptor<SubProject> saved = ArgumentCaptor.forClass(SubProject.class);
         verify(subProjectRepository).save(saved.capture());
-        assertNull(saved.getValue().getStatus());
+        assertEquals(SubProjectStatus.NOT_STARTED, saved.getValue().getStatus());
     }
 
     // ---------- invalid input ----------
