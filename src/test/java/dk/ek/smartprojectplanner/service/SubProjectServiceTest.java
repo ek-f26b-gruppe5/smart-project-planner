@@ -108,6 +108,37 @@ class SubProjectServiceTest {
         assertEquals(SubProjectStatus.NOT_STARTED, saved.getValue().getStatus());
     }
 
+    /**
+     * A name of 100 characters with spaces around it → accepted, because the length is checked after trimming.
+     */
+    @Test
+    void create_nameAtMaxLengthWithSpaces_isAccepted() {
+        // Arrange: 100 characters once trimmed, 104 before
+        String name = "  " + "a".repeat(SubProjectService.MAX_NAME_LENGTH) + "  ";
+        SubProject subProject = new SubProject(null, PROJECT_ID, name, null, HOURS, START, DEADLINE);
+
+        // Act
+        subProjectService.create(subProject);
+
+        // Assert
+        verify(subProjectRepository).save(any());
+    }
+
+    /**
+     * 0 hours → accepted (the lowest allowed value).
+     */
+    @Test
+    void create_zeroHours_isAccepted() {
+        // Arrange
+        SubProject subProject = new SubProject(null, PROJECT_ID, NEW_SUBPROJECT_NAME, null, 0, START, DEADLINE);
+
+        // Act
+        subProjectService.create(subProject);
+
+        // Assert
+        verify(subProjectRepository).save(any());
+    }
+
     // ---------- invalid input ----------
 
     /**
@@ -141,6 +172,52 @@ class SubProjectServiceTest {
         InvalidInputException e = assertThrows(InvalidInputException.class,
                 () -> subProjectService.create(subProject));
         assertEquals(SubProjectService.PROJECT_ID_REQUIRED, e.getMessage());
+        verify(subProjectRepository, never()).save(any());
+    }
+
+    /**
+     * A name of 101 characters → "Navn må højst være 100 karakter" and nothing saved.
+     */
+    @Test
+    void create_nameOneOverMaxLength_throwsAndSavesNothing() {
+        // Arrange: everything valid except the name is one character too long
+        String name = "a".repeat(SubProjectService.MAX_NAME_LENGTH + 1);
+        SubProject subProject = new SubProject(null, PROJECT_ID, name, null, HOURS, START, DEADLINE);
+
+        // Act + Assert
+        InvalidInputException e = assertThrows(InvalidInputException.class,
+                () -> subProjectService.create(subProject));
+        assertEquals(SubProjectService.NAME_TOO_LONG, e.getMessage());
+        verify(subProjectRepository, never()).save(any());
+    }
+
+    /**
+     * No hours → "Angiv antal arbejdstimer" and nothing saved (it used to crash with a NullPointerException).
+     */
+    @Test
+    void create_hoursMissing_throwsAndSavesNothing() {
+        // Arrange: everything valid except the hours
+        SubProject subProject = new SubProject(null, PROJECT_ID, NEW_SUBPROJECT_NAME, null, null, START, DEADLINE);
+
+        // Act + Assert
+        InvalidInputException e = assertThrows(InvalidInputException.class,
+                () -> subProjectService.create(subProject));
+        assertEquals(SubProjectService.HOURS_REQUIRED, e.getMessage());
+        verify(subProjectRepository, never()).save(any());
+    }
+
+    /**
+     * -1 hours → "Arbejdstimer må IKKE være negative" and nothing saved.
+     */
+    @Test
+    void create_negativeHours_throwsAndSavesNothing() {
+        // Arrange: everything valid except the hours are one under the limit
+        SubProject subProject = new SubProject(null, PROJECT_ID, NEW_SUBPROJECT_NAME, null, -1, START, DEADLINE);
+
+        // Act + Assert
+        InvalidInputException e = assertThrows(InvalidInputException.class,
+                () -> subProjectService.create(subProject));
+        assertEquals(SubProjectService.HOURS_NEGATIVE, e.getMessage());
         verify(subProjectRepository, never()).save(any());
     }
 }
