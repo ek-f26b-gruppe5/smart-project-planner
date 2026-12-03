@@ -1,0 +1,93 @@
+package dk.ek.smartprojectplanner.repository;
+
+import dk.ek.smartprojectplanner.model.SubProject;
+import dk.ek.smartprojectplanner.model.SubProjectStatus;
+import dk.ek.smartprojectplanner.model.Task;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
+import org.springframework.jdbc.support.GeneratedKeyHolder;
+import org.springframework.jdbc.support.KeyHolder;
+import org.springframework.stereotype.Repository;
+
+import java.sql.Date;
+import java.sql.PreparedStatement;
+import java.sql.Statement;
+import java.time.LocalDate;
+import java.util.List;
+
+/**
+ * SQL for the task table. Tasks and subtasks share the table:
+ * a row with parent_task_id NULL is a task, a row with parent_task_id set is a subtask.
+ */
+@Repository
+public class TaskRepository {
+
+    private static final String INSERT =
+            "INSERT INTO task (sub_project_id, parent_task_id, name, description, hours, deadline, status) "
+                    + "VALUES (?, ?, ?, ?, ?, ?, ?)";
+
+    private static final String SELECT_BY_SUB_PROJECT_ID =
+            "SELECT id, sub_project_id, parent_task_id, name, description, hours, deadline, status FROM task "
+                    + "WHERE sub_project_id = ? ORDER BY deadline, id";
+
+    private static final RowMapper<Task> TASK_MAPPER = (rs, rowNum) -> new Task(
+            rs.getInt("id"),
+            rs.getInt("sub_project_id"),
+            rs.getObject("parent_task_id", Integer.class),   // may be NULL: getInt would turn it into 0
+            rs.getString("name"),
+            rs.getString("description"),
+            rs.getInt("hours"),
+            rs.getObject("deadline", LocalDate.class),
+            SubProjectStatus.valueOf(rs.getString("status")));
+
+    private final JdbcTemplate jdbcTemplate;
+
+    /**
+     * Creates the repository with the JdbcTemplate Spring provides.
+     *
+     * @param jdbcTemplate runs the SQL against the database
+     */
+    public TaskRepository(JdbcTemplate jdbcTemplate) {
+        this.jdbcTemplate = jdbcTemplate;
+    }
+
+    /**
+     * Saves a new task or subtask.
+     *
+     * @param task the task to save; its id is ignored and set to the new id afterwards
+     * @return the id the database gave the new task
+     * @throws IllegalStateException if the database returns no id
+     */
+    public int save(Task task) {
+        KeyHolder keyHolder = new GeneratedKeyHolder();
+
+        jdbcTemplate.update(connection -> {
+            PreparedStatement ps = connection.prepareStatement(INSERT, Statement.RETURN_GENERATED_KEYS);
+            ps.setInt(1, task.getSubProjectId());
+            ps.setObject(2, task.getParentTaskId());   // null for a task, an id for a subtask
+            ps.setString(3, task.getName());
+            ps.setString(4, task.getDescription());
+            ps.setInt(5, task.getHours());
+            ps.setDate(6, Date.valueOf(task.getDeadline()));
+            ps.setString(7, task.getStatus() == null ? null : task.getStatus().name());
+            return ps;
+        }, keyHolder);
+
+        Number key = keyHolder.getKey();
+        if (key == null) {
+            throw new IllegalStateException("No id returned");
+        }
+        task.setId(key.intValue());
+        return key.intValue();
+    }
+
+    /**
+     * Finds all tasks and subtasks in a subproject, earliest deadline first.
+     *
+     * @param subProjectId the subproject's id
+     * @return the tasks; an empty list if there are none
+     */
+    public List<Task> findBySubProjectId(int subProjectId) {
+        return jdbcTemplate.query(SELECT_BY_SUB_PROJECT_ID, TASK_MAPPER, subProjectId);
+    }
+}
