@@ -1,12 +1,14 @@
 package dk.ek.smartprojectplanner.service;
 
 import dk.ek.smartprojectplanner.exception.InvalidInputException;
+import dk.ek.smartprojectplanner.exception.NotFoundException;
 import dk.ek.smartprojectplanner.model.Project;
 import dk.ek.smartprojectplanner.model.Role;
 import dk.ek.smartprojectplanner.repository.ProjectRepository;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Optional;
 
 /** Rules for creating and listing projects. */
 @Service
@@ -21,6 +23,7 @@ public class ProjectService {
     static final String START_DATE_REQUIRED = "Vælg en startdato.";
     static final String DEADLINE_REQUIRED = "Vælg en deadline.";
     static final String DEADLINE_BEFORE_START = "Deadline kan ikke ligge før startdatoen.";
+    static final String PROJECT_NOT_FOUND = "Projektet findes ikke.";
 
     private final ProjectRepository projectRepository;
     private final UserService userService;
@@ -88,5 +91,20 @@ public class ProjectService {
      */
     public List<Project> getProjects(int managerId) {
         return projectRepository.findByManagerId(managerId);
+    }
+
+    /**
+     * Finds one project by its id.
+     *
+     * @param id the project's id
+     * @return the project
+     * @throws NotFoundException if no project has that id
+     */
+    public Project getProject(int id) {
+        Optional<Project> project = projectRepository.findById(id);
+        if (project.isEmpty()) {
+            throw new NotFoundException(PROJECT_NOT_FOUND);
+        }
+        return project.get();
     }
 }

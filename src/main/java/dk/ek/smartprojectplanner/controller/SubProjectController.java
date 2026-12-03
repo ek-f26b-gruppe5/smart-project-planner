@@ -1,0 +1,137 @@
+package dk.ek.smartprojectplanner.controller;
+
+import dk.ek.smartprojectplanner.exception.InvalidInputException;
+import dk.ek.smartprojectplanner.model.Project;
+import dk.ek.smartprojectplanner.model.Role;
+import dk.ek.smartprojectplanner.model.SubProject;
+import dk.ek.smartprojectplanner.model.SubProjectStatus;
+import dk.ek.smartprojectplanner.service.ProjectService;
+import dk.ek.smartprojectplanner.service.SubProjectService;
+import dk.ek.smartprojectplanner.service.UserService;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.validation.BindingResult;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.SessionAttribute;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+
+/**
+ * Handles the web requests for creating a subproject under a project.
+ * The rules live in SubProjectService, so this class only connects the web to the service.
+ */
+@Controller
+public class SubProjectController {
+
+    static final String NEW_PATH = "/projects/{projectId}/subprojects/new";
+    static final String CREATE_PATH = "/projects/{projectId}/subprojects";
+    static final String FORM_VIEW = "subprojects/form";
+
+    // Model and flash names the template reads
+    static final String PROJECT = "project";
+    static final String SUB_PROJECT = "subProject";
+    static final String STATUSES = "statuses";
+    static final String ERROR = "error";
+    static final String FLASH = "flash";
+
+    static final String CREATED = "Delprojektet er oprettet.";
+    static final String INVALID_INPUT = "Datoen kunne ikke læses. Vælg den i kalenderen.";
+
+    private final SubProjectService subProjectService;
+    private final ProjectService projectService;
+    private final UserService userService;
+
+    /**
+     * Creates the controller with the services it needs.
+     *
+     * @param subProjectService creates subprojects
+     * @param projectService    finds the parent project
+     * @param userService       owns the "only managers" rule
+     */
+    public SubProjectController(SubProjectService subProjectService,
+                                ProjectService projectService,
+                                UserService userService) {
+        this.subProjectService = subProjectService;
+        this.projectService = projectService;
+        this.userService = userService;
+    }
+
+    /**
+     * Shows an empty form for a new subproject. Only managers see it (others get the 403 page),
+     * and an unknown project gives the 404 page.
+     *
+     * @param projectId the parent project's id, from the URL
+     * @param userRole  the logged-in user's role from the session, or null if there is none
+     * @param model     gets the project, an empty subproject and the status choices
+     * @return the form template
+     */
+    @GetMapping(NEW_PATH)
+    public String showCreateForm(@PathVariable int projectId,
+                                 @SessionAttribute(name = "userRole", required = false) Role userRole,
+                                 Model model) {
+        userService.requireManager(userRole);                    // employees get the 403 page
+        Project project = projectService.getProject(projectId);  // unknown id gives the 404 page
+
+        SubProject subProject = new SubProject();
+        subProject.setProjectId(projectId);
+        subProject.setStatus(SubProjectStatus.NOT_STARTED);       // the default choice
+
+        model.addAttribute(SUB_PROJECT, subProject);
+        addFormData(model, project);
+        return FORM_VIEW;
+    }
+
+    /**
+     * Receives the form. If the input is valid, the subproject is saved and the user is
+     * sent back to the project page with a confirmation. If not, the form is shown again
+     * with the error message and what the user typed.
+     *
+     * @param projectId     the parent project's id, from the URL; never taken from the form
+     * @param userRole      the logged-in user's role from the session; only managers may create
+     * @param form          the form fields, bound into a SubProject
+     * @param bindingResult errors from turning the text into a SubProject, e.g. an unreadable date
+     * @param model         gets the error message if something is wrong
+     * @param redirect      carries the confirmation across the redirect
+     * @return a redirect to the project page on success, otherwise the form template
+     */
+    @PostMapping(CREATE_PATH)
+    public String create(@PathVariable int projectId,
+                         @SessionAttribute(name = "userRole", required = false) Role userRole,
+                         @ModelAttribute(SUB_PROJECT) SubProject form,
+                         BindingResult bindingResult,
+                         Model model,
+                         RedirectAttributes redirect) {
+        userService.requireManager(userRole);                    // first, so an employee never gets further
+        Project project = projectService.getProject(projectId);
+        form.setProjectId(projectId);                             // the URL decides the project, not the form
+
+        if (bindingResult.hasErrors()) {
+            model.addAttribute(ERROR, INVALID_INPUT);
+            addFormData(model, project);
+            return FORM_VIEW;
+        }
+        try {
+            subProjectService.create(form);
+            redirect.addFlashAttribute(FLASH, CREATED);
+            return "redirect:/projects/" + projectId;
+        } catch (InvalidInputException e) {
+            model.addAttribute(ERROR, e.getMessage());
+            addFormData(model, project);
+            return FORM_VIEW;
+        }
+    }
+
+    /**
+     * Adds what the form needs besides the subproject itself: the parent project
+     * (for the heading and its period) and the three status choices.
+     *
+     * @param model   the model to fill
+     * @param project the parent project
+     */
+    private void addFormData(Model model, Project project) {
+        model.addAttribute(PROJECT, project);
+        model.addAttribute(STATUSES, SubProjectStatus.values());
+    }
+}

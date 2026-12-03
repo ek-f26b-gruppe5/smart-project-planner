@@ -19,10 +19,10 @@ import java.util.List;
 public class SubProjectRepository {
 
     private static final String INSERT =
-            "INSERT INTO sub_project (project_id, name, status, hours, start_date, deadline) VALUES (?, ?, ?, ?, ?, ?)";
+            "INSERT INTO sub_project (project_id, name, status, start_date, deadline) VALUES (?, ?, ?, ?, ?)";
 
     private static final String SELECT_BY_PROJECT_ID =
-            "SELECT id, project_id, name, status, hours, start_date, deadline FROM sub_project "
+            "SELECT id, project_id, name, status, start_date, deadline FROM sub_project "
                     + "WHERE project_id = ? ORDER BY deadline, id";
 
     private static final RowMapper<SubProject> SUB_PROJECT_MAPPER = (rs, rowNum) -> new SubProject(
@@ -30,7 +30,6 @@ public class SubProjectRepository {
             rs.getInt("project_id"),
             rs.getString("name"),
             SubProjectStatus.valueOf(rs.getString("status")),
-            rs.getInt("hours"),
             rs.getObject("start_date", LocalDate.class),
             rs.getObject("deadline", LocalDate.class));
 
@@ -56,9 +55,8 @@ public class SubProjectRepository {
             ps.setInt(1, subProject.getProjectId());
             ps.setString(2, subProject.getName());
             ps.setString(3, subProject.getStatus() == null ? null : subProject.getStatus().name());
-            ps.setInt(4, subProject.getHours());
-            ps.setDate(5, Date.valueOf(subProject.getStartDate()));
-            ps.setDate(6, Date.valueOf(subProject.getDeadline()));
+            ps.setDate(4, Date.valueOf(subProject.getStartDate()));
+            ps.setDate(5, Date.valueOf(subProject.getDeadline()));
             return ps;
         }, keyHolder);
 
