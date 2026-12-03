@@ -13,6 +13,7 @@ import org.springframework.test.context.jdbc.Sql;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 
 import static dk.ek.smartprojectplanner.TestData.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -73,6 +74,32 @@ class SubProjectRepositoryTest {
 
         // Assert
         assertTrue(result.isEmpty());
+    }
+
+    // ---------- findById ----------
+
+    /**
+     * An existing id → that subproject with its period.
+     */
+    @Test
+    void findById_existingSubProject_returnsIt() {
+        // Act
+        Optional<SubProject> result = subProjectRepository.findById(1);
+
+        // Assert
+        assertTrue(result.isPresent());
+        assertEquals(DESIGN_SUBPROJECT_NAME, result.get().getName());
+        assertEquals(LocalDate.of(2027, 3, 1), result.get().getStartDate());
+        assertEquals(LocalDate.of(2027, 3, 20), result.get().getDeadline());
+    }
+
+    /**
+     * An id no subproject has → empty.
+     */
+    @Test
+    void findById_unknownId_returnsEmpty() {
+        // Act + Assert
+        assertTrue(subProjectRepository.findById(9999).isEmpty());
     }
 
     // ---------- save ----------

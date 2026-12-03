@@ -1,0 +1,174 @@
+package dk.ek.smartprojectplanner.repository;
+
+import dk.ek.smartprojectplanner.model.SubProjectStatus;
+import dk.ek.smartprojectplanner.model.Task;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.jdbc.test.autoconfigure.JdbcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.jdbc.Sql;
+
+import java.time.LocalDate;
+import java.util.List;
+
+import static dk.ek.smartprojectplanner.TestData.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+/** Integration tests for TaskRepository against H2; h2init.sql resets the data before each test. */
+@JdbcTest
+@ActiveProfiles("test")
+@Import(TaskRepository.class)
+@Sql(scripts = "/h2init.sql", executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
+class TaskRepositoryTest {
+
+    @Autowired
+    private TaskRepository taskRepository;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    /** A new task in the design subproject, with a deadline inside its period. */
+    private Task newTask(Integer parentTaskId, int hours) {
+        return new Task(null, DESIGN_SUBPROJECT_ID, parentTaskId, NEW_TASK_NAME, "Kurv og betaling",
+                hours, LocalDate.of(2027, 3, 15), SubProjectStatus.NOT_STARTED);
+    }
+
+    // ---------- findBySubProjectId ----------
+
+    /**
+     * The design subproject → its two tasks from h2init.sql, in order, with all fields.
+     * parentTaskId must be null, not 0: this is what catches getInt on a column that may be NULL.
+     */
+    @Test
+    void findBySubProjectId_existingSubProject_returnsOrderedTasks() {
+        // Arrange: h2init.sql gives the design subproject two tasks
+
+        // Act
+        List<Task> result = taskRepository.findBySubProjectId(DESIGN_SUBPROJECT_ID);
+
+        // Assert
+        assertEquals(2, result.size());
+
+        Task first = result.getFirst();
+        assertEquals(1, first.getId());
+        assertEquals(DESIGN_SUBPROJECT_ID, first.getSubProjectId());
+        assertNull(first.getParentTaskId());
+        assertEquals(SKETCH_TASK_NAME, first.getName());
+        assertNull(first.getDescription());
+        assertEquals(16, first.getHours());
+        assertEquals(LocalDate.of(2027, 3, 10), first.getDeadline());
+        assertEquals(SubProjectStatus.NOT_STARTED, first.getStatus());   // the column default
+
+        Task second = result.get(1);
+        assertEquals(2, second.getId());
+        assertEquals(USER_TEST_TASK_NAME, second.getName());
+        assertEquals(8, second.getHours());
+        assertEquals(LocalDate.of(2027, 3, 20), second.getDeadline());
+    }
+
+    /**
+     * A subproject id that doesn't exist → an empty list.
+     */
+    @Test
+    void findBySubProjectId_unknownSubProject_returnsEmptyList() {
+        // Arrange: no subproject has id 9999
+
+        // Act
+        List<Task> result = taskRepository.findBySubProjectId(9999);
+
+        // Assert
+        assertTrue(result.isEmpty());
+    }
+
+    // ---------- save ----------
+
+    /**
+     * Saves a task → gets a new id (from 100) back, the id is set on the object, and the row is stored with parent_task_id NULL.
+     */
+    @Test
+    void save_newTask_generatesIdAndStoresRow() {
+        // Arrange
+        Task task = newTask(null, 12);
+
+        // Act
+        int generatedId = taskRepository.save(task);
+
+        // Assert: h2init.sql restarts the ids at 100, so a new row gets 100 or more
+        assertTrue(generatedId >= 100);
+        assertEquals(generatedId, task.getId());
+
+        Integer count = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM task WHERE id = ? AND name = ? AND hours = ? AND parent_task_id IS NULL",
+                Integer.class,
+                generatedId,
+                NEW_TASK_NAME,
+                12
+        );
+        assertEquals(1, count);
+    }
+
+    /**
+     * Saves a subtask of task 1 → parent_task_id is stored and read back as 1.
+     */
+    @Test
+    void save_newSubtask_storesParentTaskId() {
+        // Arrange: a subtask of "Skitser af checkout-flow"
+        Task subtask = newTask(1, 4);
+
+        // Act
+        int generatedId = taskRepository.save(subtask);
+
+        // Assert
+        Integer parentTaskId = jdbcTemplate.queryForObject(
+                "SELECT parent_task_id FROM task WHERE id = ?", Integer.class, generatedId);
+        assertEquals(1, parentTaskId);
+    }
+
+    // ---------- database rules ----------
+
+    /**
+     * Negative hours → rejected by the CHECK constraint, even if the service is bypassed.
+     */
+    @Test
+    void save_negativeHours_isRejectedByCheckConstraint() {
+        // Arrange: the service rejects this first; this is the database as the last line of defence
+        Task task = newTask(null, -1);
+
+        // Act + Assert
+        assertThrows(DataIntegrityViolationException.class, () -> taskRepository.save(task));
+    }
+
+    /**
+     * Deleting a subproject → its tasks are deleted with it (ON DELETE CASCADE).
+     */
+    @Test
+    void deleteSubProject_deletesItsTasks() {
+        // Arrange: the design subproject has two tasks
+
+        // Act
+        jdbcTemplate.update("DELETE FROM sub_project WHERE id = ?", DESIGN_SUBPROJECT_ID);
+
+        // Assert
+        assertTrue(taskRepository.findBySubProjectId(DESIGN_SUBPROJECT_ID).isEmpty());
+    }
+
+    /**
+     * Deleting a task → its subtasks are deleted with it (ON DELETE CASCADE on the self-reference).
+     */
+    @Test
+    void deleteTask_deletesItsSubtasks() {
+        // Arrange: give task 1 a subtask
+        int subtaskId = taskRepository.save(newTask(1, 4));
+
+        // Act
+        jdbcTemplate.update("DELETE FROM task WHERE id = ?", 1);
+
+        // Assert
+        Integer count = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM task WHERE id = ?", Integer.class, subtaskId);
+        assertEquals(0, count);
+    }
+}

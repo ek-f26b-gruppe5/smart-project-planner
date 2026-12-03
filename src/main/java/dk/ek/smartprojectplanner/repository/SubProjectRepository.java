@@ -13,6 +13,7 @@ import java.sql.PreparedStatement;
 import java.sql.Statement;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 
 /** Doing all the repository work for SubProject */
 @Repository
@@ -24,6 +25,9 @@ public class SubProjectRepository {
     private static final String SELECT_BY_PROJECT_ID =
             "SELECT id, project_id, name, status, hours, start_date, deadline FROM sub_project "
                     + "WHERE project_id = ? ORDER BY deadline, id";
+
+    private static final String SELECT_BY_ID =
+            "SELECT id, project_id, name, status, hours, start_date, deadline FROM sub_project WHERE id = ?";
 
     private static final RowMapper<SubProject> SUB_PROJECT_MAPPER = (rs, rowNum) -> new SubProject(
             rs.getInt("id"),
@@ -80,6 +84,15 @@ public class SubProjectRepository {
         return jdbcTemplate.query(SELECT_BY_PROJECT_ID, SUB_PROJECT_MAPPER, projectId);
     }
 
+    /**
+     * Finds one subproject by its id.
+     *
+     * @param id the subproject's id
+     * @return the subproject, or empty if no subproject has that id
+     */
+    public Optional<SubProject> findById(int id) {
+        return jdbcTemplate.query(SELECT_BY_ID, SUB_PROJECT_MAPPER, id)
+                .stream()
+                .findFirst();
+    }
 }
-
-
