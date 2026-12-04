@@ -1,0 +1,267 @@
+package dk.ek.smartprojectplanner.controller;
+
+import dk.ek.smartprojectplanner.exception.ForbiddenException;
+import dk.ek.smartprojectplanner.exception.InvalidInputException;
+import dk.ek.smartprojectplanner.exception.NotFoundException;
+import dk.ek.smartprojectplanner.model.Project;
+import dk.ek.smartprojectplanner.model.Role;
+import dk.ek.smartprojectplanner.model.SubProject;
+import dk.ek.smartprojectplanner.model.SubProjectStatus;
+import dk.ek.smartprojectplanner.service.ProjectService;
+import dk.ek.smartprojectplanner.service.SubProjectService;
+import dk.ek.smartprojectplanner.service.UserService;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+
+import java.time.LocalDate;
+
+import static dk.ek.smartprojectplanner.TestData.*;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.hasProperty;
+import static org.hamcrest.Matchers.is;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+/**
+ * Web tests for SubProjectController: requests through MockMvc, the services are mocked.
+ * UserService.requireManager does nothing for a manager (the mock's default) and is told
+ * to throw in the tests about employees.
+ */
+@WebMvcTest(SubProjectController.class)
+class SubProjectControllerTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @MockitoBean
+    private SubProjectService subProjectService;
+
+    @MockitoBean
+    private ProjectService projectService;
+
+    @MockitoBean
+    private UserService userService;
+
+    private Project project;
+
+    @BeforeEach
+    void setUp() {
+        project = new Project(PROJECT_ID, MANAGER_ID, PROJECT_NAME, PROJECT_DESCRIPTION, START, DEADLINE);
+        when(projectService.getProject(PROJECT_ID)).thenReturn(project);
+    }
+
+    // ---------- the form (GET) ----------
+
+    /**
+     * A manager opens the form → it shows, with the project, an empty subproject set to "Ikke startet",
+     * and the three status choices.
+     */
+    @Test
+    void showCreateForm_manager_showsFormWithProjectAndDefaultStatus() throws Exception {
+        // Arrange: the project exists (setUp)
+
+        // Act + Assert
+        mockMvc.perform(get(SubProjectController.NEW_PATH, PROJECT_ID).sessionAttr("userId", MANAGER_ID)
+                        .sessionAttr("userRole", Role.MANAGER))
+                .andExpect(status().isOk())
+                .andExpect(view().name(SubProjectController.FORM_VIEW))
+                .andExpect(model().attribute(SubProjectController.PROJECT, project))
+                .andExpect(model().attribute(SubProjectController.SUB_PROJECT,
+                        hasProperty("status", is(SubProjectStatus.NOT_STARTED))))
+                .andExpect(model().attribute(SubProjectController.STATUSES, SubProjectStatus.values()))
+                // the rendered form must post to the controller's path (the US5 lesson)
+                .andExpect(content().string(containsString("action=\"/projects/" + PROJECT_ID + "/subprojects\"")));
+    }
+
+    /**
+     * An employee opens the form → the 403 page, and the project is never looked up.
+     */
+    @Test
+    void showCreateForm_employee_shows403Page() throws Exception {
+        // Arrange
+        doThrow(new ForbiddenException("Du har ikke adgang til denne side."))
+                .when(userService).requireManager(Role.EMPLOYEE);
+
+        // Act + Assert
+        mockMvc.perform(get(SubProjectController.NEW_PATH, PROJECT_ID).sessionAttr("userId", EMPLOYEE_ID)
+                        .sessionAttr("userRole", Role.EMPLOYEE))
+                .andExpect(status().isForbidden())
+                .andExpect(view().name("error/403"));
+        verify(projectService, never()).getProject(anyInt());
+    }
+
+    /**
+     * An unknown project id → the 404 page.
+     */
+    @Test
+    void showCreateForm_unknownProject_shows404Page() throws Exception {
+        // Arrange
+        when(projectService.getProject(999)).thenThrow(new NotFoundException("Projektet findes ikke."));
+
+        // Act + Assert
+        mockMvc.perform(get(SubProjectController.NEW_PATH, 999).sessionAttr("userId", MANAGER_ID)
+                        .sessionAttr("userRole", Role.MANAGER))
+                .andExpect(status().isNotFound())
+                .andExpect(view().name("error/404"));
+    }
+
+    /**
+     * Not logged in → redirected to /login, and no service is called.
+     */
+    @Test
+    void showCreateForm_notLoggedIn_redirectsToLogin() throws Exception {
+        // Arrange: no session
+
+        // Act + Assert
+        mockMvc.perform(get(SubProjectController.NEW_PATH, PROJECT_ID))
+                .andExpect(redirectedUrl("/login"));
+        verifyNoInteractions(userService, subProjectService);
+    }
+
+    // ---------- submitting the form (POST) ----------
+
+    /**
+     * Valid input → the service gets the fields with the project id from the URL, then redirect
+     * to the project page with "Delprojektet er oprettet."
+     */
+    @Test
+    void create_validInput_savesAndRedirectsToProjectPageWithFlash() throws Exception {
+        // Arrange: create does nothing (the mock's default), so the input counts as valid
+
+        // Act
+        mockMvc.perform(post(SubProjectController.CREATE_PATH, PROJECT_ID).sessionAttr("userId", MANAGER_ID)
+                        .sessionAttr("userRole", Role.MANAGER)
+                        .param("name", NEW_SUBPROJECT_NAME)
+                        .param("startDate", "2027-05-01")
+                        .param("deadline", "2027-05-28")
+                        .param("status", "IN_PROGRESS"))
+                // Assert
+                .andExpect(redirectedUrl("/projects/" + PROJECT_ID))
+                .andExpect(flash().attribute(SubProjectController.FLASH, SubProjectController.CREATED));
+
+        ArgumentCaptor<SubProject> saved = ArgumentCaptor.forClass(SubProject.class);
+        verify(subProjectService).create(saved.capture());
+        assertEquals(PROJECT_ID, saved.getValue().getProjectId());
+        assertEquals(NEW_SUBPROJECT_NAME, saved.getValue().getName());
+        assertEquals(LocalDate.of(2027, 5, 1), saved.getValue().getStartDate());
+        assertEquals(DEADLINE, saved.getValue().getDeadline());
+        assertEquals(SubProjectStatus.IN_PROGRESS, saved.getValue().getStatus());
+    }
+
+    /**
+     * A projectId sent in the form is ignored: the project in the URL decides where the subproject goes.
+     */
+    @Test
+    void create_projectIdInForm_isOverriddenByUrl() throws Exception {
+        // Arrange: someone adds projectId=99 to the request by hand
+
+        // Act
+        mockMvc.perform(post(SubProjectController.CREATE_PATH, PROJECT_ID).sessionAttr("userId", MANAGER_ID)
+                        .sessionAttr("userRole", Role.MANAGER)
+                        .param("projectId", "99")
+                        .param("name", NEW_SUBPROJECT_NAME)
+                        .param("startDate", "2027-05-01")
+                        .param("deadline", "2027-05-28")
+                        .param("status", "NOT_STARTED"))
+                .andExpect(redirectedUrl("/projects/" + PROJECT_ID));
+
+        // Assert
+        ArgumentCaptor<SubProject> saved = ArgumentCaptor.forClass(SubProject.class);
+        verify(subProjectService).create(saved.capture());
+        assertEquals(PROJECT_ID, saved.getValue().getProjectId());
+    }
+
+    /**
+     * The service rejects the input (e.g. outside the project's period) → the form again,
+     * with the service's message, the typed values and the project.
+     */
+    @Test
+    void create_ruleBroken_showsFormAgainWithMessageAndTypedValues() throws Exception {
+        // Arrange
+        when(subProjectService.create(any()))
+                .thenThrow(new InvalidInputException("Delprojektet kan ikke starte før projektet."));
+
+        // Act + Assert
+        mockMvc.perform(post(SubProjectController.CREATE_PATH, PROJECT_ID).sessionAttr("userId", MANAGER_ID)
+                        .sessionAttr("userRole", Role.MANAGER)
+                        .param("name", "For tidligt")
+                        .param("startDate", "2027-02-01")
+                        .param("deadline", "2027-03-15")
+                        .param("status", "NOT_STARTED"))
+                .andExpect(status().isOk())
+                .andExpect(view().name(SubProjectController.FORM_VIEW))
+                .andExpect(model().attribute(SubProjectController.ERROR, "Delprojektet kan ikke starte før projektet."))
+                .andExpect(model().attribute(SubProjectController.SUB_PROJECT, hasProperty("name", is("For tidligt"))))
+                .andExpect(model().attribute(SubProjectController.PROJECT, project));
+    }
+
+    /**
+     * A date that can't be read → the form again with the date message, and nothing is created.
+     */
+    @Test
+    void create_malformedDate_showsFormAndCreatesNothing() throws Exception {
+        // Arrange: nothing to stub; the service must not be asked to create
+
+        // Act + Assert
+        mockMvc.perform(post(SubProjectController.CREATE_PATH, PROJECT_ID).sessionAttr("userId", MANAGER_ID)
+                        .sessionAttr("userRole", Role.MANAGER)
+                        .param("name", "Projekt")
+                        .param("startDate", "ikke-en-dato")
+                        .param("deadline", "2027-05-28")
+                        .param("status", "NOT_STARTED"))
+                .andExpect(view().name(SubProjectController.FORM_VIEW))
+                .andExpect(model().attributeHasFieldErrors(SubProjectController.SUB_PROJECT, "startDate"))
+                .andExpect(model().attribute(SubProjectController.ERROR, SubProjectController.INVALID_INPUT));
+        verify(subProjectService, never()).create(any());
+    }
+
+    /**
+     * An employee submits the form anyway (e.g. by hand) → the 403 page, and nothing is created.
+     */
+    @Test
+    void create_employee_shows403PageAndCreatesNothing() throws Exception {
+        // Arrange
+        doThrow(new ForbiddenException("Du har ikke adgang til denne side."))
+                .when(userService).requireManager(Role.EMPLOYEE);
+
+        // Act + Assert
+        mockMvc.perform(post(SubProjectController.CREATE_PATH, PROJECT_ID).sessionAttr("userId", EMPLOYEE_ID)
+                        .sessionAttr("userRole", Role.EMPLOYEE)
+                        .param("name", NEW_SUBPROJECT_NAME)
+                        .param("startDate", "2027-05-01")
+                        .param("deadline", "2027-05-28")
+                        .param("status", "NOT_STARTED"))
+                .andExpect(status().isForbidden())
+                .andExpect(view().name("error/403"));
+        verify(subProjectService, never()).create(any());
+    }
+
+    /**
+     * An unknown project id → the 404 page, and nothing is created.
+     */
+    @Test
+    void create_unknownProject_shows404PageAndCreatesNothing() throws Exception {
+        // Arrange
+        when(projectService.getProject(999)).thenThrow(new NotFoundException("Projektet findes ikke."));
+
+        // Act + Assert
+        mockMvc.perform(post(SubProjectController.CREATE_PATH, 999).sessionAttr("userId", MANAGER_ID)
+                        .sessionAttr("userRole", Role.MANAGER)
+                        .param("name", NEW_SUBPROJECT_NAME)
+                        .param("startDate", "2027-05-01")
+                        .param("deadline", "2027-05-28")
+                        .param("status", "NOT_STARTED"))
+                .andExpect(status().isNotFound())
+                .andExpect(view().name("error/404"));
+        verify(subProjectService, never()).create(any());
+    }
+}
