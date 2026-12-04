@@ -46,9 +46,10 @@ public class ProjectController {
     private final SubProjectService subProjectService;
 
     /**
-     * Creates the controller with the service it needs.
+     * Creates the controller with the services it needs.
      *
-     * @param projectService the service that creates and lists projects
+     * @param projectService    the service that creates, finds and lists projects
+     * @param subProjectService the service that lists a project's subprojects (for the project page)
      */
     public ProjectController(ProjectService projectService, SubProjectService subProjectService) {
         this.projectService = projectService;
@@ -68,6 +69,14 @@ public class ProjectController {
         return LIST_VIEW;
     }
 
+    /**
+     * Shows one project's page: its name, period and description, and its subprojects.
+     * An unknown id gives the 404 page, because the service throws NotFoundException.
+     *
+     * @param id    the project's id, from the URL
+     * @param model gets the project and its subprojects (an empty list if there are none)
+     * @return the project page template
+     */
     @GetMapping(DETAIL_PATH)
     public String detail(@PathVariable int id, Model model) {
         model.addAttribute(PROJECT, projectService.getProject(id));
