@@ -10,6 +10,8 @@ import dk.ek.smartprojectplanner.repository.ProjectRepository;
 import dk.ek.smartprojectplanner.repository.SubProjectRepository;
 import org.springframework.stereotype.Service;
 
+import java.util.List;
+
 /** Service layer between SubProject model and SubProjectRepository */
 @Service
 public class SubProjectService {
@@ -20,8 +22,6 @@ public class SubProjectService {
     final static String PROJECT_ID_REQUIRED = "Under projekt SKAL have id fra forældre projekt";
     final static String NAME_REQUIRED = "Under projekt SKAL have navn";
     final static String NAME_TOO_LONG = "Navn må højst være 100 karakter";
-    final static String HOURS_REQUIRED = "Angiv antal arbejdstimer";
-    final static String HOURS_NEGATIVE = "Arbejdstimer må IKKE være negative";
     static final String START_DATE_REQUIRED = "Vælg en startdato.";
     static final String DEADLINE_REQUIRED = "Vælg en deadline.";
     static final String DEADLINE_BEFORE_START = "Deadline kan ikke ligge før startdatoen.";
@@ -56,8 +56,6 @@ public class SubProjectService {
         if (name.isEmpty()) throw new InvalidInputException(NAME_REQUIRED);
         if (name.length() > MAX_NAME_LENGTH) throw new InvalidInputException(NAME_TOO_LONG);
         if (subProject.getProjectId() == null || subProject.getProjectId() < 1) throw new InvalidInputException(PROJECT_ID_REQUIRED);
-        if (subProject.getHours() == null) throw new InvalidInputException(HOURS_REQUIRED);
-        if (subProject.getHours() < 0) throw new InvalidInputException(HOURS_NEGATIVE);
         if (subProject.getStartDate() == null) throw new InvalidInputException(START_DATE_REQUIRED);
         if (subProject.getDeadline() == null) throw new InvalidInputException(DEADLINE_REQUIRED);
         if (subProject.getDeadline().isBefore(subProject.getStartDate())) throw new InvalidInputException(DEADLINE_BEFORE_START);
@@ -75,7 +73,6 @@ public class SubProjectService {
                 subProject.getProjectId(),
                 name,
                 status,
-                subProject.getHours(),
                 subProject.getStartDate(),
                 subProject.getDeadline());
         return spr.save(saveProject);
@@ -83,4 +80,13 @@ public class SubProjectService {
 
     }
 
+    /**
+     * Finds all subprojects of a project, earliest deadline first.
+     *
+     * @param projectId the parent project's id
+     * @return the subprojects; an empty list if there are none
+     */
+    public List<SubProject> getSubProjects(int projectId) {
+        return spr.findSubProjectByProjectId(projectId);
+    }
 }

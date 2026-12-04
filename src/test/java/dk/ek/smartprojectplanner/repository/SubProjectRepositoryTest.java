@@ -51,7 +51,6 @@ class SubProjectRepositoryTest {
         assertEquals(PROJECT_ID, first.getProjectId());
         assertEquals(DESIGN_SUBPROJECT_NAME, first.getName());
         assertEquals(SubProjectStatus.NOT_STARTED, first.getStatus());
-        assertEquals(24, first.getHours());
         assertEquals(LocalDate.of(2027, 3, 1), first.getStartDate());
         assertEquals(LocalDate.of(2027, 3, 20), first.getDeadline());
 
@@ -59,7 +58,6 @@ class SubProjectRepositoryTest {
         assertEquals(2, second.getId());
         assertEquals(CHECKOUT_SUBPROJECT_NAME, second.getName());
         assertEquals(SubProjectStatus.IN_PROGRESS, second.getStatus());
-        assertEquals(60, second.getHours());
     }
 
     /**
@@ -114,7 +112,6 @@ class SubProjectRepositoryTest {
         subProject.setProjectId(PROJECT_ID);
         subProject.setName(NEW_SUBPROJECT_NAME);
         subProject.setStatus(SubProjectStatus.DONE);
-        subProject.setHours(40);
         subProject.setStartDate(LocalDate.of(2027, 4, 26));
         subProject.setDeadline(LocalDate.of(2027, 5, 15));
 
@@ -126,10 +123,9 @@ class SubProjectRepositoryTest {
         assertEquals(generatedId, subProject.getId());
 
         Integer count = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM sub_project WHERE id = ? AND hours = ? AND status = ?",
+                "SELECT COUNT(*) FROM sub_project WHERE id = ? AND status = ?",
                 Integer.class,
                 generatedId,
-                40,
                 "DONE"
         );
         assertEquals(1, count);
@@ -143,7 +139,7 @@ class SubProjectRepositoryTest {
     @Test
     void save_withoutStatus_isRejectedByDatabase() {
         // Arrange: the service always sets a status; this is the database as the last line of defence
-        SubProject subProject = new SubProject(null, PROJECT_ID, NEW_SUBPROJECT_NAME, null, 40, START, DEADLINE);
+        SubProject subProject = new SubProject(null, PROJECT_ID, NEW_SUBPROJECT_NAME, null, START, DEADLINE);
 
         // Act + Assert
         assertThrows(DataIntegrityViolationException.class, () -> subProjectRepository.save(subProject));
@@ -155,11 +151,11 @@ class SubProjectRepositoryTest {
     @Test
     void insert_unknownStatusCode_isRejectedByCheckConstraint() {
         // Arrange: written straight to the table, since the enum can't hold an unknown code
-        String insert = "INSERT INTO sub_project (project_id, name, status, hours, start_date, deadline) "
-                + "VALUES (?, ?, ?, ?, ?, ?)";
+        String insert = "INSERT INTO sub_project (project_id, name, status, start_date, deadline) "
+                + "VALUES (?, ?, ?, ?, ?)";
 
         // Act + Assert
         assertThrows(DataIntegrityViolationException.class,
-                () -> jdbcTemplate.update(insert, PROJECT_ID, NEW_SUBPROJECT_NAME, "Ikke startet", 40, START, DEADLINE));
+                () -> jdbcTemplate.update(insert, PROJECT_ID, NEW_SUBPROJECT_NAME, "Ikke startet", START, DEADLINE));
     }
 }

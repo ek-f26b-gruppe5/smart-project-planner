@@ -41,7 +41,6 @@ CREATE TABLE sub_project (
                              project_id INT          NOT NULL,
                              name       VARCHAR(100) NOT NULL,
                              status     VARCHAR(30)  NOT NULL DEFAULT 'NOT_STARTED',
-                             hours      INT          NOT NULL DEFAULT 0,
                              start_date DATE         NOT NULL,
                              deadline   DATE         NOT NULL,
                              CONSTRAINT fk_sub_project_project
@@ -53,9 +52,9 @@ CREATE TABLE sub_project (
 );
 
 -- SubProject data: two phases of the webshop project
-INSERT INTO sub_project (id, project_id, name, status, hours, start_date, deadline) VALUES
-                                                                                        (1, 1, 'Design og prototype',   'NOT_STARTED', 24, '2027-03-01', '2027-03-20'),
-                                                                                        (2, 1, 'Udvikling af checkout', 'IN_PROGRESS', 60, '2027-03-21', '2027-04-25');
+INSERT INTO sub_project (id, project_id, name, status, start_date, deadline) VALUES
+                                                                                        (1, 1, 'Design og prototype',   'NOT_STARTED', '2027-03-01', '2027-03-20'),
+                                                                                        (2, 1, 'Udvikling af checkout', 'IN_PROGRESS', '2027-03-21', '2027-04-25');
 
 ALTER TABLE sub_project ALTER COLUMN id RESTART WITH 100;
 

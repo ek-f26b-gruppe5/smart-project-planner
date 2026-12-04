@@ -2,6 +2,7 @@ package dk.ek.smartprojectplanner.service;
 
 import dk.ek.smartprojectplanner.exception.ForbiddenException;
 import dk.ek.smartprojectplanner.exception.InvalidInputException;
+import dk.ek.smartprojectplanner.exception.NotFoundException;
 import dk.ek.smartprojectplanner.model.Project;
 import dk.ek.smartprojectplanner.model.Role;
 import dk.ek.smartprojectplanner.repository.ProjectRepository;
@@ -16,6 +17,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.LocalDate;
+import java.util.Optional;
 
 import static dk.ek.smartprojectplanner.TestData.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -271,5 +273,35 @@ class ProjectServiceTest {
 
         // Assert
         verify(projectRepository).save(any());
+    }
+
+    // ---------- getProject ----------
+
+    /**
+     * An existing id → the project is returned.
+     */
+    @Test
+    void getProject_existingId_returnsProject() {
+        // Arrange
+        Project project = new Project(PROJECT_ID, MANAGER_ID, PROJECT_NAME, PROJECT_DESCRIPTION, START, DEADLINE);
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
+
+        // Act
+        Project result = service.getProject(PROJECT_ID);
+
+        // Assert
+        assertEquals(PROJECT_NAME, result.getName());
+    }
+
+    /**
+     * An id no project has → NotFoundException (the 404 page).
+     */
+    @Test
+    void getProject_unknownId_throwsNotFound() {
+        // Arrange
+        when(projectRepository.findById(9999)).thenReturn(Optional.empty());
+
+        // Act + Assert
+        assertThrows(NotFoundException.class, () -> service.getProject(9999));
     }
 }

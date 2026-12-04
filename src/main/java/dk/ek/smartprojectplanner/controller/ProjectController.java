@@ -4,11 +4,13 @@ import dk.ek.smartprojectplanner.exception.InvalidInputException;
 import dk.ek.smartprojectplanner.model.Project;
 import dk.ek.smartprojectplanner.model.Role;
 import dk.ek.smartprojectplanner.service.ProjectService;
+import dk.ek.smartprojectplanner.service.SubProjectService;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.SessionAttribute;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
@@ -22,15 +24,18 @@ public class ProjectController {
 
     // ---------- Placeholders: change when the endpoint decision is made ----------
     static final String LIST_PATH = "/projects";
+    static final String DETAIL_PATH = "/projects/{id}";
     static final String NEW_PATH = "/projects/new";
     static final String CREATE_PATH = "/projects";
     static final String LIST_VIEW = "projects/list";
+    static final String DETAIL_VIEW = "projects/detail";
     static final String FORM_VIEW = "projects/form";
     // -------------------------------------------------------------------------------
 
     // Model and flash names the templates read. "error" and "flash" match login.html and layout.html
     static final String PROJECT = "project";
     static final String PROJECTS = "projects";
+    static final String SUB_PROJECTS = "subProjects";
     static final String ERROR = "error";
     static final String FLASH = "flash";
 
@@ -38,14 +43,17 @@ public class ProjectController {
     static final String INVALID_DATE = "Datoen kunne ikke læses. Vælg den i kalenderen.";
 
     private final ProjectService projectService;
+    private final SubProjectService subProjectService;
 
     /**
-     * Creates the controller with the service it needs.
+     * Creates the controller with the services it needs.
      *
-     * @param projectService the service that creates and lists projects
+     * @param projectService    the service that creates, finds and lists projects
+     * @param subProjectService the service that lists a project's subprojects (for the project page)
      */
-    public ProjectController(ProjectService projectService) {
+    public ProjectController(ProjectService projectService, SubProjectService subProjectService) {
         this.projectService = projectService;
+        this.subProjectService = subProjectService;
     }
 
     /**
@@ -59,6 +67,21 @@ public class ProjectController {
     public String list(@SessionAttribute("userId") int userId, Model model) {
         model.addAttribute(PROJECTS, projectService.getProjects(userId));
         return LIST_VIEW;
+    }
+
+    /**
+     * Shows one project's page: its name, period and description, and its subprojects.
+     * An unknown id gives the 404 page, because the service throws NotFoundException.
+     *
+     * @param id    the project's id, from the URL
+     * @param model gets the project and its subprojects (an empty list if there are none)
+     * @return the project page template
+     */
+    @GetMapping(DETAIL_PATH)
+    public String detail(@PathVariable int id, Model model) {
+        model.addAttribute(PROJECT, projectService.getProject(id));
+        model.addAttribute(SUB_PROJECTS, subProjectService.getSubProjects(id));
+        return DETAIL_VIEW;
     }
 
     /**
