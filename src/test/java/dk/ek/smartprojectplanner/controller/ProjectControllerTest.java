@@ -13,6 +13,10 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import dk.ek.smartprojectplanner.exception.NotFoundException;
+import dk.ek.smartprojectplanner.model.SubProject;
+import dk.ek.smartprojectplanner.model.SubProjectStatus;
+
 import java.util.List;
 
 import static dk.ek.smartprojectplanner.TestData.*;
@@ -103,6 +107,25 @@ class ProjectControllerTest {
                 .andExpect(view().name(ProjectController.LIST_VIEW))
                 .andExpect(model().attribute(ProjectController.PROJECTS, projects));
     }
+
+    @Test
+    void detail_validId_showsDetailViewWithProjectAndSubProjects() throws Exception {
+        // Arrange
+        Project project = new Project(PROJECT_ID, MANAGER_ID, PROJECT_NAME, PROJECT_DESCRIPTION, START, DEADLINE);
+        List<SubProject> subProjects = List.of(
+                new SubProject(1, PROJECT_ID, DESIGN_SUBPROJECT_NAME, SubProjectStatus.IN_PROGRESS, START, DEADLINE)
+        );
+        when(projectService.getProject(PROJECT_ID)).thenReturn(project);
+        when(subProjectService.getSubProjects(PROJECT_ID)).thenReturn(subProjects);
+
+        // Act + Assert
+        mockMvc.perform(get(ProjectController.DETAIL_PATH, PROJECT_ID).sessionAttr("userId", MANAGER_ID))
+                .andExpect(status().isOk())
+                .andExpect(view().name(ProjectController.DETAIL_VIEW))
+                .andExpect(model().attribute(ProjectController.PROJECT, project))
+                .andExpect(model().attribute(ProjectController.SUB_PROJECTS, subProjects));
+    }
+    
 
     /**
      * The empty form page gets an empty project to bind to.
