@@ -2,15 +2,23 @@ package dk.ek.smartprojectplanner.controller;
 
 import dk.ek.smartprojectplanner.exception.ForbiddenException;
 import dk.ek.smartprojectplanner.exception.InvalidInputException;
+import dk.ek.smartprojectplanner.exception.NotFoundException;
 import dk.ek.smartprojectplanner.model.Project;
 import dk.ek.smartprojectplanner.model.Role;
+import dk.ek.smartprojectplanner.model.SubProject;
+import dk.ek.smartprojectplanner.model.SubProjectStatus;
 import dk.ek.smartprojectplanner.service.ProjectService;
+import dk.ek.smartprojectplanner.service.SubProjectService;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+
+import dk.ek.smartprojectplanner.exception.NotFoundException;
+import dk.ek.smartprojectplanner.model.SubProject;
+import dk.ek.smartprojectplanner.model.SubProjectStatus;
 
 import java.util.List;
 
@@ -40,6 +48,9 @@ class ProjectControllerTest {
 
     @MockitoBean
     private ProjectService projectService;
+
+    @MockitoBean
+    private SubProjectService subProjectService;
 
     // ---------- Redirects ----------
 
@@ -99,6 +110,25 @@ class ProjectControllerTest {
                 .andExpect(view().name(ProjectController.LIST_VIEW))
                 .andExpect(model().attribute(ProjectController.PROJECTS, projects));
     }
+
+    @Test
+    void detail_validId_showsDetailViewWithProjectAndSubProjects() throws Exception {
+        // Arrange
+        Project project = new Project(PROJECT_ID, MANAGER_ID, PROJECT_NAME, PROJECT_DESCRIPTION, START, DEADLINE);
+        List<SubProject> subProjects = List.of(
+                new SubProject(1, PROJECT_ID, DESIGN_SUBPROJECT_NAME, SubProjectStatus.IN_PROGRESS, START, DEADLINE)
+        );
+        when(projectService.getProject(PROJECT_ID)).thenReturn(project);
+        when(subProjectService.getSubProjects(PROJECT_ID)).thenReturn(subProjects);
+
+        // Act + Assert
+        mockMvc.perform(get(ProjectController.DETAIL_PATH, PROJECT_ID).sessionAttr("userId", MANAGER_ID))
+                .andExpect(status().isOk())
+                .andExpect(view().name(ProjectController.DETAIL_VIEW))
+                .andExpect(model().attribute(ProjectController.PROJECT, project))
+                .andExpect(model().attribute(ProjectController.SUB_PROJECTS, subProjects));
+    }
+    
 
     /**
      * The empty form page gets an empty project to bind to.
@@ -247,5 +277,101 @@ class ProjectControllerTest {
         mockMvc.perform(get(ProjectController.LIST_PATH).sessionAttr("userId", EMPLOYEE_ID)
                         .sessionAttr("userRole", Role.EMPLOYEE))
                 .andExpect(content().string(not(containsString("href=\"" + ProjectController.NEW_PATH + "\""))));
+    }
+
+    // ---------- Project page (detail) ----------
+
+    /**
+     * An existing project → its page, with the project and its subprojects in the model.
+     */
+    @Test
+    void detail_existingProject_showsProjectAndSubProjects() throws Exception {
+        // Arrange
+        Project project = new Project(PROJECT_ID, MANAGER_ID, PROJECT_NAME, PROJECT_DESCRIPTION, START, DEADLINE);
+        List<SubProject> subProjects = List.of(new SubProject(10, PROJECT_ID, DESIGN_SUBPROJECT_NAME,
+                SubProjectStatus.IN_PROGRESS, START, START.plusDays(14)));
+        when(projectService.getProject(PROJECT_ID)).thenReturn(project);
+        when(subProjectService.getSubProjects(PROJECT_ID)).thenReturn(subProjects);
+
+        // Act + Assert
+        mockMvc.perform(get(ProjectController.DETAIL_PATH, PROJECT_ID).sessionAttr("userId", MANAGER_ID))
+                .andExpect(status().isOk())
+                .andExpect(view().name(ProjectController.DETAIL_VIEW))
+                .andExpect(model().attribute(ProjectController.PROJECT, project))
+                .andExpect(model().attribute(ProjectController.SUB_PROJECTS, subProjects))
+                .andExpect(content().string(containsString(DESIGN_SUBPROJECT_NAME)));
+    }
+
+    /**
+     * A project without subprojects → its page says "Ingen delprojekter endnu."
+     */
+    @Test
+    void detail_noSubProjects_showsEmptyText() throws Exception {
+        // Arrange: getSubProjects returns an empty list (the mock's default)
+        when(projectService.getProject(PROJECT_ID))
+                .thenReturn(new Project(PROJECT_ID, MANAGER_ID, PROJECT_NAME, null, START, DEADLINE));
+
+        // Act + Assert
+        mockMvc.perform(get(ProjectController.DETAIL_PATH, PROJECT_ID).sessionAttr("userId", MANAGER_ID))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Ingen delprojekter endnu.")));
+    }
+
+    /**
+     * An unknown project id → the 404 page, and its subprojects are never looked up.
+     */
+    @Test
+    void detail_unknownProject_shows404Page() throws Exception {
+        // Arrange
+        when(projectService.getProject(999)).thenThrow(new NotFoundException("Projektet findes ikke."));
+
+        // Act + Assert
+        mockMvc.perform(get(ProjectController.DETAIL_PATH, 999).sessionAttr("userId", MANAGER_ID))
+                .andExpect(status().isNotFound())
+                .andExpect(view().name("error/404"));
+        verifyNoInteractions(subProjectService);
+    }
+
+    /**
+     * Not logged in → redirected to /login, and nothing is looked up.
+     */
+    @Test
+    void detail_notLoggedIn_redirectsToLogin() throws Exception {
+        // Arrange: no session
+
+        // Act + Assert
+        mockMvc.perform(get(ProjectController.DETAIL_PATH, PROJECT_ID))
+                .andExpect(redirectedUrl("/login"));
+        verifyNoInteractions(projectService, subProjectService);
+    }
+
+    /**
+     * A manager sees "+ Opret delprojekt", linking to the subproject form.
+     */
+    @Test
+    void detail_manager_showsCreateSubProjectButton() throws Exception {
+        // Arrange
+        when(projectService.getProject(PROJECT_ID))
+                .thenReturn(new Project(PROJECT_ID, MANAGER_ID, PROJECT_NAME, null, START, DEADLINE));
+
+        // Act + Assert
+        mockMvc.perform(get(ProjectController.DETAIL_PATH, PROJECT_ID).sessionAttr("userId", MANAGER_ID)
+                        .sessionAttr("userRole", Role.MANAGER))
+                .andExpect(content().string(containsString("href=\"/projects/" + PROJECT_ID + "/subprojects/new\"")));
+    }
+
+    /**
+     * An employee doesn't see "+ Opret delprojekt".
+     */
+    @Test
+    void detail_employee_hidesCreateSubProjectButton() throws Exception {
+        // Arrange
+        when(projectService.getProject(PROJECT_ID))
+                .thenReturn(new Project(PROJECT_ID, MANAGER_ID, PROJECT_NAME, null, START, DEADLINE));
+
+        // Act + Assert
+        mockMvc.perform(get(ProjectController.DETAIL_PATH, PROJECT_ID).sessionAttr("userId", EMPLOYEE_ID)
+                        .sessionAttr("userRole", Role.EMPLOYEE))
+                .andExpect(content().string(not(containsString("/subprojects/new"))));
     }
 }

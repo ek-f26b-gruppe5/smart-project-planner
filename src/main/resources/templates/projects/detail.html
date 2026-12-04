@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="da" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head(${project.name})}"><title>Projekt</title></head>
+<body>
+<div class="app">
+    <aside th:replace="~{fragments/page :: sidebar('projects')}"></aside>
+    <div class="app__main">
+        <header th:replace="~{fragments/page :: topbar(~{::crumbs})}">
+            <nav th:fragment="crumbs" aria-label="Brødkrummer">
+                <ol class="crumbs">
+                    <li><a class="crumbs__link" th:href="@{/projects}">Projekter</a></li>
+                    <li><span class="crumbs__current" aria-current="page" th:text="${project.name}">Projekt</span></li>
+                </ol>
+            </nav>
+        </header>
+        <main class="app__content page">
+            <div class="page__head">
+                <div>
+                    <h1 class="page__title" th:text="${project.name}">Nyt parcelhus</h1>
+                    <p class="page__subtitle"
+                       th:text="|${#temporals.format(project.startDate, 'dd.MM.yyyy')} – ${#temporals.format(project.deadline, 'dd.MM.yyyy')}|">01.03.2027 – 28.05.2027</p>
+                    <p class="page__subtitle" th:if="${project.description}" th:text="${project.description}">Beskrivelse</p>
+                </div>
+                <div class="page__actions"
+                     th:if="${session.userRole != null and session.userRole.name() == 'MANAGER'}">
+                    <a class="btn btn--primary" th:href="@{/projects/{id}/subprojects/new(id=${project.id})}">+ Opret delprojekt</a>
+                </div>
+            </div>
+
+            <th:block th:if="${flash}"><p th:replace="~{fragments/layout :: flash(${flash})}"></p></th:block>
+
+            <h2>Delprojekter</h2>
+
+            <p class="text-muted" th:if="${subProjects.isEmpty()}">Ingen delprojekter endnu.</p>
+
+            <ul class="item-list" th:unless="${subProjects.isEmpty()}">
+                <li class="item" th:each="sp : ${subProjects}">
+                    <div>
+                        <h3 class="item__title" th:text="${sp.name}">Fundament</h3>
+                        <p class="item__meta"
+                           th:if="${sp.startDate != null and sp.deadline != null}"
+                           th:text="|${#temporals.format(sp.startDate, 'dd.MM.yyyy')} – ${#temporals.format(sp.deadline, 'dd.MM.yyyy')}|">01.03.2027 – 15.03.2027</p>
+                        <span class="tag" th:text="${sp.status.label}">Ikke startet</span>
+                    </div>
+                </li>
+            </ul>
+        </main>
+        <footer th:replace="~{fragments/layout :: footer}"></footer>
+    </div>
+</div>
+</body>
+</html>

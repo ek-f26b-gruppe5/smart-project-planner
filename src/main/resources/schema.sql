@@ -21,7 +21,6 @@ CREATE TABLE IF NOT EXISTS sub_project (
     project_id INT          NOT NULL,
     name       VARCHAR(100) NOT NULL,
     status     VARCHAR(30)  NOT NULL DEFAULT 'NOT_STARTED',
-    hours      INT          NOT NULL DEFAULT 0,
     start_date DATE         NOT NULL,
     deadline   DATE         NOT NULL,
     CONSTRAINT fk_sub_project_project FOREIGN KEY (project_id) REFERENCES project (id) ON DELETE CASCADE,
