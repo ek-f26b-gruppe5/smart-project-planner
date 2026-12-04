@@ -1,4 +1,4 @@
-### 1. Domænemodel og relationer
+### 1. Model
 
 ```mermaid
 classDiagram
@@ -35,9 +35,9 @@ classDiagram
         -deadline : LocalDate
     }
 
-    User --> Role : has role
-    User "1" --> "0..*" Project : manages
-    Project "1" --> "0..*" SubProject : contains
+    User --> Role
+    User "1" --> "0..*" Project
+    Project "1" --> "0..*" SubProject
 ```
 
 ### 2. Controller, Service og Repository
