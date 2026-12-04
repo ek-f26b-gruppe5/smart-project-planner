@@ -38,8 +38,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WebMvcTest(TaskController.class)
 class TaskControllerTest {
 
-    private static final String NEW_URL = "/sub-projects/" + DESIGN_SUBPROJECT_ID + "/tasks/new";
-    private static final String CREATE_URL = "/sub-projects/" + DESIGN_SUBPROJECT_ID + "/tasks";
+    private static final String NEW_URL = "/subprojects/" + DESIGN_SUBPROJECT_ID + "/tasks/new";
+    private static final String CREATE_URL = "/subprojects/" + DESIGN_SUBPROJECT_ID + "/tasks";
     private static final LocalDate TASK_DEADLINE = LocalDate.of(2027, 3, 10);
 
     @Autowired
@@ -52,7 +52,7 @@ class TaskControllerTest {
     @BeforeEach
     void givenSubProjectExists() {
         SubProject subProject = new SubProject(DESIGN_SUBPROJECT_ID, PROJECT_ID, DESIGN_SUBPROJECT_NAME,
-                SubProjectStatus.NOT_STARTED, 0, LocalDate.of(2027, 3, 1), LocalDate.of(2027, 3, 20));
+                SubProjectStatus.NOT_STARTED, LocalDate.of(2027, 3, 1), LocalDate.of(2027, 3, 20));
         lenient().when(taskService.getSubProject(DESIGN_SUBPROJECT_ID)).thenReturn(subProject);
     }
 
@@ -105,7 +105,7 @@ class TaskControllerTest {
         when(taskService.getSubProject(9999)).thenThrow(new NotFoundException("Delprojektet findes ikke."));
 
         // Act + Assert
-        mockMvc.perform(get("/sub-projects/9999/tasks/new")
+        mockMvc.perform(get("/subprojects/9999/tasks/new")
                         .sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER))
                 .andExpect(status().isNotFound())
                 .andExpect(view().name("error/404"));

@@ -27,7 +27,7 @@ public class SubProjectRepository {
                     + "WHERE project_id = ? ORDER BY deadline, id";
 
     private static final String SELECT_BY_ID =
-            "SELECT id, project_id, name, status, hours, start_date, deadline FROM sub_project WHERE id = ?";
+            "SELECT id, project_id, name, status, start_date, deadline FROM sub_project WHERE id = ?";
 
     private static final RowMapper<SubProject> SUB_PROJECT_MAPPER = (rs, rowNum) -> new SubProject(
             rs.getInt("id"),

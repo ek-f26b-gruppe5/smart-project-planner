@@ -51,7 +51,7 @@ class TaskServiceTest {
     /** The design subproject (01.03–20.03) exists, so valid input can be saved. */
     private void givenSubProjectExists() {
         SubProject subProject = new SubProject(DESIGN_SUBPROJECT_ID, PROJECT_ID, DESIGN_SUBPROJECT_NAME,
-                SubProjectStatus.NOT_STARTED, 0, SUB_START, SUB_DEADLINE);
+                SubProjectStatus.NOT_STARTED, SUB_START, SUB_DEADLINE);
         when(subProjectRepository.findById(DESIGN_SUBPROJECT_ID)).thenReturn(Optional.of(subProject));
     }
 

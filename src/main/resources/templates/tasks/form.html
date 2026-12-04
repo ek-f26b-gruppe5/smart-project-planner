@@ -26,7 +26,7 @@
             <th:block th:if="${flash}"><p th:replace="~{fragments/layout :: flash(${flash})}"></p></th:block>
 
             <form class="card form" method="post"
-                  th:action="@{/sub-projects/{id}/tasks(id=${subProject.id})}" th:object="${task}">
+                  th:action="@{/subprojects/{id}/tasks(id=${subProject.id})}" th:object="${task}">
                 <th:block th:if="${error}"><p th:replace="~{fragments/layout :: error(${error})}"></p></th:block>
 
                 <div class="form__field">

@@ -21,8 +21,8 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 @Controller
 public class TaskController {
 
-    static final String NEW_PATH = "/sub-projects/{subProjectId}/tasks/new";
-    static final String CREATE_PATH = "/sub-projects/{subProjectId}/tasks";
+    static final String NEW_PATH = "/subprojects/{subProjectId}/tasks/new";
+    static final String CREATE_PATH = "/subprojects/{subProjectId}/tasks";
     static final String FORM_VIEW = "tasks/form";
 
     // Model and flash names the template reads. "error" and "flash" match the other forms
@@ -91,7 +91,7 @@ public class TaskController {
         try {
             taskService.create(userRole, subProjectId, form);
             redirect.addFlashAttribute(FLASH, CREATED);
-            return "redirect:/sub-projects/" + subProjectId + "/tasks/new";
+            return "redirect:/subprojects/" + subProjectId + "/tasks/new";
         } catch (InvalidInputException e) {
             return showFormAgain(subProjectId, e.getMessage(), model);
         }
