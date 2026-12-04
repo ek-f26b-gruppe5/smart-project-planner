@@ -55,4 +55,16 @@ public final class TestData {
 
     /** A subproject that is not created yet: not in h2init.sql. */
     public static final String NEW_SUBPROJECT_NAME = "Test og lancering";
+
+    // ---------- tasks ----------
+
+    /** The design subproject in h2init.sql (01.03.2027–20.03.2027); it has the two tasks below. */
+    public static final int DESIGN_SUBPROJECT_ID = 1;
+
+    /** The two tasks of the design subproject in h2init.sql, in this order. */
+    public static final String SKETCH_TASK_NAME = "Skitser af checkout-flow";
+    public static final String USER_TEST_TASK_NAME = "Brugertest af prototype";
+
+    /** A task that is not created yet: not in h2init.sql. */
+    public static final String NEW_TASK_NAME = "Wireframes af kurven";
 }
