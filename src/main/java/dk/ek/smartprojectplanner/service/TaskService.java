@@ -10,7 +10,9 @@ import dk.ek.smartprojectplanner.repository.SubProjectRepository;
 import dk.ek.smartprojectplanner.repository.TaskRepository;
 import org.springframework.stereotype.Service;
 
-/** Rules for creating tasks with estimated hours in a subproject. */
+import java.util.List;
+
+/** Rules for creating tasks and subtasks with estimated hours, and for the hours a task counts as. */
 @Service
 public class TaskService {
 
@@ -25,6 +27,9 @@ public class TaskService {
     static final String HOURS_NEGATIVE = "Timerne kan ikke være negative.";
     static final String DEADLINE_REQUIRED = "Vælg en deadline.";
     static final String DEADLINE_OUTSIDE_SUB_PROJECT = "Deadline skal ligge inden for delprojektets periode.";
+    static final String TASK_NOT_FOUND = "Opgaven findes ikke.";
+    static final String PARENT_IS_SUBTASK = "En delopgave kan ikke have sine egne delopgaver.";
+    static final String DEADLINE_AFTER_PARENT_TASK = "Deadline må ikke ligge efter opgavens deadline.";
 
     private final TaskRepository taskRepository;
     private final SubProjectRepository subProjectRepository;
@@ -83,11 +88,128 @@ public class TaskService {
         // 0. Only managers may create tasks. Checked first, so nothing else happens if not
         requireCanCreate(creatorRole);
 
-        // 1. clean
+        // 1. clean and validate the input on its own
+        Task cleaned = cleanAndValidate(form);
+
+        // 2. the subproject must exist, and the deadline must lie inside its period (both ends included)
+        SubProject subProject = getSubProject(subProjectId);
+        if (cleaned.getDeadline().isBefore(subProject.getStartDate())
+                || cleaned.getDeadline().isAfter(subProject.getDeadline())) {
+            throw new InvalidInputException(DEADLINE_OUTSIDE_SUB_PROJECT);
+        }
+
+        // 3. save; the subproject id comes from the URL and the parent is always null (subtasks have their own method)
+        Task task = new Task(null, subProjectId, null, cleaned.getName(), cleaned.getDescription(),
+                cleaned.getHours(), cleaned.getDeadline(), SubProjectStatus.NOT_STARTED);
+        return taskRepository.save(task);
+    }
+
+    /**
+     * Finds a task or subtask, e.g. the parent a new subtask will belong to.
+     *
+     * @param taskId the task's id
+     * @return the task
+     * @throws NotFoundException if no task has that id
+     */
+    public Task getTask(int taskId) {
+        return taskRepository.findById(taskId)
+                .orElseThrow(() -> new NotFoundException(TASK_NOT_FOUND));
+    }
+
+    /**
+     * Finds the project a task belongs to, through its subproject. Used for links and redirects
+     * back to the project page.
+     *
+     * @param taskId the task's id
+     * @return the project's id
+     * @throws NotFoundException if the task or its subproject doesn't exist
+     */
+    public int getProjectIdForTask(int taskId) {
+        Task task = getTask(taskId);
+        return getSubProject(task.getSubProjectId()).getProjectId();
+    }
+
+    /**
+     * Finds the subtasks of a task, earliest deadline first.
+     *
+     * @param task the task
+     * @return its subtasks; an empty list if it has none
+     */
+    public List<Task> getSubtasks(Task task) {
+        return taskRepository.findByParentTaskId(task.getId());
+    }
+
+    /**
+     * The hours a task counts as: the sum of its subtasks' hours if it has subtasks,
+     * otherwise its own estimated hours. Computed when read, so it is always up to date.
+     *
+     * @param task the task
+     * @return the effective hours
+     */
+    public int getEffectiveHours(Task task) {
+        List<Task> subtasks = getSubtasks(task);
+        if (subtasks.isEmpty()) {
+            return task.getHours();
+        }
+        int sum = 0;
+        for (Task subtask : subtasks) {
+            sum += subtask.getHours();
+        }
+        return sum;
+    }
+
+    /**
+     * Creates a subtask with estimated hours under a task. Only managers may do this.
+     * The subtask gets its parent's subproject and always starts as NOT_STARTED.
+     *
+     * @param creatorRole  the logged-in user's role; checked first
+     * @param parentTaskId the task the subtask belongs to, from the URL
+     * @param form         the values from the form
+     * @return the new subtask's id
+     * @throws dk.ek.smartprojectplanner.exception.ForbiddenException if the creator isn't a manager; nothing is checked or saved
+     * @throws InvalidInputException if a rule is broken; nothing is saved
+     * @throws NotFoundException     if the parent task doesn't exist; nothing is saved
+     */
+    public int createSubtask(Role creatorRole, int parentTaskId, Task form) {
+        // 0. Only managers may create subtasks. Checked first, so nothing else happens if not
+        requireCanCreate(creatorRole);
+
+        // 1. clean and validate the input on its own
+        Task cleaned = cleanAndValidate(form);
+
+        // 2. the parent must exist and be a task: only one level of subtasks (decision in .github#23)
+        Task parent = getTask(parentTaskId);
+        if (parent.getParentTaskId() != null) {
+            throw new InvalidInputException(PARENT_IS_SUBTASK);
+        }
+
+        // 3. the deadline must lie inside the subproject's period and not after the parent's deadline
+        SubProject subProject = getSubProject(parent.getSubProjectId());
+        if (cleaned.getDeadline().isBefore(subProject.getStartDate())
+                || cleaned.getDeadline().isAfter(subProject.getDeadline())) {
+            throw new InvalidInputException(DEADLINE_OUTSIDE_SUB_PROJECT);
+        }
+        if (cleaned.getDeadline().isAfter(parent.getDeadline())) {
+            throw new InvalidInputException(DEADLINE_AFTER_PARENT_TASK);
+        }
+
+        // 4. save; subproject and parent come from the parent task, never from the form
+        Task subtask = new Task(null, parent.getSubProjectId(), parent.getId(), cleaned.getName(),
+                cleaned.getDescription(), cleaned.getHours(), cleaned.getDeadline(), SubProjectStatus.NOT_STARTED);
+        return taskRepository.save(subtask);
+    }
+
+    /**
+     * The rules a task and a subtask share: trims name and description, checks them, hours and deadline.
+     *
+     * @param form the values from the form
+     * @return a task with the cleaned values; an empty description becomes null
+     * @throws InvalidInputException if a rule is broken
+     */
+    private Task cleanAndValidate(Task form) {
         String name = form.getName() == null ? "" : form.getName().trim();
         String description = form.getDescription() == null ? "" : form.getDescription().trim();
 
-        // 2. validate the input on its own
         if (name.isEmpty()) throw new InvalidInputException(NAME_REQUIRED);
         if (name.length() > MAX_NAME_LENGTH) throw new InvalidInputException(NAME_TOO_LONG);
         if (description.length() > MAX_DESCRIPTION_LENGTH) throw new InvalidInputException(DESCRIPTION_TOO_LONG);
@@ -95,17 +217,11 @@ public class TaskService {
         if (form.getHours() < 0) throw new InvalidInputException(HOURS_NEGATIVE);
         if (form.getDeadline() == null) throw new InvalidInputException(DEADLINE_REQUIRED);
 
-        // 3. the subproject must exist, and the deadline must lie inside its period (both ends included)
-        SubProject subProject = getSubProject(subProjectId);
-        if (form.getDeadline().isBefore(subProject.getStartDate())
-                || form.getDeadline().isAfter(subProject.getDeadline())) {
-            throw new InvalidInputException(DEADLINE_OUTSIDE_SUB_PROJECT);
-        }
-
-        // 4. save; the subproject id comes from the URL and the parent is always null (subtasks are a later story)
-        Task task = new Task(null, subProjectId, null, name,
-                description.isEmpty() ? null : description,
-                form.getHours(), form.getDeadline(), SubProjectStatus.NOT_STARTED);
-        return taskRepository.save(task);
+        Task cleaned = new Task();
+        cleaned.setName(name);
+        cleaned.setDescription(description.isEmpty() ? null : description);
+        cleaned.setHours(form.getHours());
+        cleaned.setDeadline(form.getDeadline());
+        return cleaned;
     }
 }

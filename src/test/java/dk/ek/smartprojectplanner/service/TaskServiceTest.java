@@ -20,6 +20,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 
 import static dk.ek.smartprojectplanner.TestData.*;
@@ -35,6 +36,11 @@ class TaskServiceTest {
     private static final LocalDate SUB_START = LocalDate.of(2027, 3, 1);
     private static final LocalDate SUB_DEADLINE = LocalDate.of(2027, 3, 20);
     private static final LocalDate INSIDE = LocalDate.of(2027, 3, 10);
+
+    /** Task 1 in h2init.sql, "Skitser af checkout-flow": 16 hours, deadline 10.03. */
+    private static final int PARENT_TASK_ID = 1;
+    private static final LocalDate PARENT_DEADLINE = LocalDate.of(2027, 3, 10);
+    private static final LocalDate BEFORE_PARENT_DEADLINE = LocalDate.of(2027, 3, 5);
 
     @Mock
     private TaskRepository taskRepository;
@@ -282,6 +288,292 @@ class TaskServiceTest {
     private void assertInvalid(Task form, String expectedMessage) {
         InvalidInputException e = assertThrows(InvalidInputException.class,
                 () -> taskService.create(Role.MANAGER, DESIGN_SUBPROJECT_ID, form));
+        assertEquals(expectedMessage, e.getMessage());
+        verify(taskRepository, never()).save(any());
+    }
+
+    // =====================================================================
+    // US6: subtasks and effective hours
+    // =====================================================================
+
+    /** Task 1, "Skitser af checkout-flow": a task (no parent) with 16 hours and deadline 10.03. */
+    private Task parentTask() {
+        return new Task(PARENT_TASK_ID, DESIGN_SUBPROJECT_ID, null, SKETCH_TASK_NAME, null,
+                16, PARENT_DEADLINE, SubProjectStatus.NOT_STARTED);
+    }
+
+    /** A subtask of task 1 with the given id and hours. */
+    private Task subtask(int id, int hours) {
+        return new Task(id, DESIGN_SUBPROJECT_ID, PARENT_TASK_ID, "Delopgave " + id, null,
+                hours, BEFORE_PARENT_DEADLINE, SubProjectStatus.NOT_STARTED);
+    }
+
+    /** Task 1 exists, and so does its subproject, so a valid subtask can be saved. */
+    private void givenParentTaskExists() {
+        when(taskRepository.findById(PARENT_TASK_ID)).thenReturn(Optional.of(parentTask()));
+        givenSubProjectExists();
+    }
+
+    /** A subtask form with valid values: the deadline lies before the parent's. */
+    private Task validSubtaskForm() {
+        Task form = validForm();
+        form.setDeadline(BEFORE_PARENT_DEADLINE);
+        return form;
+    }
+
+    // ---------- getEffectiveHours ----------
+
+    /**
+     * A task without subtasks → its own estimated hours.
+     */
+    @Test
+    void getEffectiveHours_noSubtasks_returnsOwnHours() {
+        // Arrange
+        when(taskRepository.findByParentTaskId(PARENT_TASK_ID)).thenReturn(List.of());
+
+        // Act
+        int hours = taskService.getEffectiveHours(parentTask());
+
+        // Assert
+        assertEquals(16, hours);
+    }
+
+    /**
+     * A task of 16 hours with subtasks of 2 and 6 hours → 8: the sum replaces the task's own estimate.
+     */
+    @Test
+    void getEffectiveHours_withSubtasks_returnsSumOfSubtasks() {
+        // Arrange
+        when(taskRepository.findByParentTaskId(PARENT_TASK_ID)).thenReturn(List.of(subtask(101, 2), subtask(102, 6)));
+
+        // Act
+        int hours = taskService.getEffectiveHours(parentTask());
+
+        // Assert
+        assertEquals(8, hours);
+    }
+
+    /**
+     * A task with one subtask of 0 hours → 0, not the task's own 16: once it has subtasks, only they count.
+     */
+    @Test
+    void getEffectiveHours_subtaskWithZeroHours_returnsZero() {
+        // Arrange
+        when(taskRepository.findByParentTaskId(PARENT_TASK_ID)).thenReturn(List.of(subtask(101, 0)));
+
+        // Act
+        int hours = taskService.getEffectiveHours(parentTask());
+
+        // Assert
+        assertEquals(0, hours);
+    }
+
+    // ---------- getSubtasks ----------
+
+    /**
+     * getSubtasks → the repository's subtasks of that task, so the page can show how many there are.
+     */
+    @Test
+    void getSubtasks_returnsTheTasksSubtasks() {
+        // Arrange
+        List<Task> subtasks = List.of(subtask(101, 2), subtask(102, 6));
+        when(taskRepository.findByParentTaskId(PARENT_TASK_ID)).thenReturn(subtasks);
+
+        // Act
+        List<Task> result = taskService.getSubtasks(parentTask());
+
+        // Assert
+        assertEquals(2, result.size());
+        assertEquals(subtasks, result);
+    }
+
+    // ---------- getTask and getProjectIdForTask ----------
+
+    /**
+     * A task id that doesn't exist → NotFoundException with "Opgaven findes ikke.".
+     */
+    @Test
+    void getTask_unknownTask_throwsNotFound() {
+        // Arrange
+        when(taskRepository.findById(9999)).thenReturn(Optional.empty());
+
+        // Act + Assert
+        NotFoundException e = assertThrows(NotFoundException.class, () -> taskService.getTask(9999));
+        assertEquals(TaskService.TASK_NOT_FOUND, e.getMessage());
+    }
+
+    /**
+     * Task 1 → the id of the project its subproject belongs to, for the redirect to the project page.
+     */
+    @Test
+    void getProjectIdForTask_existingTask_returnsProjectId() {
+        // Arrange
+        givenParentTaskExists();
+
+        // Act
+        int projectId = taskService.getProjectIdForTask(PARENT_TASK_ID);
+
+        // Assert
+        assertEquals(PROJECT_ID, projectId);
+    }
+
+    // ---------- createSubtask: valid input ----------
+
+    /**
+     * Valid input → saved under task 1, in task 1's subproject, NOT_STARTED, and the new id returned.
+     * The subproject and parent in the form are ignored: they come from the parent task.
+     */
+    @Test
+    void createSubtask_validInput_savesSubtaskUnderParentAndReturnsId() {
+        // Arrange
+        givenParentTaskExists();
+        Task form = validSubtaskForm();
+        form.setName("  Wireframes af kurven ");
+        form.setSubProjectId(999);   // ignored
+        form.setParentTaskId(5);     // ignored: the parent comes from the URL
+        when(taskRepository.save(any(Task.class))).thenReturn(101);
+
+        // Act
+        int createdId = taskService.createSubtask(Role.MANAGER, PARENT_TASK_ID, form);
+
+        // Assert
+        assertEquals(101, createdId);
+        ArgumentCaptor<Task> captor = ArgumentCaptor.forClass(Task.class);
+        verify(taskRepository).save(captor.capture());
+        Task saved = captor.getValue();
+        assertNull(saved.getId());
+        assertEquals(DESIGN_SUBPROJECT_ID, saved.getSubProjectId());
+        assertEquals(PARENT_TASK_ID, saved.getParentTaskId());
+        assertEquals(NEW_TASK_NAME, saved.getName());
+        assertEquals(12, saved.getHours());
+        assertEquals(BEFORE_PARENT_DEADLINE, saved.getDeadline());
+        assertEquals(SubProjectStatus.NOT_STARTED, saved.getStatus());
+    }
+
+    /**
+     * A deadline on the parent's own deadline → accepted.
+     */
+    @Test
+    void createSubtask_deadlineOnParentDeadline_isAccepted() {
+        // Arrange
+        givenParentTaskExists();
+        Task form = validSubtaskForm();
+        form.setDeadline(PARENT_DEADLINE);
+
+        // Act
+        taskService.createSubtask(Role.MANAGER, PARENT_TASK_ID, form);
+
+        // Assert
+        verify(taskRepository).save(any());
+    }
+
+    // ---------- createSubtask: access ----------
+
+    /**
+     * An employee tries to create a subtask → ForbiddenException, and nothing is looked up or saved.
+     */
+    @Test
+    void createSubtask_creatorIsEmployee_throwsForbiddenAndSavesNothing() {
+        // Arrange
+        doThrow(new ForbiddenException(UserService.ACCESS_DENIED)).when(userService).requireManager(Role.EMPLOYEE);
+
+        // Act + Assert
+        assertThrows(ForbiddenException.class,
+                () -> taskService.createSubtask(Role.EMPLOYEE, PARENT_TASK_ID, validSubtaskForm()));
+        verifyNoInteractions(subProjectRepository, taskRepository);
+    }
+
+    // ---------- createSubtask: parent ----------
+
+    /**
+     * A parent task that doesn't exist → NotFoundException and nothing saved.
+     */
+    @Test
+    void createSubtask_unknownParent_throwsNotFoundAndSavesNothing() {
+        // Arrange
+        when(taskRepository.findById(9999)).thenReturn(Optional.empty());
+
+        // Act + Assert
+        assertThrows(NotFoundException.class,
+                () -> taskService.createSubtask(Role.MANAGER, 9999, validSubtaskForm()));
+        verify(taskRepository, never()).save(any());
+    }
+
+    /**
+     * The parent is itself a subtask → rejected: only one level of subtasks, and nothing saved.
+     */
+    @Test
+    void createSubtask_parentIsSubtask_throwsAndSavesNothing() {
+        // Arrange: 101 is a subtask of task 1
+        when(taskRepository.findById(101)).thenReturn(Optional.of(subtask(101, 2)));
+
+        // Act + Assert
+        InvalidInputException e = assertThrows(InvalidInputException.class,
+                () -> taskService.createSubtask(Role.MANAGER, 101, validSubtaskForm()));
+        assertEquals(TaskService.PARENT_IS_SUBTASK, e.getMessage());
+        verify(taskRepository, never()).save(any());
+    }
+
+    // ---------- createSubtask: invalid input ----------
+
+    /**
+     * A deadline the day after the parent's → rejected, even though it is inside the subproject's period.
+     */
+    @Test
+    void createSubtask_deadlineAfterParent_throwsAndSavesNothing() {
+        // Arrange: 11.03 is inside the subproject (01.03–20.03) but after the parent's 10.03
+        givenParentTaskExists();
+        Task form = validSubtaskForm();
+        form.setDeadline(PARENT_DEADLINE.plusDays(1));
+
+        // Act + Assert
+        assertInvalidSubtask(form, TaskService.DEADLINE_AFTER_PARENT_TASK);
+    }
+
+    /**
+     * A deadline the day before the subproject starts → rejected with the subproject message.
+     */
+    @Test
+    void createSubtask_deadlineBeforeSubProject_throwsAndSavesNothing() {
+        // Arrange
+        givenParentTaskExists();
+        Task form = validSubtaskForm();
+        form.setDeadline(SUB_START.minusDays(1));
+
+        // Act + Assert
+        assertInvalidSubtask(form, TaskService.DEADLINE_OUTSIDE_SUB_PROJECT);
+    }
+
+    /**
+     * A blank name → the same rule as for tasks: shows that the shared validation is used.
+     */
+    @Test
+    void createSubtask_blankName_throwsAndSavesNothing() {
+        // Arrange
+        Task form = validSubtaskForm();
+        form.setName("   ");
+
+        // Act + Assert
+        assertInvalidSubtask(form, TaskService.NAME_REQUIRED);
+    }
+
+    /**
+     * Negative hours → the same rule as for tasks.
+     */
+    @Test
+    void createSubtask_negativeHours_throwsAndSavesNothing() {
+        // Arrange
+        Task form = validSubtaskForm();
+        form.setHours(-1);
+
+        // Act + Assert
+        assertInvalidSubtask(form, TaskService.HOURS_NEGATIVE);
+    }
+
+    /** Creating the subtask under task 1 as a manager throws InvalidInputException with the message, and nothing is saved. */
+    private void assertInvalidSubtask(Task form, String expectedMessage) {
+        InvalidInputException e = assertThrows(InvalidInputException.class,
+                () -> taskService.createSubtask(Role.MANAGER, PARENT_TASK_ID, form));
         assertEquals(expectedMessage, e.getMessage());
         verify(taskRepository, never()).save(any());
     }
