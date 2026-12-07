@@ -1,6 +1,5 @@
 package dk.ek.smartprojectplanner.repository;
 
-import dk.ek.smartprojectplanner.model.SubProject;
 import dk.ek.smartprojectplanner.model.SubProjectStatus;
 import dk.ek.smartprojectplanner.model.Task;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -14,6 +13,7 @@ import java.sql.PreparedStatement;
 import java.sql.Statement;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * SQL for the task table. Tasks and subtasks share the table:
@@ -29,6 +29,14 @@ public class TaskRepository {
     private static final String SELECT_BY_SUB_PROJECT_ID =
             "SELECT id, sub_project_id, parent_task_id, name, description, hours, deadline, status FROM task "
                     + "WHERE sub_project_id = ? ORDER BY deadline, id";
+
+    private static final String SELECT_BY_ID =
+            "SELECT id, sub_project_id, parent_task_id, name, description, hours, deadline, status FROM task "
+                    + "WHERE id = ?";
+
+    private static final String SELECT_BY_PARENT_TASK_ID =
+            "SELECT id, sub_project_id, parent_task_id, name, description, hours, deadline, status FROM task "
+                    + "WHERE parent_task_id = ? ORDER BY deadline, id";
 
     private static final RowMapper<Task> TASK_MAPPER = (rs, rowNum) -> new Task(
             rs.getInt("id"),
@@ -89,5 +97,27 @@ public class TaskRepository {
      */
     public List<Task> findBySubProjectId(int subProjectId) {
         return jdbcTemplate.query(SELECT_BY_SUB_PROJECT_ID, TASK_MAPPER, subProjectId);
+    }
+
+    /**
+     * Finds one task or subtask by its id.
+     *
+     * @param id the task's id
+     * @return the task, or an empty Optional if no task has that id
+     */
+    public Optional<Task> findById(int id) {
+        return jdbcTemplate.query(SELECT_BY_ID, TASK_MAPPER, id)
+                .stream()
+                .findFirst();
+    }
+
+    /**
+     * Finds the subtasks of a task, earliest deadline first.
+     *
+     * @param parentTaskId the parent task's id
+     * @return the subtasks; an empty list if the task has none
+     */
+    public List<Task> findByParentTaskId(int parentTaskId) {
+        return jdbcTemplate.query(SELECT_BY_PARENT_TASK_ID, TASK_MAPPER, parentTaskId);
     }
 }

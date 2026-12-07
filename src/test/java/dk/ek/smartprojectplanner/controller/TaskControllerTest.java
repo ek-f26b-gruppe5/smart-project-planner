@@ -42,6 +42,13 @@ class TaskControllerTest {
     private static final String CREATE_URL = "/subprojects/" + DESIGN_SUBPROJECT_ID + "/tasks";
     private static final LocalDate TASK_DEADLINE = LocalDate.of(2027, 3, 10);
 
+    /** Task 1, "Skitser af checkout-flow", is the parent in the subtask tests. */
+    private static final int PARENT_TASK_ID = 1;
+    private static final String NEW_SUBTASK_URL = "/tasks/" + PARENT_TASK_ID + "/subtasks/new";
+    private static final String CREATE_SUBTASK_URL = "/tasks/" + PARENT_TASK_ID + "/subtasks";
+    private static final String PROJECT_URL = "/projects/" + PROJECT_ID;
+    private static final LocalDate SUBTASK_DEADLINE = LocalDate.of(2027, 3, 5);
+
     @Autowired
     private MockMvc mockMvc;
 
@@ -54,6 +61,15 @@ class TaskControllerTest {
         SubProject subProject = new SubProject(DESIGN_SUBPROJECT_ID, PROJECT_ID, DESIGN_SUBPROJECT_NAME,
                 SubProjectStatus.NOT_STARTED, LocalDate.of(2027, 3, 1), LocalDate.of(2027, 3, 20));
         lenient().when(taskService.getSubProject(DESIGN_SUBPROJECT_ID)).thenReturn(subProject);
+    }
+
+    /** Task 1 exists in the webshop project, so the subtask form can show its name and link back. */
+    @BeforeEach
+    void givenParentTaskExists() {
+        Task parent = new Task(PARENT_TASK_ID, DESIGN_SUBPROJECT_ID, null, SKETCH_TASK_NAME, null,
+                16, TASK_DEADLINE, SubProjectStatus.NOT_STARTED);
+        lenient().when(taskService.getTask(PARENT_TASK_ID)).thenReturn(parent);
+        lenient().when(taskService.getProjectIdForTask(PARENT_TASK_ID)).thenReturn(PROJECT_ID);
     }
 
     /**
@@ -186,5 +202,171 @@ class TaskControllerTest {
                 .andExpect(status().isForbidden())
                 .andExpect(view().name("error/403"));
         verify(taskService, never()).create(any(), anyInt(), any());
+    }
+
+    // =====================================================================
+    // US6: create a subtask
+    // =====================================================================
+
+    /**
+     * A manager opens the subtask form → an empty task, the parent's name, a form that posts to the
+     * subtask path, and a back link to the project page.
+     */
+    @Test
+    void showCreateSubtaskForm_manager_showsEmptyFormForParentTask() throws Exception {
+        // Act + Assert
+        mockMvc.perform(get(NEW_SUBTASK_URL).sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER))
+                .andExpect(status().isOk())
+                .andExpect(view().name(TaskController.SUBTASK_FORM_VIEW))
+                .andExpect(model().attributeExists(TaskController.TASK))
+                .andExpect(content().string(containsString(SKETCH_TASK_NAME)))
+                .andExpect(content().string(containsString("action=\"" + CREATE_SUBTASK_URL + "\"")))
+                .andExpect(content().string(containsString("href=\"" + PROJECT_URL + "\"")));
+    }
+
+    /**
+     * An employee opens the subtask form → the 403 page.
+     */
+    @Test
+    void showCreateSubtaskForm_employee_shows403Page() throws Exception {
+        // Arrange
+        doThrow(new ForbiddenException("Du har ikke adgang til denne side."))
+                .when(taskService).requireCanCreate(Role.EMPLOYEE);
+
+        // Act + Assert
+        mockMvc.perform(get(NEW_SUBTASK_URL).sessionAttr("userId", EMPLOYEE_ID).sessionAttr("userRole", Role.EMPLOYEE))
+                .andExpect(status().isForbidden())
+                .andExpect(view().name("error/403"));
+    }
+
+    /**
+     * A parent task that doesn't exist → the 404 page.
+     */
+    @Test
+    void showCreateSubtaskForm_unknownTask_shows404Page() throws Exception {
+        // Arrange
+        when(taskService.getTask(9999)).thenThrow(new NotFoundException("Opgaven findes ikke."));
+
+        // Act + Assert
+        mockMvc.perform(get("/tasks/9999/subtasks/new")
+                        .sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER))
+                .andExpect(status().isNotFound())
+                .andExpect(view().name("error/404"));
+    }
+
+    /**
+     * A parent that is itself a subtask → the 404 page, so no form is shown.
+     */
+    @Test
+    void showCreateSubtaskForm_parentIsSubtask_shows404Page() throws Exception {
+        // Arrange: 101 is a subtask of task 1
+        Task subtask = new Task(101, DESIGN_SUBPROJECT_ID, PARENT_TASK_ID, "Wireframes", null,
+                4, SUBTASK_DEADLINE, SubProjectStatus.NOT_STARTED);
+        when(taskService.getTask(101)).thenReturn(subtask);
+        doThrow(new NotFoundException("En delopgave kan ikke have sine egne delopgaver."))
+                .when(taskService).requireCanHaveSubtasks(subtask);
+
+        // Act
+        mockMvc.perform(get("/tasks/101/subtasks/new")
+                        .sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER))
+                // Assert
+                .andExpect(status().isNotFound())
+                .andExpect(view().name("error/404"));
+    }
+
+    /**
+     * Valid form → the service gets the role, the parent from the URL and the form values,
+     * then redirect to the project page with the flash message.
+     */
+    @Test
+    void createSubtask_validInput_callsServiceAndRedirectsToProjectWithFlash() throws Exception {
+        // Act
+        mockMvc.perform(post(CREATE_SUBTASK_URL).sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER)
+                        .param("name", NEW_TASK_NAME)
+                        .param("hours", "4")
+                        .param("deadline", SUBTASK_DEADLINE.toString()))
+                // Assert
+                .andExpect(redirectedUrl(PROJECT_URL))
+                .andExpect(flash().attribute(TaskController.FLASH, TaskController.SUBTASK_CREATED));
+
+        ArgumentCaptor<Task> form = ArgumentCaptor.forClass(Task.class);
+        verify(taskService).createSubtask(eq(Role.MANAGER), eq(PARENT_TASK_ID), form.capture());
+        assertEquals(NEW_TASK_NAME, form.getValue().getName());
+        assertEquals(4, form.getValue().getHours());
+        assertEquals(SUBTASK_DEADLINE, form.getValue().getDeadline());
+    }
+
+    /**
+     * Service rejects the input → subtask form shown again with the service's message and the typed values.
+     */
+    @Test
+    void createSubtask_ruleBroken_showsFormAgainWithMessageAndTypedValues() throws Exception {
+        // Arrange
+        when(taskService.createSubtask(eq(Role.MANAGER), eq(PARENT_TASK_ID), any()))
+                .thenThrow(new InvalidInputException("Deadline må ikke ligge efter opgavens deadline."));
+
+        // Act + Assert
+        mockMvc.perform(post(CREATE_SUBTASK_URL).sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER)
+                        .param("name", NEW_TASK_NAME)
+                        .param("hours", "4")
+                        .param("deadline", "2027-03-15"))
+                .andExpect(status().isOk())
+                .andExpect(view().name(TaskController.SUBTASK_FORM_VIEW))
+                .andExpect(model().attribute(TaskController.ERROR, "Deadline må ikke ligge efter opgavens deadline."))
+                .andExpect(model().attribute(TaskController.TASK, hasProperty("hours", is(4))));
+    }
+
+    /**
+     * Hours that aren't a number → subtask form shown again with the "couldn't read" message; nothing created.
+     */
+    @Test
+    void createSubtask_unreadableHours_showsFormAgainAndCreatesNothing() throws Exception {
+        // Act + Assert
+        mockMvc.perform(post(CREATE_SUBTASK_URL).sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER)
+                        .param("name", NEW_TASK_NAME)
+                        .param("hours", "fire")
+                        .param("deadline", SUBTASK_DEADLINE.toString()))
+                .andExpect(status().isOk())
+                .andExpect(view().name(TaskController.SUBTASK_FORM_VIEW))
+                .andExpect(model().attribute(TaskController.ERROR, TaskController.UNREADABLE_INPUT));
+        verify(taskService, never()).createSubtask(any(), anyInt(), any());
+    }
+
+    /**
+     * An employee submits the subtask form anyway → the 403 page, and nothing is created.
+     */
+    @Test
+    void createSubtask_employee_shows403PageAndCreatesNothing() throws Exception {
+        // Arrange
+        doThrow(new ForbiddenException("Du har ikke adgang til denne side."))
+                .when(taskService).requireCanCreate(Role.EMPLOYEE);
+
+        // Act + Assert
+        mockMvc.perform(post(CREATE_SUBTASK_URL).sessionAttr("userId", EMPLOYEE_ID).sessionAttr("userRole", Role.EMPLOYEE)
+                        .param("name", NEW_TASK_NAME)
+                        .param("hours", "4")
+                        .param("deadline", SUBTASK_DEADLINE.toString()))
+                .andExpect(status().isForbidden())
+                .andExpect(view().name("error/403"));
+        verify(taskService, never()).createSubtask(any(), anyInt(), any());
+    }
+
+    /**
+     * A parent task that doesn't exist → the 404 page, not the form again.
+     */
+    @Test
+    void createSubtask_unknownTask_shows404Page() throws Exception {
+        // Arrange
+        when(taskService.createSubtask(eq(Role.MANAGER), eq(9999), any()))
+                .thenThrow(new NotFoundException("Opgaven findes ikke."));
+
+        // Act
+        mockMvc.perform(post("/tasks/9999/subtasks").sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER)
+                        .param("name", NEW_TASK_NAME)
+                        .param("hours", "4")
+                        .param("deadline", SUBTASK_DEADLINE.toString()))
+                // Assert
+                .andExpect(status().isNotFound())
+                .andExpect(view().name("error/404"));
     }
 }
