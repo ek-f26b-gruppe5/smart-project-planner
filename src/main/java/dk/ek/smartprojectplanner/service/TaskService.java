@@ -9,7 +9,8 @@ import dk.ek.smartprojectplanner.model.Task;
 import dk.ek.smartprojectplanner.repository.SubProjectRepository;
 import dk.ek.smartprojectplanner.repository.TaskRepository;
 import org.springframework.stereotype.Service;
-
+import java.time.LocalDate;
+import java.util.List;
 import java.util.List;
 
 /** Rules for creating tasks and subtasks with estimated hours, and for the hours a task counts as. */
@@ -96,7 +97,9 @@ public class TaskService {
         if (cleaned.getDeadline().isBefore(subProject.getStartDate())
                 || cleaned.getDeadline().isAfter(subProject.getDeadline())) {
             throw new InvalidInputException(DEADLINE_OUTSIDE_SUB_PROJECT);
-        }
+               // 2. the subproject must exist, and the deadline must lie inside its period (both ends included)
+        SubProject subProject = getSubProject(subProjectId);
+        requireDeadlineInside(subProject, cleaned.getDeadline());
 
         // 3. save; the subproject id comes from the URL and the parent is always null (subtasks have their own method)
         Task task = new Task(null, subProjectId, null, cleaned.getName(), cleaned.getDescription(),
@@ -114,6 +117,19 @@ public class TaskService {
     public Task getTask(int taskId) {
         return taskRepository.findById(taskId)
                 .orElseThrow(() -> new NotFoundException(TASK_NOT_FOUND));
+                    .orElseThrow(() -> new NotFoundException(TASK_NOT_FOUND));
+    }
+
+    /**
+     * Checks that a task may get subtasks: only tasks can, not subtasks (one level, decision in .github#23).
+     *
+     * @param parent the task that would get the subtask
+     * @throws NotFoundException if the task is a subtask, so there is no subtask page for it
+     */
+    public void requireCanHaveSubtasks(Task parent) {
+        if (parent.getParentTaskId() != null) {
+            throw new NotFoundException(PARENT_IS_SUBTASK);
+        }
     }
 
     /**
@@ -168,7 +184,7 @@ public class TaskService {
      * @return the new subtask's id
      * @throws dk.ek.smartprojectplanner.exception.ForbiddenException if the creator isn't a manager; nothing is checked or saved
      * @throws InvalidInputException if a rule is broken; nothing is saved
-     * @throws NotFoundException     if the parent task doesn't exist; nothing is saved
+        * @throws NotFoundException     if the parent task doesn't exist or is a subtask; nothing is saved
      */
     public int createSubtask(Role creatorRole, int parentTaskId, Task form) {
         // 0. Only managers may create subtasks. Checked first, so nothing else happens if not
@@ -177,13 +193,20 @@ public class TaskService {
         // 1. clean and validate the input on its own
         Task cleaned = cleanAndValidate(form);
 
-        // 2. the parent must exist and be a task: only one level of subtasks (decision in .github#23)
+                // 2. the parent must exist and be a task: only one level of subtasks
+        Task parent = getTask(parentTaskId);
+        requireCanHaveSubtasks(parent);
         Task parent = getTask(parentTaskId);
         if (parent.getParentTaskId() != null) {
             throw new InvalidInputException(PARENT_IS_SUBTASK);
         }
 
-        // 3. the deadline must lie inside the subproject's period and not after the parent's deadline
+               // 3. the deadline must lie inside the subproject's period and not after the parent's deadline
+        SubProject subProject = getSubProject(parent.getSubProjectId());
+        requireDeadlineInside(subProject, cleaned.getDeadline());
+        if (cleaned.getDeadline().isAfter(parent.getDeadline())) {
+            throw new InvalidInputException(DEADLINE_AFTER_PARENT_TASK);
+        }
         SubProject subProject = getSubProject(parent.getSubProjectId());
         if (cleaned.getDeadline().isBefore(subProject.getStartDate())
                 || cleaned.getDeadline().isAfter(subProject.getDeadline())) {
@@ -222,6 +245,20 @@ public class TaskService {
         cleaned.setDescription(description.isEmpty() ? null : description);
         cleaned.setHours(form.getHours());
         cleaned.setDeadline(form.getDeadline());
-        return cleaned;
+                return cleaned;
+    }
+
+    /**
+     * Checks that a deadline lies inside the subproject's period, both ends included.
+     *
+     * @param subProject the subproject the task belongs to
+     * @param deadline   the task's deadline
+     * @throws InvalidInputException if the deadline is before the start or after the subproject's deadline
+     */
+    private void requireDeadlineInside(SubProject subProject, LocalDate deadline) {
+        if (deadline.isBefore(subProject.getStartDate()) || deadline.isAfter(subProject.getDeadline())) {
+            throw new InvalidInputException(DEADLINE_OUTSIDE_SUB_PROJECT);
+        }
+    }
     }
 }

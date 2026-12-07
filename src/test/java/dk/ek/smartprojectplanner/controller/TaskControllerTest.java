@@ -251,7 +251,28 @@ class TaskControllerTest {
         mockMvc.perform(get("/tasks/9999/subtasks/new")
                         .sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER))
                 .andExpect(status().isNotFound())
+                               .andExpect(view().name("error/404"));
+    }
+
+    /**
+     * A parent that is itself a subtask → the 404 page, so no form is shown.
+     */
+    @Test
+    void showCreateSubtaskForm_parentIsSubtask_shows404Page() throws Exception {
+        // Arrange: 101 is a subtask of task 1
+        Task subtask = new Task(101, DESIGN_SUBPROJECT_ID, PARENT_TASK_ID, "Wireframes", null,
+                4, SUBTASK_DEADLINE, SubProjectStatus.NOT_STARTED);
+        when(taskService.getTask(101)).thenReturn(subtask);
+        doThrow(new NotFoundException("En delopgave kan ikke have sine egne delopgaver."))
+                .when(taskService).requireCanHaveSubtasks(subtask);
+
+        // Act
+        mockMvc.perform(get("/tasks/101/subtasks/new")
+                        .sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER))
+                // Assert
+                .andExpect(status().isNotFound())
                 .andExpect(view().name("error/404"));
+    }
     }
 
     /**
@@ -329,5 +350,24 @@ class TaskControllerTest {
                 .andExpect(status().isForbidden())
                 .andExpect(view().name("error/403"));
         verify(taskService, never()).createSubtask(any(), anyInt(), any());
+       }
+
+    /**
+     * A parent task that doesn't exist → the 404 page, not the form again.
+     */
+    @Test
+    void createSubtask_unknownTask_shows404Page() throws Exception {
+        // Arrange
+        when(taskService.createSubtask(eq(Role.MANAGER), eq(9999), any()))
+                .thenThrow(new NotFoundException("Opgaven findes ikke."));
+
+        // Act
+        mockMvc.perform(post("/tasks/9999/subtasks").sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER)
+                        .param("name", NEW_TASK_NAME)
+                        .param("hours", "4")
+                        .param("deadline", SUBTASK_DEADLINE.toString()))
+                // Assert
+                .andExpect(status().isNotFound())
+                .andExpect(view().name("error/404"));
     }
 }
