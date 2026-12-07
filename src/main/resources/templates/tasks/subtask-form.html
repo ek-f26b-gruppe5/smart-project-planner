@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="da" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Opret delopgave')}"><title>Opret delopgave</title></head>
+<body>
+<div class="app">
+    <aside th:replace="~{fragments/page :: sidebar('projects')}"></aside>
+    <div class="app__main">
+        <header th:replace="~{fragments/page :: topbar(~{::crumbs})}">
+            <nav th:fragment="crumbs" aria-label="Brødkrummer">
+                <ol class="crumbs">
+                    <li><a class="crumbs__link" th:href="@{/projects/{id}(id=${projectId})}">Projekt</a></li>
+                    <li><span th:text="${parentTask.name}">Skitser af checkout-flow</span></li>
+                    <li><span class="crumbs__current" aria-current="page">Opret delopgave</span></li>
+                </ol>
+            </nav>
+        </header>
+        <main class="app__content page">
+            <div class="page__head">
+                <h1 class="page__title">Opret delopgave</h1>
+            </div>
+
+            <p class="text-muted"
+               th:text="|Opgave: ${parentTask.name} (deadline ${#temporals.format(parentTask.deadline, 'dd.MM.yyyy')})|">
+                Opgave: Skitser af checkout-flow (deadline 10.03.2027)</p>
+
+            <form class="card form" method="post"
+                  th:action="@{/tasks/{id}/subtasks(id=${parentTask.id})}" th:object="${task}">
+                <th:block th:if="${error}"><p th:replace="~{fragments/layout :: error(${error})}"></p></th:block>
+
+                <div class="form__field">
+                    <label class="form__label" for="name">Navn <span class="form__required">*</span></label>
+                    <input class="form__input" type="text" th:field="*{name}" required maxlength="100">
+                </div>
+
+                <div class="form__row">
+                    <div class="form__field">
+                        <label class="form__label" for="hours">Estimerede timer <span class="form__required">*</span></label>
+                        <input class="form__input" type="number" th:field="*{hours}" required min="0" step="1">
+                    </div>
+                    <div class="form__field">
+                        <label class="form__label" for="deadline">Deadline <span class="form__required">*</span></label>
+                        <input class="form__input" type="date" th:field="*{deadline}" required
+                               th:max="${parentTask.deadline}">
+                    </div>
+                </div>
+
+                <div class="form__field">
+                    <label class="form__label" for="description">Beskrivelse</label>
+                    <textarea class="form__input form__input--textarea" th:field="*{description}"
+                              rows="4" maxlength="1000"></textarea>
+                </div>
+
+                <div class="form__actions">
+                    <a class="btn" th:href="@{/projects/{id}(id=${projectId})}">Tilbage</a>
+                    <button class="btn btn--primary" type="submit">Gem</button>
+                </div>
+            </form>
+        </main>
+        <footer th:replace="~{fragments/layout :: footer}"></footer>
+    </div>
+</div>
+</body>
+</html>

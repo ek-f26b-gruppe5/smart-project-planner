@@ -15,7 +15,7 @@ import org.springframework.web.bind.annotation.SessionAttribute;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 /**
- * Handles the web requests for creating a task in a subproject.
+ * Handles the web requests for creating a task in a subproject and a subtask under a task.
  * The rules live in TaskService, so this class only connects the web to the service.
  */
 @Controller
@@ -25,13 +25,20 @@ public class TaskController {
     static final String CREATE_PATH = "/subprojects/{subProjectId}/tasks";
     static final String FORM_VIEW = "tasks/form";
 
+    static final String NEW_SUBTASK_PATH = "/tasks/{taskId}/subtasks/new";
+    static final String CREATE_SUBTASK_PATH = "/tasks/{taskId}/subtasks";
+    static final String SUBTASK_FORM_VIEW = "tasks/subtask-form";
+
     // Model and flash names the template reads. "error" and "flash" match the other forms
     static final String TASK = "task";
     static final String SUB_PROJECT = "subProject";
+    static final String PARENT_TASK = "parentTask";
+    static final String PROJECT_ID = "projectId";
     static final String ERROR = "error";
     static final String FLASH = "flash";
 
     static final String CREATED = "Opgaven er oprettet.";
+    static final String SUBTASK_CREATED = "Delopgaven er oprettet.";
     static final String UNREADABLE_INPUT = "Timer eller deadline kunne ikke læses. Skriv et helt tal og vælg datoen i kalenderen.";
 
     private final TaskService taskService;
@@ -102,5 +109,70 @@ public class TaskController {
         model.addAttribute(ERROR, message);
         model.addAttribute(SUB_PROJECT, taskService.getSubProject(subProjectId));
         return FORM_VIEW;
+    }
+
+    /**
+     * Shows an empty form for a new subtask under the task. Only managers see it;
+     * anyone else gets the 403 page, and an unknown task gives the 404 page.
+     *
+     * @param taskId   the parent task from the URL
+     * @param userRole the logged-in user's role from the session, or null if there is none
+     * @param model    gets an empty task to bind to, the parent task and the project id for the back link
+     * @return the subtask form template
+     */
+    @GetMapping(NEW_SUBTASK_PATH)
+    public String showCreateSubtaskForm(@PathVariable int taskId,
+                                        @SessionAttribute(name = "userRole", required = false) Role userRole,
+                                        Model model) {
+        taskService.requireCanCreate(userRole);
+        addSubtaskFormData(taskId, model);
+        model.addAttribute(TASK, new Task());
+        return SUBTASK_FORM_VIEW;
+    }
+
+    /**
+     * Receives the subtask form. If the input is valid, the subtask is saved and the user goes back
+     * to the project page with a confirmation. If not, the form is shown again with the error message
+     * and what the user typed.
+     *
+     * @param taskId        the parent task from the URL; never taken from the form
+     * @param userRole      the logged-in user's role from the session; only managers may create
+     * @param form          the form fields, bound into a Task
+     * @param bindingResult errors from turning the text into a Task, e.g. hours that aren't a number
+     * @param model         gets the error message and the parent task if something is wrong
+     * @param redirect      carries the confirmation across the redirect
+     * @return a redirect to the project page on success, otherwise the subtask form template
+     */
+    @PostMapping(CREATE_SUBTASK_PATH)
+    public String createSubtask(@PathVariable int taskId,
+                                @SessionAttribute(name = "userRole", required = false) Role userRole,
+                                @ModelAttribute(TASK) Task form,
+                                BindingResult bindingResult,
+                                Model model,
+                                RedirectAttributes redirect) {
+        taskService.requireCanCreate(userRole);   // first, so an employee never even gets an input message
+        if (bindingResult.hasErrors()) {
+            return showSubtaskFormAgain(taskId, UNREADABLE_INPUT, model);
+        }
+        try {
+            taskService.createSubtask(userRole, taskId, form);
+            redirect.addFlashAttribute(FLASH, SUBTASK_CREATED);
+            return "redirect:/projects/" + taskService.getProjectIdForTask(taskId);
+        } catch (InvalidInputException e) {
+            return showSubtaskFormAgain(taskId, e.getMessage(), model);
+        }
+    }
+
+    /** Shows the subtask form again with a message; the typed values are already in the model as "task". */
+    private String showSubtaskFormAgain(int taskId, String message, Model model) {
+        model.addAttribute(ERROR, message);
+        addSubtaskFormData(taskId, model);
+        return SUBTASK_FORM_VIEW;
+    }
+
+    /** Puts the parent task and its project id in the model, for the heading and the back link. */
+    private void addSubtaskFormData(int taskId, Model model) {
+        model.addAttribute(PARENT_TASK, taskService.getTask(taskId));
+        model.addAttribute(PROJECT_ID, taskService.getProjectIdForTask(taskId));
     }
 }
