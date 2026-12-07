@@ -251,7 +251,7 @@ class TaskControllerTest {
         mockMvc.perform(get("/tasks/9999/subtasks/new")
                         .sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER))
                 .andExpect(status().isNotFound())
-                               .andExpect(view().name("error/404"));
+                .andExpect(view().name("error/404"));
     }
 
     /**
@@ -272,7 +272,6 @@ class TaskControllerTest {
                 // Assert
                 .andExpect(status().isNotFound())
                 .andExpect(view().name("error/404"));
-    }
     }
 
     /**
@@ -350,7 +349,7 @@ class TaskControllerTest {
                 .andExpect(status().isForbidden())
                 .andExpect(view().name("error/403"));
         verify(taskService, never()).createSubtask(any(), anyInt(), any());
-       }
+    }
 
     /**
      * A parent task that doesn't exist → the 404 page, not the form again.

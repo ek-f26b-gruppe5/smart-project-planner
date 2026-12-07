@@ -113,7 +113,7 @@ public class TaskController {
 
     /**
      * Shows an empty form for a new subtask under the task. Only managers see it;
-          * anyone else gets the 403 page, and an unknown task or a subtask gives the 404 page.
+     * anyone else gets the 403 page, and an unknown task or a subtask gives the 404 page.
      *
      * @param taskId   the parent task from the URL
      * @param userRole the logged-in user's role from the session, or null if there is none
@@ -171,9 +171,6 @@ public class TaskController {
     }
 
     /** Puts the parent task and its project id in the model, for the heading and the back link. */
-    private void addSubtaskFormData(int taskId, Model model) {
-        model.addAttribute(PARENT_TASK, taskService.getTask(taskId));
-        model.addAttribute(PROJECT_ID, taskService.getProjectIdForTask(taskId));
     private void addSubtaskFormData(int taskId, Model model) {
         Task parent = taskService.getTask(taskId);
         taskService.requireCanHaveSubtasks(parent);   // a subtask can't get subtasks, so no form for it

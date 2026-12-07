@@ -508,7 +508,7 @@ class TaskServiceTest {
         when(taskRepository.findById(101)).thenReturn(Optional.of(subtask(101, 2)));
 
         // Act + Assert
-                NotFoundException e = assertThrows(NotFoundException.class,
+        NotFoundException e = assertThrows(NotFoundException.class,
                 () -> taskService.createSubtask(Role.MANAGER, 101, validSubtaskForm()));
         assertEquals(TaskService.PARENT_IS_SUBTASK, e.getMessage());
         verify(taskRepository, never()).save(any());
