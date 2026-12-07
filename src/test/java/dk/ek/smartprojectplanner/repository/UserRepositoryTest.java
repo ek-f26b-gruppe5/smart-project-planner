@@ -1,5 +1,6 @@
 package dk.ek.smartprojectplanner.repository;
 
+import dk.ek.smartprojectplanner.model.EmployeeSummary;
 import dk.ek.smartprojectplanner.model.Role;
 import dk.ek.smartprojectplanner.model.User;
 import org.junit.jupiter.api.Test;
@@ -8,6 +9,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.jdbc.Sql;
 
+import java.util.List;
 import java.util.Optional;
 
 import static dk.ek.smartprojectplanner.TestData.*;
@@ -63,6 +65,51 @@ class UserRepositoryTest {
         assertTrue(saved.isPresent());
         assertEquals(NEW_EMPLOYEE_NAME, saved.get().getName());
         assertEquals(Role.MANAGER, saved.get().getRole());
+    }
+
+    // ---------- findAllSummaries / findSummaryById ----------
+
+    /**
+     * Both users from h2init.sql come back, the employee before the manager.
+     */
+    @Test
+    void findAllSummaries_returnsEveryUserWithEmployeesFirst() {
+        // Act
+        List<EmployeeSummary> users = userRepository.findAllSummaries();
+
+        // Assert
+        assertEquals(2, users.size());
+        assertEquals(EMPLOYEE_NAME, users.get(0).getName());
+        assertEquals(Role.EMPLOYEE, users.get(0).getRole());
+        assertEquals(MANAGER_NAME, users.get(1).getName());
+        assertEquals(Role.MANAGER, users.get(1).getRole());
+    }
+
+    /**
+     * An existing id → that user's name, e-mail and role.
+     */
+    @Test
+    void findSummaryById_existingId_returnsUser() {
+        // Act
+        Optional<EmployeeSummary> user = userRepository.findSummaryById(EMPLOYEE_ID);
+
+        // Assert
+        assertTrue(user.isPresent());
+        assertEquals(EMPLOYEE_NAME, user.get().getName());
+        assertEquals(EMPLOYEE_EMAIL, user.get().getEmail());
+        assertEquals(Role.EMPLOYEE, user.get().getRole());
+    }
+
+    /**
+     * An id no user has → empty.
+     */
+    @Test
+    void findSummaryById_unknownId_returnsEmpty() {
+        // Act
+        Optional<EmployeeSummary> user = userRepository.findSummaryById(UNKNOWN_USER_ID);
+
+        // Assert
+        assertTrue(user.isEmpty());
     }
 
     /**

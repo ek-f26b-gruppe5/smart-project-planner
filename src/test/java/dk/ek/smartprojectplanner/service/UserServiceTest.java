@@ -3,6 +3,8 @@ package dk.ek.smartprojectplanner.service;
 import dk.ek.smartprojectplanner.exception.ForbiddenException;
 import dk.ek.smartprojectplanner.exception.InvalidInputException;
 import dk.ek.smartprojectplanner.exception.InvalidLoginException;
+import dk.ek.smartprojectplanner.exception.NotFoundException;
+import dk.ek.smartprojectplanner.model.EmployeeSummary;
 import dk.ek.smartprojectplanner.model.Role;
 import dk.ek.smartprojectplanner.model.User;
 import dk.ek.smartprojectplanner.repository.UserRepository;
@@ -20,6 +22,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
+import java.util.List;
 import java.util.Optional;
 
 import static dk.ek.smartprojectplanner.TestData.*;
@@ -383,5 +386,75 @@ class UserServiceTest {
                 () -> service.login(UNKNOWN_EMAIL, VALID_PASSWORD));
 
         assertEquals(UserService.INVALID_LOGIN, ex.getMessage());
+    }
+
+    // ---------- getEmployees / getEmployee: the Medarbejdere page ----------
+
+    /**
+     * An employee asks for the list → ForbiddenException, and the repository is never asked.
+     */
+    @Test
+    void getEmployees_employee_throwsForbiddenAndTouchesNothing() {
+        // Act + Assert
+        assertThrows(ForbiddenException.class, () -> service.getEmployees(Role.EMPLOYEE));
+        verifyNoInteractions(repository);
+    }
+
+    /**
+     * A manager asks for the list → exactly what the repository returns.
+     */
+    @Test
+    void getEmployees_manager_returnsRepositoryList() {
+        // Arrange
+        List<EmployeeSummary> users = List.of(
+                new EmployeeSummary(EMPLOYEE_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, Role.EMPLOYEE),
+                new EmployeeSummary(MANAGER_ID, MANAGER_NAME, MANAGER_EMAIL, Role.MANAGER));
+        when(repository.findAllSummaries()).thenReturn(users);
+
+        // Act
+        List<EmployeeSummary> result = service.getEmployees(Role.MANAGER);
+
+        // Assert
+        assertEquals(users, result);
+    }
+
+    /**
+     * An employee asks for one user → ForbiddenException, and the repository is never asked.
+     */
+    @Test
+    void getEmployee_employee_throwsForbiddenAndTouchesNothing() {
+        // Act + Assert
+        assertThrows(ForbiddenException.class, () -> service.getEmployee(Role.EMPLOYEE, EMPLOYEE_ID));
+        verifyNoInteractions(repository);
+    }
+
+    /**
+     * A manager asks for an existing user → that user.
+     */
+    @Test
+    void getEmployee_existingId_returnsUser() {
+        // Arrange
+        EmployeeSummary employee = new EmployeeSummary(EMPLOYEE_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, Role.EMPLOYEE);
+        when(repository.findSummaryById(EMPLOYEE_ID)).thenReturn(Optional.of(employee));
+
+        // Act
+        EmployeeSummary result = service.getEmployee(Role.MANAGER, EMPLOYEE_ID);
+
+        // Assert
+        assertEquals(employee, result);
+    }
+
+    /**
+     * A manager asks for an id no user has → NotFoundException with "Medarbejderen findes ikke."
+     */
+    @Test
+    void getEmployee_unknownId_throwsNotFound() {
+        // Arrange
+        when(repository.findSummaryById(UNKNOWN_USER_ID)).thenReturn(Optional.empty());
+
+        // Act + Assert
+        NotFoundException ex = assertThrows(NotFoundException.class,
+                () -> service.getEmployee(Role.MANAGER, UNKNOWN_USER_ID));
+        assertEquals(UserService.EMPLOYEE_NOT_FOUND, ex.getMessage());
     }
 }
