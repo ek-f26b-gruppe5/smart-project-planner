@@ -13,6 +13,7 @@ import org.springframework.test.context.jdbc.Sql;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 
 import static dk.ek.smartprojectplanner.TestData.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -78,6 +79,98 @@ class TaskRepositoryTest {
 
         // Act
         List<Task> result = taskRepository.findBySubProjectId(9999);
+
+        // Assert
+        assertTrue(result.isEmpty());
+    }
+
+    // ---------- findById ----------
+
+    /**
+     * Task 1 from h2init.sql → found, with its fields.
+     */
+    @Test
+    void findById_existingTask_returnsTask() {
+        // Arrange: h2init.sql has task 1, "Skitser af checkout-flow"
+
+        // Act
+        Optional<Task> result = taskRepository.findById(1);
+
+        // Assert
+        assertTrue(result.isPresent());
+        Task task = result.get();
+        assertEquals(1, task.getId());
+        assertEquals(DESIGN_SUBPROJECT_ID, task.getSubProjectId());
+        assertNull(task.getParentTaskId());
+        assertEquals(SKETCH_TASK_NAME, task.getName());
+        assertEquals(16, task.getHours());
+        assertEquals(LocalDate.of(2027, 3, 10), task.getDeadline());
+    }
+
+    /**
+     * A task id that doesn't exist → an empty Optional, not null and not an exception.
+     */
+    @Test
+    void findById_unknownTask_returnsEmpty() {
+        // Arrange: no task has id 9999
+
+        // Act
+        Optional<Task> result = taskRepository.findById(9999);
+
+        // Assert
+        assertTrue(result.isEmpty());
+    }
+
+    /**
+     * A saved subtask → found by its id, with parentTaskId read back as the parent's id.
+     */
+    @Test
+    void findById_subtask_returnsParentTaskId() {
+        // Arrange
+        int subtaskId = taskRepository.save(newTask(1, 4));
+
+        // Act
+        Task subtask = taskRepository.findById(subtaskId).orElseThrow();
+
+        // Assert
+        assertEquals(1, subtask.getParentTaskId());
+    }
+
+    // ---------- findByParentTaskId ----------
+
+    /**
+     * Task 1 gets two subtasks and task 2 one → task 1 returns only its own two, earliest deadline first.
+     */
+    @Test
+    void findByParentTaskId_taskWithSubtasks_returnsOnlyItsSubtasksInOrder() {
+        // Arrange: saved with the latest deadline first, to show the query sorts
+        Task later = newTask(1, 6);
+        later.setDeadline(LocalDate.of(2027, 3, 9));
+        Task earlier = newTask(1, 2);
+        earlier.setDeadline(LocalDate.of(2027, 3, 5));
+        int laterId = taskRepository.save(later);
+        int earlierId = taskRepository.save(earlier);
+        taskRepository.save(newTask(2, 3));   // belongs to task 2, must not be returned
+
+        // Act
+        List<Task> result = taskRepository.findByParentTaskId(1);
+
+        // Assert
+        assertEquals(2, result.size());
+        assertEquals(earlierId, result.get(0).getId());
+        assertEquals(laterId, result.get(1).getId());
+        assertEquals(1, result.get(0).getParentTaskId());
+    }
+
+    /**
+     * A task with no subtasks → an empty list.
+     */
+    @Test
+    void findByParentTaskId_taskWithoutSubtasks_returnsEmptyList() {
+        // Arrange: task 2 has no subtasks in h2init.sql
+
+        // Act
+        List<Task> result = taskRepository.findByParentTaskId(2);
 
         // Assert
         assertTrue(result.isEmpty());
