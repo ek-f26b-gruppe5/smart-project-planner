@@ -55,4 +55,4 @@ class LoginInterceptorTest {
      * unknown paths: a page that doesn't exist also redirects to /login when logged-out
      * session: a session without "userId" is treated as logged out
      */
-}
+}
