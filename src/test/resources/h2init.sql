@@ -54,8 +54,8 @@ CREATE TABLE sub_project (
 
 -- SubProject data: two phases of the webshop project
 INSERT INTO sub_project (id, project_id, name, status, start_date, deadline) VALUES
-                                                                                        (1, 1, 'Design og prototype',   'NOT_STARTED', '2027-03-01', '2027-03-20'),
-                                                                                        (2, 1, 'Udvikling af checkout', 'IN_PROGRESS', '2027-03-21', '2027-04-25');
+                                                                                 (1, 1, 'Design og prototype',   'NOT_STARTED', '2027-03-01', '2027-03-20'),
+                                                                                 (2, 1, 'Udvikling af checkout', 'IN_PROGRESS', '2027-03-21', '2027-04-25');
 
 ALTER TABLE sub_project ALTER COLUMN id RESTART WITH 100;
 
@@ -86,16 +86,18 @@ INSERT INTO task (id, sub_project_id, parent_task_id, name, hours, deadline) VAL
 
 ALTER TABLE task ALTER COLUMN id RESTART WITH 100;
 
--- Join table for Task having mulitple users
+-- Which employees are assigned to which tasks (US13)
 CREATE TABLE task_user (
-                                         task_id INT NOT NULL,
-                                         user_id INT NOT NULL,
-                                         CONSTRAINT pk_task_user PRIMARY KEY (task_id, user_id),
-    CONSTRAINT fk_task_user_task FOREIGN KEY (task_id) REFERENCES task (id) ON DELETE CASCADE,
-    CONSTRAINT fk_task_user_user FOREIGN KEY (user_id) REFERENCES app_user (id) ON DELETE CASCADE
-    );
+                           task_id INT NOT NULL,
+                           user_id INT NOT NULL,
+                           CONSTRAINT pk_task_user
+                               PRIMARY KEY (task_id, user_id),
+                           CONSTRAINT fk_task_user_task
+                               FOREIGN KEY (task_id) REFERENCES task (id) ON DELETE CASCADE,
+                           CONSTRAINT fk_task_user_user
+                               FOREIGN KEY (user_id) REFERENCES app_user (id) ON DELETE CASCADE
+);
 
---Test data for user_id 1 aka MANAGER on task_id 1 & task_id 2
+-- Mads (employee) is assigned to task 1; task 2 has no assignees
 INSERT INTO task_user (task_id, user_id) VALUES
-                                                (1, 1),
-                                             (2, 1);
+    (1, 2);

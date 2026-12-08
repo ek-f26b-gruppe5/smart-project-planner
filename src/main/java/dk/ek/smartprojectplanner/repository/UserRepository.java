@@ -22,6 +22,8 @@ public class UserRepository {
             "SELECT id, name, email, role FROM app_user ORDER BY role, name";
     private static final String SELECT_SUMMARY_BY_ID =
             "SELECT id, name, email, role FROM app_user WHERE id = ?";
+    private static final String SELECT_EMPLOYEE_SUMMARIES =
+            "SELECT id, name, email, role FROM app_user WHERE role = 'EMPLOYEE' ORDER BY name";
 
     // Turns one row into one User; the column names must match schema.sql
     private static final RowMapper<User> USER_MAPPER = (rs, rowNum) -> new User(
@@ -31,8 +33,9 @@ public class UserRepository {
             rs.getString("password_hash"),
             Role.valueOf(rs.getString("role")));
 
-    // The same row without the password hash, for the Medarbejdere page
-    private static final RowMapper<EmployeeSummary> SUMMARY_MAPPER = (rs, rowNum) -> new EmployeeSummary(
+    // The same row without the password hash, for the Medarbejdere page and a task's assignees.
+    // Package-private, so TaskAssignmentRepository builds summaries the same way
+    static final RowMapper<EmployeeSummary> SUMMARY_MAPPER = (rs, rowNum) -> new EmployeeSummary(
             rs.getInt("id"),
             rs.getString("name"),
             rs.getString("email"),
@@ -87,5 +90,14 @@ public class UserRepository {
         return jdbcTemplate.query(SELECT_SUMMARY_BY_ID, SUMMARY_MAPPER, id)
                 .stream()
                 .findFirst();
+    }
+
+    /**
+     * Finds every employee, e.g. for the list a manager picks a task's assignees from.
+     *
+     * @return the employees without their password hashes, sorted by name; an empty list if there are none
+     */
+    public List<EmployeeSummary> findAllEmployeeSummaries() {
+        return jdbcTemplate.query(SELECT_EMPLOYEE_SUMMARIES, SUMMARY_MAPPER);
     }
 }
