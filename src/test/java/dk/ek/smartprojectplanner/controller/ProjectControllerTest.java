@@ -1,6 +1,7 @@
 package dk.ek.smartprojectplanner.controller;
 
 import dk.ek.smartprojectplanner.exception.ForbiddenException;
+import dk.ek.smartprojectplanner.model.EmployeeSummary;
 import dk.ek.smartprojectplanner.exception.InvalidInputException;
 import dk.ek.smartprojectplanner.exception.NotFoundException;
 import dk.ek.smartprojectplanner.model.Project;
@@ -25,6 +26,7 @@ import dk.ek.smartprojectplanner.model.SubProjectStatus;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import static dk.ek.smartprojectplanner.TestData.*;
 import static org.hamcrest.Matchers.containsString;
@@ -150,6 +152,34 @@ class ProjectControllerTest {
                 .andExpect(content().string(containsString("(sum af delopgaver)")))
                 .andExpect(content().string(containsString("↳ Skitse af kurven")))
                 .andExpect(content().string(containsString(USER_TEST_TASK_NAME)));
+    }
+
+    /**
+     * US13: a task with an assignee shows the employee's initials and full name; a task without shows a dash.
+     */
+    @Test
+    void detail_taskWithAssignee_showsAssignee() throws Exception {
+        // Arrange: Mads is assigned to the sketch task; the user test task has nobody
+        SubProject subProject = new SubProject(DESIGN_SUBPROJECT_ID, PROJECT_ID, DESIGN_SUBPROJECT_NAME,
+                SubProjectStatus.NOT_STARTED, START, DEADLINE);
+        Task sketch = new Task(1, DESIGN_SUBPROJECT_ID, null, SKETCH_TASK_NAME, null, 16, START, SubProjectStatus.NOT_STARTED);
+        Task userTest = new Task(2, DESIGN_SUBPROJECT_ID, null, USER_TEST_TASK_NAME, null, 6, START, SubProjectStatus.NOT_STARTED);
+        List<TaskOverview> tasks = List.of(new TaskOverview(sketch, List.of(), 16), new TaskOverview(userTest, List.of(), 6));
+        List<SubProjectOverview> subProjects = List.of(new SubProjectOverview(subProject, tasks, 22));
+        EmployeeSummary mads = new EmployeeSummary(EMPLOYEE_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, Role.EMPLOYEE);
+
+        when(projectService.getProject(PROJECT_ID))
+                .thenReturn(new Project(PROJECT_ID, MANAGER_ID, PROJECT_NAME, null, START, DEADLINE));
+        when(taskService.getSubProjectOverviews(PROJECT_ID)).thenReturn(subProjects);
+        when(taskService.getAssigneesByTaskId(subProjects)).thenReturn(Map.of(1, List.of(mads)));
+
+        // Act
+        mockMvc.perform(get(ProjectController.DETAIL_PATH, PROJECT_ID).sessionAttr("userId", EMPLOYEE_ID))
+                // Assert
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString(EMPLOYEE_NAME)))
+                .andExpect(content().string(containsString(">MM<")))
+                .andExpect(content().string(containsString("<span class=\"text-muted\">–</span>")));
     }
 
     /**

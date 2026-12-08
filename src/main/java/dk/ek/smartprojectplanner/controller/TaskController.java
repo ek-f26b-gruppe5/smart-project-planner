@@ -1,6 +1,7 @@
 package dk.ek.smartprojectplanner.controller;
 
 import dk.ek.smartprojectplanner.exception.InvalidInputException;
+import dk.ek.smartprojectplanner.model.EmployeeSummary;
 import dk.ek.smartprojectplanner.model.Role;
 import dk.ek.smartprojectplanner.model.Task;
 import dk.ek.smartprojectplanner.service.TaskService;
@@ -11,11 +12,16 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.SessionAttribute;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
- * Handles the web requests for creating a task in a subproject and a subtask under a task.
+ * Handles the web requests for creating a task in a subproject and a subtask under a task,
+ * and for assigning employees to a task or subtask.
  * The rules live in TaskService, so this class only connects the web to the service.
  */
 @Controller
@@ -29,16 +35,22 @@ public class TaskController {
     static final String CREATE_SUBTASK_PATH = "/tasks/{taskId}/subtasks";
     static final String SUBTASK_FORM_VIEW = "tasks/subtask-form";
 
+    static final String ASSIGN_PATH = "/tasks/{taskId}/assignees";   // GET shows the form, POST saves it
+    static final String ASSIGN_VIEW = "tasks/assign-form";
+
     // Model and flash names the template reads. "error" and "flash" match the other forms
     static final String TASK = "task";
     static final String SUB_PROJECT = "subProject";
     static final String PARENT_TASK = "parentTask";
     static final String PROJECT_ID = "projectId";
+    static final String EMPLOYEES = "employees";
+    static final String ASSIGNED_IDS = "assignedIds";   // the ids whose boxes are ticked
     static final String ERROR = "error";
     static final String FLASH = "flash";
 
     static final String CREATED = "Opgaven er oprettet.";
     static final String SUBTASK_CREATED = "Delopgaven er oprettet.";
+    static final String ASSIGNED = "Medarbejdere er tildelt.";
     static final String UNREADABLE_INPUT = "Timer eller deadline kunne ikke læses. Skriv et helt tal og vælg datoen i kalenderen.";
 
     private final TaskService taskService;
@@ -176,5 +188,67 @@ public class TaskController {
         taskService.requireCanHaveSubtasks(parent);   // a subtask can't get subtasks, so no form for it
         model.addAttribute(PARENT_TASK, parent);
         model.addAttribute(PROJECT_ID, taskService.getProjectIdForTask(taskId));
+    }
+
+    // ---------- US13: assign employees to a task or subtask ----------
+
+    /**
+     * Shows the employees as checkboxes, with the ones already assigned ticked. Only managers see it;
+     * anyone else gets the 403 page, and an unknown task gives the 404 page.
+     *
+     * @param taskId   the task or subtask from the URL
+     * @param userRole the logged-in user's role from the session, or null if there is none
+     * @param model    gets the task, the project id for the back link, the employees and the ticked ids
+     * @return the assignment form template
+     */
+    @GetMapping(ASSIGN_PATH)
+    public String showAssignForm(@PathVariable int taskId,
+                                 @SessionAttribute(name = "userRole", required = false) Role userRole,
+                                 Model model) {
+        taskService.requireCanCreate(userRole);
+        List<Integer> assignedIds = new ArrayList<>();
+        for (EmployeeSummary assignee : taskService.getAssignees(taskId)) {
+            assignedIds.add(assignee.getId());
+        }
+        addAssignFormData(taskId, userRole, assignedIds, model);
+        return ASSIGN_VIEW;
+    }
+
+    /**
+     * Receives the ticked employees. If they are valid, they replace the task's assignees and the user
+     * goes back to the project page with a confirmation. If not, the form is shown again with the
+     * error message and the boxes the user ticked.
+     *
+     * @param taskId   the task or subtask from the URL; never taken from the form
+     * @param userRole the logged-in user's role from the session; only managers may assign
+     * @param userIds  the ticked employees' ids; null if no box is ticked, which removes everyone
+     * @param model    gets the error message and the form data if something is wrong
+     * @param redirect carries the confirmation across the redirect
+     * @return a redirect to the project page on success, otherwise the assignment form template
+     */
+    @PostMapping(ASSIGN_PATH)
+    public String assign(@PathVariable int taskId,
+                         @SessionAttribute(name = "userRole", required = false) Role userRole,
+                         @RequestParam(name = "userIds", required = false) List<Integer> userIds,
+                         Model model,
+                         RedirectAttributes redirect) {
+        taskService.requireCanCreate(userRole);   // first, so an employee never even gets an input message
+        try {
+            taskService.assignEmployees(userRole, taskId, userIds);
+            redirect.addFlashAttribute(FLASH, ASSIGNED);
+            return "redirect:/projects/" + taskService.getProjectIdForTask(taskId);
+        } catch (InvalidInputException e) {
+            model.addAttribute(ERROR, e.getMessage());
+            addAssignFormData(taskId, userRole, userIds == null ? List.of() : userIds, model);
+            return ASSIGN_VIEW;
+        }
+    }
+
+    /** Puts what the assignment form shows in the model: the task, the back link, the employees and the ticks. */
+    private void addAssignFormData(int taskId, Role userRole, List<Integer> assignedIds, Model model) {
+        model.addAttribute(TASK, taskService.getTask(taskId));
+        model.addAttribute(PROJECT_ID, taskService.getProjectIdForTask(taskId));
+        model.addAttribute(EMPLOYEES, taskService.getAssignableEmployees(userRole));
+        model.addAttribute(ASSIGNED_IDS, assignedIds);
     }
 }

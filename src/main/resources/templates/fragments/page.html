@@ -47,5 +47,18 @@
     </div>
 </header>
 
+
+<!-- A task's assignees (US13): initials in a circle, the full name on hover and for screen readers.
+     people: a list of EmployeeSummary, or null if nobody is assigned, which shows a dash -->
+<th:block th:fragment="assignees(people)">
+    <span class="text-muted" th:if="${people == null or people.isEmpty()}">–</span>
+    <span class="avatars" th:unless="${people == null or people.isEmpty()}">
+        <span class="avatar" th:each="p : ${people}" th:title="${p.name}">
+            <span aria-hidden="true" th:text="${p.initials}">MM</span>
+            <span class="visually-hidden" th:text="${p.name}">Mads Medarbejder</span>
+        </span>
+    </span>
+</th:block>
+
 </body>
 </html>

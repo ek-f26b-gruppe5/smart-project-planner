@@ -40,6 +40,7 @@ public class ProjectController {
     static final String PROJECTS = "projects";
     static final String SUB_PROJECTS = "subProjects";
     static final String TOTAL_HOURS = "totalHours";
+    static final String ASSIGNEES = "assignees";   // task id → assigned employees, for every task and subtask
     static final String ERROR = "error";
     static final String FLASH = "flash";
 
@@ -87,6 +88,7 @@ public class ProjectController {
         List<SubProjectOverview> subProjects = taskService.getSubProjectOverviews(id);
         model.addAttribute(SUB_PROJECTS, subProjects);
         model.addAttribute(TOTAL_HOURS, taskService.getTotalHours(subProjects));
+        model.addAttribute(ASSIGNEES, taskService.getAssigneesByTaskId(subProjects));
         return DETAIL_VIEW;
     }
 
