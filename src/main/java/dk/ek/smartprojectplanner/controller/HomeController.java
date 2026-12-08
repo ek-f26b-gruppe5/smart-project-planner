@@ -65,4 +65,4 @@ public class HomeController {
     public String health() {
         return healthService.databaseStatus();
     }
-}
+}
