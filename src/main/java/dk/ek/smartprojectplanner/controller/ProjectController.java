@@ -3,8 +3,9 @@ package dk.ek.smartprojectplanner.controller;
 import dk.ek.smartprojectplanner.exception.InvalidInputException;
 import dk.ek.smartprojectplanner.model.Project;
 import dk.ek.smartprojectplanner.model.Role;
+import dk.ek.smartprojectplanner.model.SubProjectOverview;
 import dk.ek.smartprojectplanner.service.ProjectService;
-import dk.ek.smartprojectplanner.service.SubProjectService;
+import dk.ek.smartprojectplanner.service.TaskService;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
@@ -14,6 +15,8 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.SessionAttribute;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+
+import java.util.List;
 
 /**
  * Handles the web requests for the project list and for creating a project.
@@ -36,6 +39,7 @@ public class ProjectController {
     static final String PROJECT = "project";
     static final String PROJECTS = "projects";
     static final String SUB_PROJECTS = "subProjects";
+    static final String TOTAL_HOURS = "totalHours";
     static final String ERROR = "error";
     static final String FLASH = "flash";
 
@@ -43,17 +47,17 @@ public class ProjectController {
     static final String INVALID_DATE = "Datoen kunne ikke læses. Vælg den i kalenderen.";
 
     private final ProjectService projectService;
-    private final SubProjectService subProjectService;
+    private final TaskService taskService;
 
     /**
      * Creates the controller with the services it needs.
      *
-     * @param projectService    the service that creates, finds and lists projects
-     * @param subProjectService the service that lists a project's subprojects (for the project page)
+     * @param projectService the service that creates, finds and lists projects
+     * @param taskService    builds the subprojects with their tasks and hours (for the project page)
      */
-    public ProjectController(ProjectService projectService, SubProjectService subProjectService) {
+    public ProjectController(ProjectService projectService, TaskService taskService) {
         this.projectService = projectService;
-        this.subProjectService = subProjectService;
+        this.taskService = taskService;
     }
 
     /**
@@ -74,13 +78,15 @@ public class ProjectController {
      * An unknown id gives the 404 page, because the service throws NotFoundException.
      *
      * @param id    the project's id, from the URL
-     * @param model gets the project and its subprojects (an empty list if there are none)
+     * @param model gets the project, its subprojects with tasks and hours, and the total hours
      * @return the project page template
      */
     @GetMapping(DETAIL_PATH)
     public String detail(@PathVariable int id, Model model) {
-        model.addAttribute(PROJECT, projectService.getProject(id));
-        model.addAttribute(SUB_PROJECTS, subProjectService.getSubProjects(id));
+        model.addAttribute(PROJECT, projectService.getProject(id));   // first, so an unknown id gives 404
+        List<SubProjectOverview> subProjects = taskService.getSubProjectOverviews(id);
+        model.addAttribute(SUB_PROJECTS, subProjects);
+        model.addAttribute(TOTAL_HOURS, taskService.getTotalHours(subProjects));
         return DETAIL_VIEW;
     }
 
@@ -134,4 +140,4 @@ public class ProjectController {
             return FORM_VIEW;
         }
     }
-}
+}

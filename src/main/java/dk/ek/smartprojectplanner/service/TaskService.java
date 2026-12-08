@@ -2,16 +2,24 @@ package dk.ek.smartprojectplanner.service;
 
 import dk.ek.smartprojectplanner.exception.InvalidInputException;
 import dk.ek.smartprojectplanner.exception.NotFoundException;
+import dk.ek.smartprojectplanner.model.Project;
 import dk.ek.smartprojectplanner.model.Role;
 import dk.ek.smartprojectplanner.model.SubProject;
+import dk.ek.smartprojectplanner.model.SubProjectOverview;
 import dk.ek.smartprojectplanner.model.SubProjectStatus;
 import dk.ek.smartprojectplanner.model.Task;
+import dk.ek.smartprojectplanner.model.TaskOverview;
 import dk.ek.smartprojectplanner.repository.SubProjectRepository;
 import dk.ek.smartprojectplanner.repository.TaskRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
 /** Rules for creating tasks and subtasks with estimated hours, and for the hours a task counts as. */
 @Service
@@ -31,7 +39,7 @@ public class TaskService {
     static final String TASK_NOT_FOUND = "Opgaven findes ikke.";
     static final String PARENT_IS_SUBTASK = "En delopgave kan ikke have sine egne delopgaver.";
     static final String DEADLINE_AFTER_PARENT_TASK = "Deadline må ikke ligge efter opgavens deadline.";
-
+    static final String USER_ID_INVALID = "UserID kan ikke være under 1";
     private final TaskRepository taskRepository;
     private final SubProjectRepository subProjectRepository;
     private final UserService userService;
@@ -76,6 +84,8 @@ public class TaskService {
     /**
      * Creates a task with estimated hours in a subproject. Only managers may do this.
      * The task is always a task, not a subtask, and always starts as NOT_STARTED.
+     * Task Id and User id i saved in a separate table.
+     * Annotation @Transactional is used here to prevent half written updates
      *
      * @param creatorRole  the logged-in user's role; checked first
      * @param subProjectId the subproject the task belongs to, from the URL
@@ -85,6 +95,7 @@ public class TaskService {
      * @throws InvalidInputException if a rule is broken; nothing is saved
      * @throws NotFoundException     if the subproject doesn't exist; nothing is saved
      */
+    @Transactional
     public int create(Role creatorRole, int subProjectId, Task form) {
         // 0. Only managers may create tasks. Checked first, so nothing else happens if not
         requireCanCreate(creatorRole);
@@ -96,10 +107,15 @@ public class TaskService {
         SubProject subProject = getSubProject(subProjectId);
         requireDeadlineInside(subProject, cleaned.getDeadline());
 
-        // 3. save; the subproject id comes from the URL and the parent is always null (subtasks have their own method)
+        // 3. save task; the subproject id comes from the URL and the parent is always null
         Task task = new Task(null, subProjectId, null, cleaned.getName(), cleaned.getDescription(),
                 cleaned.getHours(), cleaned.getDeadline(), SubProjectStatus.NOT_STARTED);
-        return taskRepository.save(task);
+        int createdTaskId = taskRepository.save(task);
+
+        // 4. save assigned users in join table
+        taskRepository.saveTaskUsers(createdTaskId, cleaned.getUserIds());
+
+        return createdTaskId;
     }
 
     /**
@@ -157,7 +173,17 @@ public class TaskService {
      * @return the effective hours
      */
     public int getEffectiveHours(Task task) {
-        List<Task> subtasks = getSubtasks(task);
+        return getEffectiveHours(task, getSubtasks(task));
+    }
+
+    /**
+     * Same rule as {@link #getEffectiveHours(Task)}, for when the subtasks are already fetched.
+     *
+     * @param task     the task
+     * @param subtasks the task's subtasks; an empty list if it has none
+     * @return the effective hours
+     */
+    public int getEffectiveHours(Task task, List<Task> subtasks) {
         if (subtasks.isEmpty()) {
             return task.getHours();
         }
@@ -168,9 +194,90 @@ public class TaskService {
         return sum;
     }
 
+    // ---------- US9: total estimated time ----------
+
+    /**
+     * Finds the tasks in a subproject, without their subtasks (those belong under each task).
+     *
+     * @param subProjectId the subproject's id
+     * @return the tasks, earliest deadline first; an empty list if there are none
+     */
+    public List<Task> getTasks(int subProjectId) {
+        List<Task> tasks = new ArrayList<>();
+        for (Task task : taskRepository.findBySubProjectId(subProjectId)) {
+            if (task.getParentTaskId() == null) {
+                tasks.add(task);
+            }
+        }
+        return tasks;
+    }
+
+    /**
+     * Builds a task with its subtasks and the hours it counts as.
+     *
+     * @param task the task
+     * @return the task's overview
+     */
+    public TaskOverview getTaskOverview(Task task) {
+        List<Task> subtasks = getSubtasks(task);
+        return new TaskOverview(task, subtasks, getEffectiveHours(task, subtasks));
+    }
+
+    /**
+     * Builds every subproject in a project with its tasks and total hours.
+     * A subproject's hours are the sum of its tasks' hours, so nothing is stored twice.
+     *
+     * @param projectId the project's id
+     * @return the subprojects, earliest deadline first; an empty list if there are none
+     */
+    public List<SubProjectOverview> getSubProjectOverviews(int projectId) {
+        List<SubProjectOverview> overviews = new ArrayList<>();
+        for (SubProject subProject : subProjectRepository.findSubProjectByProjectId(projectId)) {
+            List<TaskOverview> tasks = new ArrayList<>();
+            int hours = 0;
+            for (Task task : getTasks(subProject.getId())) {
+                TaskOverview taskOverview = getTaskOverview(task);
+                tasks.add(taskOverview);
+                hours = hours + taskOverview.getHours();
+            }
+            overviews.add(new SubProjectOverview(subProject, tasks, hours));
+        }
+        return overviews;
+    }
+
+    /**
+     * The project's total hours: the sum of its subprojects' hours.
+     *
+     * @param subProjects the project's subprojects, from {@link #getSubProjectOverviews(int)}
+     * @return the total hours; 0 if there are no subprojects
+     */
+    public int getTotalHours(List<SubProjectOverview> subProjects) {
+        int total = 0;
+        for (SubProjectOverview subProject : subProjects) {
+            total = total + subProject.getHours();
+        }
+        return total;
+    }
+
+    /**
+     * The total hours of each project, for the dashboard.
+     *
+     * @param projects the projects
+     * @return a map from project id to its total hours
+     */
+    public Map<Integer, Integer> getHoursPerProject(List<Project> projects) {
+        Map<Integer, Integer> hoursPerProject = new HashMap<>();
+        for (Project project : projects) {
+            hoursPerProject.put(project.getId(), getTotalHours(getSubProjectOverviews(project.getId())));
+        }
+        return hoursPerProject;
+    }
+
     /**
      * Creates a subtask with estimated hours under a task. Only managers may do this.
      * The subtask gets its parent's subproject and always starts as NOT_STARTED.
+     * Task Id and User id i saved in a separate table.
+     * Annotation @Transactional is used here to prevent half written updates
      *
      * @param creatorRole  the logged-in user's role; checked first
      * @param parentTaskId the task the subtask belongs to, from the URL
@@ -178,8 +285,10 @@ public class TaskService {
      * @return the new subtask's id
      * @throws dk.ek.smartprojectplanner.exception.ForbiddenException if the creator isn't a manager; nothing is checked or saved
      * @throws InvalidInputException if a rule is broken; nothing is saved
-     * @throws NotFoundException     if the parent task doesn't exist or is a subtask; nothing is saved
+     * @throws NotFoundException
+     * if the parent task doesn't exist or is a subtask; nothing is saved
      */
+    @Transactional
     public int createSubtask(Role creatorRole, int parentTaskId, Task form) {
         // 0. Only managers may create subtasks. Checked first, so nothing else happens if not
         requireCanCreate(creatorRole);
@@ -198,10 +307,15 @@ public class TaskService {
             throw new InvalidInputException(DEADLINE_AFTER_PARENT_TASK);
         }
 
-        // 4. save; subproject and parent come from the parent task, never from the form
+        // 4. save subtask; subproject and parent come from the parent task, never from the form
         Task subtask = new Task(null, parent.getSubProjectId(), parent.getId(), cleaned.getName(),
                 cleaned.getDescription(), cleaned.getHours(), cleaned.getDeadline(), SubProjectStatus.NOT_STARTED);
-        return taskRepository.save(subtask);
+        int createdSubtaskId = taskRepository.save(subtask);
+
+        // 5. save assigned users in join table
+        taskRepository.saveTaskUsers(createdSubtaskId, cleaned.getUserIds());
+
+        return createdSubtaskId;
     }
 
     /**
@@ -215,6 +329,15 @@ public class TaskService {
         String name = form.getName() == null ? "" : form.getName().trim();
         String description = form.getDescription() == null ? "" : form.getDescription().trim();
 
+        //Check for userIds and remove duplicated id's
+        List<Integer> rawUserIds = form.getUserIds();
+        List<Integer> cleanedUserIds = (rawUserIds == null)
+                ? List.of()
+                : rawUserIds.stream()
+                  .filter(Objects::nonNull)
+                  .distinct()
+                  .toList();
+
         if (name.isEmpty()) throw new InvalidInputException(NAME_REQUIRED);
         if (name.length() > MAX_NAME_LENGTH) throw new InvalidInputException(NAME_TOO_LONG);
         if (description.length() > MAX_DESCRIPTION_LENGTH) throw new InvalidInputException(DESCRIPTION_TOO_LONG);
@@ -222,11 +345,18 @@ public class TaskService {
         if (form.getHours() < 0) throw new InvalidInputException(HOURS_NEGATIVE);
         if (form.getDeadline() == null) throw new InvalidInputException(DEADLINE_REQUIRED);
 
+        for (Integer userId : cleanedUserIds) {
+            if (userId <= 0) {
+                throw new InvalidInputException(USER_ID_INVALID);
+            }
+        }
+
         Task cleaned = new Task();
         cleaned.setName(name);
         cleaned.setDescription(description.isEmpty() ? null : description);
         cleaned.setHours(form.getHours());
         cleaned.setDeadline(form.getDeadline());
+        cleaned.setUserIds(cleanedUserIds);
         return cleaned;
     }
 
