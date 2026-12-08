@@ -204,4 +204,14 @@ public class UserService {
         return userRepository.findSummaryById(id)
                 .orElseThrow(() -> new NotFoundException(EMPLOYEE_NOT_FOUND));
     }
+
+    /**
+     * Lists the employees a task can be assigned to: employees only, not managers.
+     * The caller checks who may see the list.
+     *
+     * @return the employees, sorted by name; an empty list if there are none
+     */
+    public List<EmployeeSummary> getAssignableEmployees() {
+        return userRepository.findAllEmployeeSummaries();
+    }
 }

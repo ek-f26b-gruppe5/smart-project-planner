@@ -2,6 +2,7 @@ package dk.ek.smartprojectplanner.service;
 
 import dk.ek.smartprojectplanner.exception.InvalidInputException;
 import dk.ek.smartprojectplanner.exception.NotFoundException;
+import dk.ek.smartprojectplanner.model.EmployeeSummary;
 import dk.ek.smartprojectplanner.model.Project;
 import dk.ek.smartprojectplanner.model.Role;
 import dk.ek.smartprojectplanner.model.SubProject;
@@ -10,16 +11,24 @@ import dk.ek.smartprojectplanner.model.SubProjectStatus;
 import dk.ek.smartprojectplanner.model.Task;
 import dk.ek.smartprojectplanner.model.TaskOverview;
 import dk.ek.smartprojectplanner.repository.SubProjectRepository;
+import dk.ek.smartprojectplanner.repository.TaskAssignmentRepository;
 import dk.ek.smartprojectplanner.repository.TaskRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
-/** Rules for creating tasks and subtasks with estimated hours, and for the hours a task counts as. */
+/**
+ * Rules for creating tasks and subtasks with estimated hours, for the hours a task counts as,
+ * and for assigning employees to tasks.
+ */
 @Service
 public class TaskService {
 
@@ -37,23 +46,27 @@ public class TaskService {
     static final String TASK_NOT_FOUND = "Opgaven findes ikke.";
     static final String PARENT_IS_SUBTASK = "En delopgave kan ikke have sine egne delopgaver.";
     static final String DEADLINE_AFTER_PARENT_TASK = "Deadline må ikke ligge efter opgavens deadline.";
+    static final String ASSIGNEE_NOT_EMPLOYEE = "Vælg kun medarbejdere fra listen.";
 
     private final TaskRepository taskRepository;
     private final SubProjectRepository subProjectRepository;
     private final UserService userService;
+    private final TaskAssignmentRepository taskAssignmentRepository;
 
     /**
      * Creates the service with what it needs.
      *
      * @param taskRepository       the SQL for tasks
      * @param subProjectRepository finds the subproject a task belongs to
-     * @param userService          owns the "only managers" rule, reused here
+     * @param userService              owns the "only managers" rule and the list of employees, reused here
+     * @param taskAssignmentRepository the SQL for which employees are assigned to which tasks
      */
     public TaskService(TaskRepository taskRepository, SubProjectRepository subProjectRepository,
-                       UserService userService) {
+                       UserService userService, TaskAssignmentRepository taskAssignmentRepository) {
         this.taskRepository = taskRepository;
         this.subProjectRepository = subProjectRepository;
         this.userService = userService;
+        this.taskAssignmentRepository = taskAssignmentRepository;
     }
 
     /**
@@ -261,6 +274,92 @@ public class TaskService {
             hoursPerProject.put(project.getId(), getTotalHours(getSubProjectOverviews(project.getId())));
         }
         return hoursPerProject;
+    }
+
+    // ---------- US13: assign employees to tasks ----------
+
+    /**
+     * Lists the employees a manager can assign to a task. Only managers may see it.
+     *
+     * @param role the logged-in user's role; may be null
+     * @return the employees, sorted by name
+     * @throws dk.ek.smartprojectplanner.exception.ForbiddenException if the role isn't MANAGER
+     */
+    public List<EmployeeSummary> getAssignableEmployees(Role role) {
+        requireCanCreate(role);
+        return userService.getAssignableEmployees();
+    }
+
+    /**
+     * Finds who is assigned to one task or subtask, e.g. to tick their boxes on the assignment form.
+     *
+     * @param taskId the task's id
+     * @return the assignees, sorted by name; an empty list if nobody is assigned
+     */
+    public List<EmployeeSummary> getAssignees(int taskId) {
+        return taskAssignmentRepository.findAssignees(List.of(taskId)).getOrDefault(taskId, List.of());
+    }
+
+    /**
+     * Finds the assignees of every task and subtask on the project page, in one query.
+     *
+     * @param subProjects the project's subprojects, from {@link #getSubProjectOverviews(int)}
+     * @return each task's assignees by task id; a task with no assignees is not in the map
+     */
+    public Map<Integer, List<EmployeeSummary>> getAssigneesByTaskId(List<SubProjectOverview> subProjects) {
+        List<Integer> taskIds = new ArrayList<>();
+        for (SubProjectOverview subProject : subProjects) {
+            for (TaskOverview task : subProject.getTasks()) {
+                taskIds.add(task.getTask().getId());
+                for (Task subtask : task.getSubtasks()) {
+                    taskIds.add(subtask.getId());
+                }
+            }
+        }
+        return taskAssignmentRepository.findAssignees(taskIds);
+    }
+
+    /**
+     * Sets who is assigned to a task or subtask: the chosen employees replace the ones assigned before.
+     * Only managers may do this. Runs in one transaction, so the old assignees are never removed
+     * without the new ones being saved.
+     *
+     * @param role    the logged-in user's role; checked first
+     * @param taskId  the task or subtask, from the URL
+     * @param userIds the chosen employees' ids; null or empty removes everyone
+     * @throws dk.ek.smartprojectplanner.exception.ForbiddenException if the role isn't MANAGER; nothing is checked or saved
+     * @throws NotFoundException     if the task doesn't exist; nothing is saved
+     * @throws InvalidInputException if an id isn't an employee; nothing is saved
+     */
+    @Transactional
+    public void assignEmployees(Role role, int taskId, List<Integer> userIds) {
+        // 0. Only managers may assign. Checked first, so nothing else happens if not
+        requireCanCreate(role);
+
+        // 1. the task or subtask must exist
+        getTask(taskId);
+
+        // 2. clean: no selection means nobody; skip empty entries and duplicates, keep the order
+        Set<Integer> cleanedIds = new LinkedHashSet<>();
+        if (userIds != null) {
+            for (Integer userId : userIds) {
+                if (userId != null) {
+                    cleanedIds.add(userId);
+                }
+            }
+        }
+
+        // 3. every id must be an employee from the list the form shows (not a manager, not an unknown id)
+        Set<Integer> employeeIds = new HashSet<>();
+        for (EmployeeSummary employee : userService.getAssignableEmployees()) {
+            employeeIds.add(employee.getId());
+        }
+        if (!employeeIds.containsAll(cleanedIds)) {
+            throw new InvalidInputException(ASSIGNEE_NOT_EMPLOYEE);
+        }
+
+        // 4. save: replace the old assignees with the new ones
+        taskAssignmentRepository.replaceAssignees(taskId, new ArrayList<>(cleanedIds));
     }
 
     /**

@@ -3,6 +3,7 @@ package dk.ek.smartprojectplanner.service;
 import dk.ek.smartprojectplanner.exception.ForbiddenException;
 import dk.ek.smartprojectplanner.exception.InvalidInputException;
 import dk.ek.smartprojectplanner.exception.NotFoundException;
+import dk.ek.smartprojectplanner.model.EmployeeSummary;
 import dk.ek.smartprojectplanner.model.Project;
 import dk.ek.smartprojectplanner.model.Role;
 import dk.ek.smartprojectplanner.model.SubProject;
@@ -11,6 +12,7 @@ import dk.ek.smartprojectplanner.model.SubProjectStatus;
 import dk.ek.smartprojectplanner.model.Task;
 import dk.ek.smartprojectplanner.model.TaskOverview;
 import dk.ek.smartprojectplanner.repository.SubProjectRepository;
+import dk.ek.smartprojectplanner.repository.TaskAssignmentRepository;
 import dk.ek.smartprojectplanner.repository.TaskRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -24,6 +26,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -55,6 +58,9 @@ class TaskServiceTest {
 
     @Mock
     private UserService userService;   // owns the "only managers" rule; does nothing unless told to throw
+
+    @Mock
+    private TaskAssignmentRepository taskAssignmentRepository;
 
     @InjectMocks
     private TaskService taskService;
@@ -705,5 +711,162 @@ class TaskServiceTest {
 
         // Assert
         assertEquals(8, hours.get(PROJECT_ID));
+    }
+
+    // =====================================================================
+    // US13: assign employees to tasks
+    // =====================================================================
+
+    /** Mads, the employee from h2init.sql. */
+    private EmployeeSummary mads() {
+        return new EmployeeSummary(EMPLOYEE_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, Role.EMPLOYEE);
+    }
+
+    /** Task 1 exists, and Mads is the only employee that can be assigned. */
+    private void givenTaskAndEmployeeExist() {
+        when(taskRepository.findById(PARENT_TASK_ID)).thenReturn(Optional.of(parentTask()));
+        when(userService.getAssignableEmployees()).thenReturn(List.of(mads()));
+    }
+
+    // ---------- assignEmployees: valid input ----------
+
+    /**
+     * An employee from the list → the task's assignees are replaced with that employee.
+     */
+    @Test
+    void assignEmployees_validIds_replacesAssignees() {
+        // Arrange
+        givenTaskAndEmployeeExist();
+
+        // Act
+        taskService.assignEmployees(Role.MANAGER, PARENT_TASK_ID, List.of(EMPLOYEE_ID));
+
+        // Assert
+        verify(taskAssignmentRepository).replaceAssignees(PARENT_TASK_ID, List.of(EMPLOYEE_ID));
+    }
+
+    /**
+     * The same id twice and an empty entry → saved once, without the empty entry.
+     */
+    @Test
+    void assignEmployees_duplicatesAndNulls_areCleanedAway() {
+        // Arrange
+        givenTaskAndEmployeeExist();
+
+        // Act
+        taskService.assignEmployees(Role.MANAGER, PARENT_TASK_ID, Arrays.asList(EMPLOYEE_ID, null, EMPLOYEE_ID));
+
+        // Assert
+        verify(taskAssignmentRepository).replaceAssignees(PARENT_TASK_ID, List.of(EMPLOYEE_ID));
+    }
+
+    /**
+     * No selection (null) → everyone is removed from the task.
+     */
+    @Test
+    void assignEmployees_null_removesEveryone() {
+        // Arrange
+        when(taskRepository.findById(PARENT_TASK_ID)).thenReturn(Optional.of(parentTask()));
+
+        // Act
+        taskService.assignEmployees(Role.MANAGER, PARENT_TASK_ID, null);
+
+        // Assert
+        verify(taskAssignmentRepository).replaceAssignees(PARENT_TASK_ID, List.of());
+    }
+
+    // ---------- assignEmployees: access and task ----------
+
+    /**
+     * An employee tries to assign → ForbiddenException, and nothing is looked up or saved.
+     */
+    @Test
+    void assignEmployees_employeeRole_throwsForbiddenAndSavesNothing() {
+        // Arrange
+        doThrow(new ForbiddenException(UserService.ACCESS_DENIED)).when(userService).requireManager(Role.EMPLOYEE);
+
+        // Act + Assert
+        assertThrows(ForbiddenException.class,
+                () -> taskService.assignEmployees(Role.EMPLOYEE, PARENT_TASK_ID, List.of(EMPLOYEE_ID)));
+        verifyNoInteractions(taskRepository, taskAssignmentRepository);
+    }
+
+    /**
+     * A task that doesn't exist → NotFoundException, and nothing is saved.
+     */
+    @Test
+    void assignEmployees_unknownTask_throwsNotFoundAndSavesNothing() {
+        // Act + Assert
+        assertThrows(NotFoundException.class,
+                () -> taskService.assignEmployees(Role.MANAGER, 9999, List.of(EMPLOYEE_ID)));
+        verifyNoInteractions(taskAssignmentRepository);
+    }
+
+    // ---------- assignEmployees: invalid ids ----------
+
+    /**
+     * A manager's id → rejected, because only employees can be assigned; nothing is saved.
+     */
+    @Test
+    void assignEmployees_managerId_throwsInvalidAndSavesNothing() {
+        // Arrange
+        givenTaskAndEmployeeExist();
+
+        // Act + Assert
+        InvalidInputException e = assertThrows(InvalidInputException.class,
+                () -> taskService.assignEmployees(Role.MANAGER, PARENT_TASK_ID, List.of(EMPLOYEE_ID, MANAGER_ID)));
+        assertEquals(TaskService.ASSIGNEE_NOT_EMPLOYEE, e.getMessage());
+        verifyNoInteractions(taskAssignmentRepository);
+    }
+
+    /**
+     * An id no user has → rejected with a message instead of a database error; nothing is saved.
+     */
+    @Test
+    void assignEmployees_unknownUserId_throwsInvalidAndSavesNothing() {
+        // Arrange
+        givenTaskAndEmployeeExist();
+
+        // Act + Assert
+        InvalidInputException e = assertThrows(InvalidInputException.class,
+                () -> taskService.assignEmployees(Role.MANAGER, PARENT_TASK_ID, List.of(UNKNOWN_USER_ID)));
+        assertEquals(TaskService.ASSIGNEE_NOT_EMPLOYEE, e.getMessage());
+        verifyNoInteractions(taskAssignmentRepository);
+    }
+
+    // ---------- getAssigneesByTaskId and getAssignableEmployees ----------
+
+    /**
+     * A project page with a task and its subtask → both ids are looked up in one call.
+     */
+    @Test
+    void getAssigneesByTaskId_includesSubtasks_inOneCall() {
+        // Arrange: task 1 with subtask 101 in the design subproject
+        TaskOverview task = new TaskOverview(parentTask(), List.of(subtask(101, 4)), 4);
+        SubProject subProject = new SubProject(DESIGN_SUBPROJECT_ID, PROJECT_ID, DESIGN_SUBPROJECT_NAME,
+                SubProjectStatus.NOT_STARTED, SUB_START, SUB_DEADLINE);
+        List<SubProjectOverview> subProjects = List.of(new SubProjectOverview(subProject, List.of(task), 4));
+        Map<Integer, List<EmployeeSummary>> found = Map.of(101, List.of(mads()));
+        when(taskAssignmentRepository.findAssignees(List.of(PARENT_TASK_ID, 101))).thenReturn(found);
+
+        // Act
+        Map<Integer, List<EmployeeSummary>> assignees = taskService.getAssigneesByTaskId(subProjects);
+
+        // Assert
+        assertSame(found, assignees);
+        verify(taskAssignmentRepository, times(1)).findAssignees(any());
+    }
+
+    /**
+     * An employee asks for the list of assignable employees → ForbiddenException, and the list isn't fetched.
+     */
+    @Test
+    void getAssignableEmployees_employeeRole_throwsForbidden() {
+        // Arrange
+        doThrow(new ForbiddenException(UserService.ACCESS_DENIED)).when(userService).requireManager(Role.EMPLOYEE);
+
+        // Act + Assert
+        assertThrows(ForbiddenException.class, () -> taskService.getAssignableEmployees(Role.EMPLOYEE));
+        verify(userService, never()).getAssignableEmployees();
     }
 }
