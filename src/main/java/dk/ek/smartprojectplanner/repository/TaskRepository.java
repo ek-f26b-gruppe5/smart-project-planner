@@ -139,15 +139,36 @@ public class TaskRepository {
         return tasks;
     }
 
+    /**
+     *
+     * @param tasks add the task id and user id to task_user table
+     */
     private void attachUserIds(List<Task> tasks) {
         if (tasks.isEmpty()) {
             return;
         }
 
-        String sql = "SELECT task_id, user_id FROM task_user";
+        List<Integer> taskIds = tasks.stream()
+                .map(Task::getId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+
+        if (taskIds.isEmpty()) {
+            return;
+        }
+
+        String placeholders = String.join(", ", Collections.nCopies(taskIds.size(), "?"));
+        String sql = "SELECT task_id, user_id FROM task_user "
+                + "WHERE task_id IN (" + placeholders + ") ORDER BY task_id, user_id";
+
         Map<Integer, List<Integer>> usersByTaskId = new HashMap<>();
 
-        jdbcTemplate.query(sql, rs -> {
+        jdbcTemplate.query(sql, ps -> {
+            for (int i = 0; i < taskIds.size(); i++) {
+                ps.setInt(i + 1, taskIds.get(i));
+            }
+        }, rs -> {
             int taskId = rs.getInt("task_id");
             int userId = rs.getInt("user_id");
             usersByTaskId.computeIfAbsent(taskId, k -> new ArrayList<>()).add(userId);
