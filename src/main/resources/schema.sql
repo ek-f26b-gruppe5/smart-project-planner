@@ -42,3 +42,14 @@ CREATE TABLE IF NOT EXISTS task (
     CONSTRAINT chk_task_hours      CHECK (hours >= 0),
     CONSTRAINT chk_task_status     CHECK (status IN ('NOT_STARTED', 'IN_PROGRESS', 'DONE'))
     );
+
+    CREATE TABLE IF NOT EXISTS task_user (
+                                         task_id INT NOT NULL,
+                                         user_id INT NOT NULL,
+                                         CONSTRAINT pk_task_user
+                                         PRIMARY KEY (task_id, user_id),
+    CONSTRAINT fk_task_user_task
+    FOREIGN KEY (task_id) REFERENCES task (id) ON DELETE CASCADE,
+    CONSTRAINT fk_task_user_user
+    FOREIGN KEY (user_id) REFERENCES app_user (id) ON DELETE CASCADE
+    );
