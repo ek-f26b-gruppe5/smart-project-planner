@@ -53,7 +53,9 @@
                            th:text="|${#temporals.format(p.startDate, 'dd.MM.yyyy')} – ${#temporals.format(p.deadline, 'dd.MM.yyyy')}|">01.03.2027 – 28.05.2027</p>
                     </div>
                     <div class="item__hours">
-                        <span class="item__hours-value" th:text="|${projectHours[p.id]} t|">18 t</span>
+                        <!-- get() instead of [..]: a project without an id or hours shows "–" instead of failing -->
+                        <span class="item__hours-value"
+                              th:text="${projectHours?.get(p.id) != null} ? ${projectHours.get(p.id) + ' t'} : '–'">18 t</span>
                         <span class="item__hours-rate">Samlet tid</span>
                     </div>
                     <div class="item__hours">
