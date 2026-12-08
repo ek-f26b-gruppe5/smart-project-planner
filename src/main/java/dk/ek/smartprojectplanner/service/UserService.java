@@ -3,6 +3,8 @@ package dk.ek.smartprojectplanner.service;
 import dk.ek.smartprojectplanner.exception.ForbiddenException;
 import dk.ek.smartprojectplanner.exception.InvalidInputException;
 import dk.ek.smartprojectplanner.exception.InvalidLoginException;
+import dk.ek.smartprojectplanner.exception.NotFoundException;
+import dk.ek.smartprojectplanner.model.EmployeeSummary;
 import dk.ek.smartprojectplanner.model.Role;
 import dk.ek.smartprojectplanner.model.User;
 import dk.ek.smartprojectplanner.repository.UserRepository;
@@ -11,6 +13,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+
+import java.util.List;
 
 /**
  *
@@ -44,6 +48,7 @@ public class UserService {
     static final String EMAIL_TAKEN = "Der findes allerede en bruger med den e-mail.";
     static final String PASSWORD_REQUIRED = "Skriv en adgangskode.";
     static final String ACCESS_DENIED = "Du har ikke adgang til denne side.";
+    static final String EMPLOYEE_NOT_FOUND = "Medarbejderen findes ikke.";
     static final String PASSWORD_TOO_SHORT = "Adgangskoden skal være mindst " + MIN_PASSWORD_LENGTH + " tegn.";
 
 
@@ -171,5 +176,32 @@ public class UserService {
         } catch (DataIntegrityViolationException ex) {
             throw new InvalidInputException(EMAIL_TAKEN);
         }
+    }
+
+    /**
+     * Lists every user for the Medarbejdere page. Only a manager may see it.
+     *
+     * @param role the logged-in user's role; may be null
+     * @return the users, employees first
+     * @throws ForbiddenException if the role isn't MANAGER
+     */
+    public List<EmployeeSummary> getEmployees(Role role) {
+        requireManager(role);
+        return userRepository.findAllSummaries();
+    }
+
+    /**
+     * Finds one user for the edit panel or the delete dialog. Only a manager may see it.
+     *
+     * @param role the logged-in user's role; may be null
+     * @param id   the id of the user to show
+     * @return the user
+     * @throws ForbiddenException if the role isn't MANAGER
+     * @throws NotFoundException  if no user has that id
+     */
+    public EmployeeSummary getEmployee(Role role, int id) {
+        requireManager(role);
+        return userRepository.findSummaryById(id)
+                .orElseThrow(() -> new NotFoundException(EMPLOYEE_NOT_FOUND));
     }
 }

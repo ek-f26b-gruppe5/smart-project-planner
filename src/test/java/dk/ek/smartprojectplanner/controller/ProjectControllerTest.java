@@ -253,7 +253,7 @@ class ProjectControllerTest {
     // ---------- App shell on the list page (where users land after login) ----------
 
     /**
-     * A manager sees "Medarbejdere" in the sidebar, linking to the employee form.
+     * A manager sees "Medarbejdere" in the sidebar, linking to the employee list.
      */
     @Test
     void list_manager_sidebarShowsEmployeesLink() throws Exception {
@@ -262,7 +262,7 @@ class ProjectControllerTest {
         // Act + Assert
         mockMvc.perform(get(ProjectController.LIST_PATH).sessionAttr("userId", MANAGER_ID)
                         .sessionAttr("userRole", Role.MANAGER))
-                .andExpect(content().string(containsString("href=\"" + UserController.NEW_EMPLOYEE_PATH + "\"")));
+                .andExpect(content().string(containsString("href=\"" + UserController.LIST_EMPLOYEES_PATH + "\"")));
     }
 
     /**
@@ -275,7 +275,7 @@ class ProjectControllerTest {
         // Act + Assert
         mockMvc.perform(get(ProjectController.LIST_PATH).sessionAttr("userId", EMPLOYEE_ID)
                         .sessionAttr("userRole", Role.EMPLOYEE))
-                .andExpect(content().string(not(containsString("href=\"" + UserController.NEW_EMPLOYEE_PATH + "\""))));
+                .andExpect(content().string(not(containsString("href=\"" + UserController.LIST_EMPLOYEES_PATH + "\""))));
     }
 
     // ---------- only managers create projects ----------
@@ -438,4 +438,4 @@ class ProjectControllerTest {
                         .sessionAttr("userRole", Role.EMPLOYEE))
                 .andExpect(content().string(not(containsString("/subprojects/new"))));
     }
-}
+}

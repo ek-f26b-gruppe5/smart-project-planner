@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="da" xmlns:th="http://www.thymeleaf.org">
+<body>
+
+<!--
+  Parts shared by the create and the edit panel on the Medarbejdere page (employees/list.html).
+  A panel writes:
+      <th:block th:replace="~{employees/panel-fields :: competences('create')}"></th:block>
+-->
+
+<!-- Kompetencer: idPrefix ('create' or 'edit') keeps the ids unique if both panels are on the page -->
+<div th:fragment="competences(idPrefix)" class="panel__group" role="group"
+     th:aria-labelledby="|${idPrefix}-competences-title|">
+    <h3 class="panel__group-title" th:id="|${idPrefix}-competences-title|">Kompetencer</h3>
+    <!-- PLACEHOLDER: competences (US14) · Connect: add a parameter with the ticked ids, then
+         th:each="c : ${competences}", checkbox name="competenceIds" th:value="${c.id}" th:checked="${#lists.contains(checkedIds, c.id)}".
+         The create panel's EmployeeForm gets a competenceIds field; until then the server ignores these boxes -->
+    <label class="check"><input type="checkbox" name="competenceIds" value="1">
+        <span class="competence">Anlæg</span></label>
+    <label class="check"><input type="checkbox" name="competenceIds" value="2">
+        <span class="competence">Murer</span></label>
+    <label class="check"><input type="checkbox" name="competenceIds" value="3">
+        <span class="competence">Elektriker</span></label>
+    <!-- /PLACEHOLDER -->
+    <p class="form__hint">Afgør hvilke delopgaver medarbejderen kan tildeles. Fjernes en kompetence,
+        medarbejderen er tildelt på, får delopgaven en advarsel.</p>
+</div>
+
+</body>
+</html>

@@ -28,8 +28,8 @@
         <a class="sidebar__link" th:href="@{/projects}"
            th:classappend="${active == 'projects'} ? 'sidebar__link--active'"
            th:aria-current="${active == 'projects'} ? 'page'">Projekter</a>
-        <!-- Only managers can create employees (US5). Points to the form until an employee list exists -->
-        <a class="sidebar__link" th:href="@{/employees/new}"
+        <!-- Only managers see the employee list (US5) -->
+        <a class="sidebar__link" th:href="@{/employees}"
            th:if="${session.userRole != null and session.userRole.name() == 'MANAGER'}"
            th:classappend="${active == 'employees'} ? 'sidebar__link--active'"
            th:aria-current="${active == 'employees'} ? 'page'">Medarbejdere</a>

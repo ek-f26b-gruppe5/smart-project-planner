@@ -27,6 +27,9 @@ public final class TestData {
     public static final String NEW_EMPLOYEE_NAME = "Nina Ny";
     public static final String NEW_EMPLOYEE_EMAIL = "nina.ny@example.com";
 
+    /** An id no user has. */
+    public static final int UNKNOWN_USER_ID = 999;
+
     /** An e-mail no user has. */
     public static final String UNKNOWN_EMAIL = "ukendt@example.com";
 

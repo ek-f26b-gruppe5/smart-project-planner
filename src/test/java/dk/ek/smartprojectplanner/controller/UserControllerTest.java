@@ -3,6 +3,8 @@ package dk.ek.smartprojectplanner.controller;
 import dk.ek.smartprojectplanner.exception.ForbiddenException;
 import dk.ek.smartprojectplanner.exception.InvalidInputException;
 import dk.ek.smartprojectplanner.exception.InvalidLoginException;
+import dk.ek.smartprojectplanner.exception.NotFoundException;
+import dk.ek.smartprojectplanner.model.EmployeeSummary;
 import dk.ek.smartprojectplanner.model.Role;
 import dk.ek.smartprojectplanner.model.User;
 import dk.ek.smartprojectplanner.service.UserService;
@@ -12,9 +14,19 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.util.List;
+
 import static dk.ek.smartprojectplanner.TestData.*;
+import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.hasProperty;
+import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.nullValue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -31,6 +43,12 @@ class UserControllerTest {
 
     @MockitoBean
     private UserService userService;
+
+    // The two users from TestData as the employee list sees them
+    private static final EmployeeSummary MANAGER_SUMMARY =
+            new EmployeeSummary(MANAGER_ID, MANAGER_NAME, MANAGER_EMAIL, Role.MANAGER);
+    private static final EmployeeSummary EMPLOYEE_SUMMARY =
+            new EmployeeSummary(EMPLOYEE_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, Role.EMPLOYEE);
 
     // ---------- login ----------
 
@@ -73,7 +91,7 @@ class UserControllerTest {
                 .andExpect(model().attribute("error", "Forkert e-mail eller adgangskode"));
     }
 
-    // ---------- create employee: who may see and use the form ----------
+    // ---------- /employees/new: the old address of the create form ----------
 
     /**
      * Not logged in → redirected to /login; the form is not a public sign-up page.
@@ -106,32 +124,224 @@ class UserControllerTest {
     }
 
     /**
-     * Logged in as a manager → the empty employee form.
+     * Logged in as a manager → redirected to the list page with the create panel open.
      */
     @Test
-    void showEmployeeForm_manager_showsForm() throws Exception {
+    void showEmployeeForm_manager_redirectsToCreatePanel() throws Exception {
         // Arrange: requireManager does nothing for a manager (the mock's default)
 
         // Act + Assert
         mockMvc.perform(get(UserController.NEW_EMPLOYEE_PATH)
                         .sessionAttr("userId", MANAGER_ID)
                         .sessionAttr("userRole", Role.MANAGER))
-                .andExpect(status().isOk())
-                .andExpect(view().name(UserController.EMPLOYEE_FORM_VIEW))
-                // the rendered form must post to the controller's path (US5: IntelliJ once rewrote it to /templates/employees)
-                .andExpect(content().string(containsString("action=\"" + UserController.CREATE_EMPLOYEE_PATH + "\"")))
-                // the sidebar shows managers the "Medarbejdere" link
-                .andExpect(content().string(containsString("href=\"" + UserController.NEW_EMPLOYEE_PATH + "\"")));
+                .andExpect(redirectedUrl(UserController.NEW_EMPLOYEE_PANEL));
         verify(userService).requireManager(Role.MANAGER);
+    }
+
+    // ---------- employee list: who may see it ----------
+
+    /**
+     * Not logged in → redirected to /login.
+     */
+    @Test
+    void listEmployees_notLoggedIn_redirectsToLogin() throws Exception {
+        // Arrange: no session
+
+        // Act + Assert
+        mockMvc.perform(get(UserController.LIST_EMPLOYEES_PATH))
+                .andExpect(redirectedUrl("/login"));
+        verifyNoInteractions(userService);
+    }
+
+    /**
+     * Logged in as an employee → the 403 page instead of the list.
+     */
+    @Test
+    void listEmployees_employee_shows403Page() throws Exception {
+        // Arrange
+        when(userService.getEmployees(Role.EMPLOYEE))
+                .thenThrow(new ForbiddenException("Du har ikke adgang til denne side."));
+
+        // Act + Assert
+        mockMvc.perform(get(UserController.LIST_EMPLOYEES_PATH)
+                        .sessionAttr("userId", EMPLOYEE_ID)
+                        .sessionAttr("userRole", Role.EMPLOYEE))
+                .andExpect(status().isForbidden())
+                .andExpect(view().name("error/403"));
+    }
+
+    // ---------- employee list: what it shows ----------
+
+    /**
+     * A manager → the users from the service, with name, e-mail and role, and a link to the create form.
+     */
+    @Test
+    void listEmployees_manager_showsUsersAndCreateLink() throws Exception {
+        // Arrange
+        when(userService.getEmployees(Role.MANAGER)).thenReturn(List.of(EMPLOYEE_SUMMARY, MANAGER_SUMMARY));
+
+        // Act + Assert
+        mockMvc.perform(get(UserController.LIST_EMPLOYEES_PATH)
+                        .sessionAttr("userId", MANAGER_ID)
+                        .sessionAttr("userRole", Role.MANAGER))
+                .andExpect(status().isOk())
+                .andExpect(view().name(UserController.EMPLOYEE_LIST_VIEW))
+                .andExpect(model().attribute(UserController.EMPLOYEES, List.of(EMPLOYEE_SUMMARY, MANAGER_SUMMARY)))
+                .andExpect(content().string(containsString(EMPLOYEE_NAME)))
+                .andExpect(content().string(containsString(EMPLOYEE_EMAIL)))
+                .andExpect(content().string(containsString("Projektleder")))
+                .andExpect(content().string(containsString("2 brugere · 1 medarbejdere")))
+                .andExpect(content().string(containsString("href=\"" + UserController.NEW_EMPLOYEE_PANEL + "\"")));
+    }
+
+    /**
+     * The manager's own row says "(dig)" and has no delete link; the employee's row has one.
+     */
+    @Test
+    void listEmployees_ownRow_isMarkedAndCannotBeDeleted() throws Exception {
+        // Arrange
+        when(userService.getEmployees(Role.MANAGER)).thenReturn(List.of(EMPLOYEE_SUMMARY, MANAGER_SUMMARY));
+
+        // Act + Assert
+        mockMvc.perform(get(UserController.LIST_EMPLOYEES_PATH)
+                        .sessionAttr("userId", MANAGER_ID)
+                        .sessionAttr("userRole", Role.MANAGER))
+                .andExpect(content().string(containsString(MANAGER_NAME + " (dig)")))
+                .andExpect(content().string(containsString("Du kan ikke slette dig selv")))
+                .andExpect(content().string(not(containsString("/employees?delete=" + MANAGER_ID + "\""))))
+                .andExpect(content().string(containsString("/employees?delete=" + EMPLOYEE_ID + "\"")));
+    }
+
+    /**
+     * No parameters → no create or edit panel and no delete dialog, and the service is never asked for one user.
+     */
+    @Test
+    void listEmployees_noParams_showsNoPanelOrDialog() throws Exception {
+        // Arrange: getEmployees returns an empty list (the mock's default)
+
+        // Act + Assert
+        mockMvc.perform(get(UserController.LIST_EMPLOYEES_PATH)
+                        .sessionAttr("userId", MANAGER_ID)
+                        .sessionAttr("userRole", Role.MANAGER))
+                .andExpect(model().attributeDoesNotExist(
+                        UserController.SELECTED, UserController.TO_DELETE, UserController.CREATING))
+                .andExpect(content().string(not(containsString("class=\"card panel\""))))
+                .andExpect(content().string(not(containsString("class=\"dialog\""))));
+        verify(userService, never()).getEmployee(any(), anyInt());
+    }
+
+    /**
+     * ?new=true → the panel in create mode, with an empty form.
+     */
+    @Test
+    void listEmployees_newParam_opensCreatePanel() throws Exception {
+        // Arrange: getEmployees returns an empty list (the mock's default)
+
+        // Act + Assert
+        mockMvc.perform(get(UserController.NEW_EMPLOYEE_PANEL)
+                        .sessionAttr("userId", MANAGER_ID)
+                        .sessionAttr("userRole", Role.MANAGER))
+                .andExpect(status().isOk())
+                .andExpect(view().name(UserController.EMPLOYEE_LIST_VIEW))
+                .andExpect(model().attribute(UserController.CREATING, true))
+                .andExpect(model().attribute(UserController.EMPLOYEE_FORM, allOf(
+                        hasProperty("name", nullValue()),
+                        hasProperty("email", nullValue()),
+                        hasProperty("password", nullValue()))));
+    }
+
+    /**
+     * ?new=true → the rendered page has the "Ny medarbejder" panel, its form posts to /employees, and there is no edit panel.
+     */
+    @Test
+    void listEmployees_newParam_rendersCreatePanelPostingToCreatePath() throws Exception {
+        // Arrange: getEmployees returns an empty list (the mock's default)
+
+        // Act + Assert
+        mockMvc.perform(get(UserController.NEW_EMPLOYEE_PANEL)
+                        .sessionAttr("userId", MANAGER_ID)
+                        .sessionAttr("userRole", Role.MANAGER))
+                .andExpect(content().string(containsString("id=\"create-title\">Ny medarbejder<")))
+                // the form must post to the controller's path (US5: IntelliJ once rewrote it to /templates/employees)
+                .andExpect(content().string(containsString("action=\"" + UserController.CREATE_EMPLOYEE_PATH + "\"")))
+                .andExpect(content().string(not(containsString("id=\"panel-title\""))));
+    }
+
+    /**
+     * ?new=true and ?edit together → only the create panel, so two panels never fight for the space.
+     */
+    @Test
+    void listEmployees_newAndEditParams_showsOnlyCreatePanel() throws Exception {
+        // Arrange
+        when(userService.getEmployee(Role.MANAGER, EMPLOYEE_ID)).thenReturn(EMPLOYEE_SUMMARY);
+
+        // Act + Assert
+        mockMvc.perform(get(UserController.NEW_EMPLOYEE_PANEL).param("edit", String.valueOf(EMPLOYEE_ID))
+                        .sessionAttr("userId", MANAGER_ID)
+                        .sessionAttr("userRole", Role.MANAGER))
+                .andExpect(content().string(containsString("id=\"create-title\"")))
+                .andExpect(content().string(not(containsString("id=\"panel-title\""))));
+    }
+
+    /**
+     * ?edit=&lt;id&gt; → the edit panel with that user's name and e-mail, and their row marked as selected.
+     */
+    @Test
+    void listEmployees_editParam_showsPanelForThatUser() throws Exception {
+        // Arrange
+        when(userService.getEmployees(Role.MANAGER)).thenReturn(List.of(EMPLOYEE_SUMMARY, MANAGER_SUMMARY));
+        when(userService.getEmployee(Role.MANAGER, EMPLOYEE_ID)).thenReturn(EMPLOYEE_SUMMARY);
+
+        // Act + Assert
+        mockMvc.perform(get(UserController.LIST_EMPLOYEES_PATH).param("edit", String.valueOf(EMPLOYEE_ID))
+                        .sessionAttr("userId", MANAGER_ID)
+                        .sessionAttr("userRole", Role.MANAGER))
+                .andExpect(model().attribute(UserController.SELECTED, EMPLOYEE_SUMMARY))
+                .andExpect(content().string(containsString("Rediger: " + EMPLOYEE_NAME)))
+                .andExpect(content().string(containsString("value=\"" + EMPLOYEE_EMAIL + "\"")))
+                .andExpect(content().string(containsString("class=\"table__row--selected\"")));
+    }
+
+    /**
+     * ?delete=&lt;id&gt; → the delete dialog with that user's name.
+     */
+    @Test
+    void listEmployees_deleteParam_showsDialogForThatUser() throws Exception {
+        // Arrange
+        when(userService.getEmployee(Role.MANAGER, EMPLOYEE_ID)).thenReturn(EMPLOYEE_SUMMARY);
+
+        // Act + Assert
+        mockMvc.perform(get(UserController.LIST_EMPLOYEES_PATH).param("delete", String.valueOf(EMPLOYEE_ID))
+                        .sessionAttr("userId", MANAGER_ID)
+                        .sessionAttr("userRole", Role.MANAGER))
+                .andExpect(model().attribute(UserController.TO_DELETE, EMPLOYEE_SUMMARY))
+                .andExpect(content().string(containsString("Slet " + EMPLOYEE_NAME + "?")));
+    }
+
+    /**
+     * ?edit= with an id no user has → the 404 page.
+     */
+    @Test
+    void listEmployees_unknownId_shows404Page() throws Exception {
+        // Arrange
+        when(userService.getEmployee(Role.MANAGER, UNKNOWN_USER_ID))
+                .thenThrow(new NotFoundException("Medarbejderen findes ikke."));
+
+        // Act + Assert
+        mockMvc.perform(get(UserController.LIST_EMPLOYEES_PATH).param("edit", String.valueOf(UNKNOWN_USER_ID))
+                        .sessionAttr("userId", MANAGER_ID)
+                        .sessionAttr("userRole", Role.MANAGER))
+                .andExpect(status().isNotFound())
+                .andExpect(view().name("error/404"));
     }
 
     // ---------- create employee: submitting the form ----------
 
     /**
-     * A manager submits valid input → the service gets the session's role and the fields, then redirect to an empty form with a confirmation.
+     * A manager submits valid input → the service gets the session's role and the typed fields, then redirect to the list with a confirmation.
      */
     @Test
-    void createEmployee_validInput_redirectsToEmptyFormWithFlash() throws Exception {
+    void createEmployee_validInput_redirectsToListWithFlash() throws Exception {
         // Arrange: createEmployee does nothing (the mock's default), so the input counts as valid
 
         // Act + Assert
@@ -141,19 +351,20 @@ class UserControllerTest {
                         .param("name", NEW_EMPLOYEE_NAME)
                         .param("email", NEW_EMPLOYEE_EMAIL)
                         .param("password", VALID_PASSWORD))
-                .andExpect(redirectedUrl(UserController.NEW_EMPLOYEE_PATH))
+                .andExpect(redirectedUrl(UserController.LIST_EMPLOYEES_PATH))
                 .andExpect(flash().attribute(UserController.FLASH, UserController.EMPLOYEE_CREATED));
         verify(userService).createEmployee(Role.MANAGER, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, VALID_PASSWORD);
     }
 
     /**
-     * Invalid input → the form is shown again with the error and the typed name and e-mail.
+     * Invalid input → the list with the create panel still open, the error, the typed name and e-mail, and no password.
      */
     @Test
-    void createEmployee_invalidInput_showsFormAgainWithErrorAndTypedValues() throws Exception {
+    void createEmployee_invalidInput_showsListWithPanelOpenAndTypedValues() throws Exception {
         // Arrange
         doThrow(new InvalidInputException("Adgangskoden skal være mindst 8 tegn."))
                 .when(userService).createEmployee(Role.MANAGER, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, "kort");
+        when(userService.getEmployees(Role.MANAGER)).thenReturn(List.of(EMPLOYEE_SUMMARY, MANAGER_SUMMARY));
 
         // Act + Assert
         mockMvc.perform(post(UserController.CREATE_EMPLOYEE_PATH)
@@ -163,10 +374,38 @@ class UserControllerTest {
                         .param("email", NEW_EMPLOYEE_EMAIL)
                         .param("password", "kort"))
                 .andExpect(status().isOk())
-                .andExpect(view().name(UserController.EMPLOYEE_FORM_VIEW))
-                .andExpect(model().attribute("error", "Adgangskoden skal være mindst 8 tegn."))
-                .andExpect(model().attribute("name", NEW_EMPLOYEE_NAME))
-                .andExpect(model().attribute("email", NEW_EMPLOYEE_EMAIL));
+                .andExpect(view().name(UserController.EMPLOYEE_LIST_VIEW))
+                .andExpect(model().attribute(UserController.CREATING, true))
+                .andExpect(model().attribute(UserController.ERROR, "Adgangskoden skal være mindst 8 tegn."))
+                .andExpect(model().attribute(UserController.EMPLOYEE_FORM, allOf(
+                        hasProperty("name", is(NEW_EMPLOYEE_NAME)),
+                        hasProperty("email", is(NEW_EMPLOYEE_EMAIL)),
+                        hasProperty("password", nullValue()))))
+                // the list sits behind the panel, so it is loaded too
+                .andExpect(model().attribute(UserController.EMPLOYEES, List.of(EMPLOYEE_SUMMARY, MANAGER_SUMMARY)));
+    }
+
+    /**
+     * Invalid input → the rendered panel shows the error and the typed name and e-mail, and never the typed password.
+     */
+    @Test
+    void createEmployee_invalidInput_rendersTypedValuesButNeverPassword() throws Exception {
+        // Arrange: a password the page could never contain by accident
+        String typedPassword = "hemmelig-kort";
+        doThrow(new InvalidInputException("Adgangskoden skal være mindst 8 tegn."))
+                .when(userService).createEmployee(Role.MANAGER, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, typedPassword);
+
+        // Act + Assert
+        mockMvc.perform(post(UserController.CREATE_EMPLOYEE_PATH)
+                        .sessionAttr("userId", MANAGER_ID)
+                        .sessionAttr("userRole", Role.MANAGER)
+                        .param("name", NEW_EMPLOYEE_NAME)
+                        .param("email", NEW_EMPLOYEE_EMAIL)
+                        .param("password", typedPassword))
+                .andExpect(content().string(containsString("Adgangskoden skal være mindst 8 tegn.")))
+                .andExpect(content().string(containsString("value=\"" + NEW_EMPLOYEE_NAME + "\"")))
+                .andExpect(content().string(containsString("value=\"" + NEW_EMPLOYEE_EMAIL + "\"")))
+                .andExpect(content().string(not(containsString(typedPassword))));
     }
 
     /**
