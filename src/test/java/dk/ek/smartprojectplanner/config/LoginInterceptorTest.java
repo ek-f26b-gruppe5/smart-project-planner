@@ -3,6 +3,7 @@ package dk.ek.smartprojectplanner.config;
 import dk.ek.smartprojectplanner.controller.HomeController;
 import dk.ek.smartprojectplanner.service.HealthService;
 import dk.ek.smartprojectplanner.service.ProjectService;
+import dk.ek.smartprojectplanner.service.TaskService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -25,6 +26,9 @@ class LoginInterceptorTest {
 
     @MockitoBean
     private ProjectService projectService;
+
+    @MockitoBean
+    private TaskService taskService;
 
     @Test
     void protectedPage_notLoggedIn_redirectsToLogin() throws Exception {
@@ -51,4 +55,4 @@ class LoginInterceptorTest {
      * unknown paths: a page that doesn't exist also redirects to /login when logged-out
      * session: a session without "userId" is treated as logged out
      */
-}
+}

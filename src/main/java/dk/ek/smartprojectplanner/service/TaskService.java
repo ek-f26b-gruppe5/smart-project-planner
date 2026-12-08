@@ -2,16 +2,22 @@ package dk.ek.smartprojectplanner.service;
 
 import dk.ek.smartprojectplanner.exception.InvalidInputException;
 import dk.ek.smartprojectplanner.exception.NotFoundException;
+import dk.ek.smartprojectplanner.model.Project;
 import dk.ek.smartprojectplanner.model.Role;
 import dk.ek.smartprojectplanner.model.SubProject;
+import dk.ek.smartprojectplanner.model.SubProjectOverview;
 import dk.ek.smartprojectplanner.model.SubProjectStatus;
 import dk.ek.smartprojectplanner.model.Task;
+import dk.ek.smartprojectplanner.model.TaskOverview;
 import dk.ek.smartprojectplanner.repository.SubProjectRepository;
 import dk.ek.smartprojectplanner.repository.TaskRepository;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /** Rules for creating tasks and subtasks with estimated hours, and for the hours a task counts as. */
 @Service
@@ -157,7 +163,17 @@ public class TaskService {
      * @return the effective hours
      */
     public int getEffectiveHours(Task task) {
-        List<Task> subtasks = getSubtasks(task);
+        return getEffectiveHours(task, getSubtasks(task));
+    }
+
+    /**
+     * Same rule as {@link #getEffectiveHours(Task)}, for when the subtasks are already fetched.
+     *
+     * @param task     the task
+     * @param subtasks the task's subtasks; an empty list if it has none
+     * @return the effective hours
+     */
+    public int getEffectiveHours(Task task, List<Task> subtasks) {
         if (subtasks.isEmpty()) {
             return task.getHours();
         }
@@ -166,6 +182,85 @@ public class TaskService {
             sum += subtask.getHours();
         }
         return sum;
+    }
+
+    // ---------- US9: total estimated time ----------
+
+    /**
+     * Finds the tasks in a subproject, without their subtasks (those belong under each task).
+     *
+     * @param subProjectId the subproject's id
+     * @return the tasks, earliest deadline first; an empty list if there are none
+     */
+    public List<Task> getTasks(int subProjectId) {
+        List<Task> tasks = new ArrayList<>();
+        for (Task task : taskRepository.findBySubProjectId(subProjectId)) {
+            if (task.getParentTaskId() == null) {
+                tasks.add(task);
+            }
+        }
+        return tasks;
+    }
+
+    /**
+     * Builds a task with its subtasks and the hours it counts as.
+     *
+     * @param task the task
+     * @return the task's overview
+     */
+    public TaskOverview getTaskOverview(Task task) {
+        List<Task> subtasks = getSubtasks(task);
+        return new TaskOverview(task, subtasks, getEffectiveHours(task, subtasks));
+    }
+
+    /**
+     * Builds every subproject in a project with its tasks and total hours.
+     * A subproject's hours are the sum of its tasks' hours, so nothing is stored twice.
+     *
+     * @param projectId the project's id
+     * @return the subprojects, earliest deadline first; an empty list if there are none
+     */
+    public List<SubProjectOverview> getSubProjectOverviews(int projectId) {
+        List<SubProjectOverview> overviews = new ArrayList<>();
+        for (SubProject subProject : subProjectRepository.findSubProjectByProjectId(projectId)) {
+            List<TaskOverview> tasks = new ArrayList<>();
+            int hours = 0;
+            for (Task task : getTasks(subProject.getId())) {
+                TaskOverview taskOverview = getTaskOverview(task);
+                tasks.add(taskOverview);
+                hours = hours + taskOverview.getHours();
+            }
+            overviews.add(new SubProjectOverview(subProject, tasks, hours));
+        }
+        return overviews;
+    }
+
+    /**
+     * The project's total hours: the sum of its subprojects' hours.
+     *
+     * @param subProjects the project's subprojects, from {@link #getSubProjectOverviews(int)}
+     * @return the total hours; 0 if there are no subprojects
+     */
+    public int getTotalHours(List<SubProjectOverview> subProjects) {
+        int total = 0;
+        for (SubProjectOverview subProject : subProjects) {
+            total = total + subProject.getHours();
+        }
+        return total;
+    }
+
+    /**
+     * The total hours of each project, for the dashboard.
+     *
+     * @param projects the projects
+     * @return a map from project id to its total hours
+     */
+    public Map<Integer, Integer> getHoursPerProject(List<Project> projects) {
+        Map<Integer, Integer> hoursPerProject = new HashMap<>();
+        for (Project project : projects) {
+            hoursPerProject.put(project.getId(), getTotalHours(getSubProjectOverviews(project.getId())));
+        }
+        return hoursPerProject;
     }
 
     /**
