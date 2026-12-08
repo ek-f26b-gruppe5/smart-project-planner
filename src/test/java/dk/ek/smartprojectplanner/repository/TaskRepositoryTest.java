@@ -220,6 +220,39 @@ class TaskRepositoryTest {
         assertEquals(1, parentTaskId);
     }
 
+    // ---------- update ----------
+
+    /**
+     * Updates one subtask → its five fields change, its subproject, its parent and the parent task's name do not.
+     */
+    @Test
+    void update_existingSubtask_changesOnlyThatSubtask() {
+        // Arrange: a subtask of "Skitser af checkout-flow"
+        int id = taskRepository.save(newTask(1, 4));
+        Task subtask = taskRepository.findById(id).orElseThrow();
+        subtask.setName("Nyt navn");
+        subtask.setDescription("Ny beskrivelse");
+        subtask.setHours(12);
+        subtask.setDeadline(LocalDate.of(2027, 3, 8));
+        subtask.setStatus(SubProjectStatus.DONE);
+
+        // Act
+        taskRepository.update(subtask);
+
+        // Assert
+        Task updated = taskRepository.findById(id).orElseThrow();
+        assertEquals("Nyt navn", updated.getName());
+        assertEquals("Ny beskrivelse", updated.getDescription());
+        assertEquals(12, updated.getHours());
+        assertEquals(LocalDate.of(2027, 3, 8), updated.getDeadline());
+        assertEquals(SubProjectStatus.DONE, updated.getStatus());
+        assertEquals(DESIGN_SUBPROJECT_ID, updated.getSubProjectId());
+        assertEquals(1, updated.getParentTaskId());
+
+        Task parent = taskRepository.findById(1).orElseThrow();
+        assertEquals(SKETCH_TASK_NAME, parent.getName());
+    }
+
     // ---------- database rules ----------
 
     /**

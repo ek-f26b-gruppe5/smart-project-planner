@@ -23,6 +23,59 @@ class ProjectRepositoryTest {
     @Autowired
     private ProjectRepository projectRepository;
 
+    // ---------- findByManagerId ----------
+
+    /**
+     * The manager's list contains their project and not the employee's project.
+     */
+    @Test
+    void findByManagerId_onlyReturnsThatManagersProjects() {
+        // Arrange
+        projectRepository.save(new Project(null, MANAGER_ID, "Mit projekt", null, START, DEADLINE));
+        projectRepository.save(new Project(null, EMPLOYEE_ID, "Andens projekt", null, START, DEADLINE));
+
+        // Act
+        List<String> names = projectRepository.findByManagerId(MANAGER_ID).stream()
+                .map(Project::getName)
+                .toList();
+
+        // Assert
+        assertTrue(names.contains("Mit projekt"));
+        assertFalse(names.contains("Andens projekt"));
+    }
+
+    // ---------- findById ----------
+
+    /**
+     * The project from h2init.sql → found with all its fields.
+     */
+    @Test
+    void findById_existingProject_returnsIt() {
+        // Act
+        Optional<Project> project = projectRepository.findById(PROJECT_ID);
+
+        // Assert
+        assertTrue(project.isPresent());
+        assertEquals(MANAGER_ID, project.get().getManagerId());
+        assertEquals(PROJECT_NAME, project.get().getName());
+        assertEquals(START, project.get().getStartDate());
+        assertEquals(DEADLINE, project.get().getDeadline());
+    }
+
+    /**
+     * An id no project has → empty.
+     */
+    @Test
+    void findById_unknownId_returnsEmpty() {
+        // Act
+        Optional<Project> project = projectRepository.findById(9999);
+
+        // Assert
+        assertTrue(project.isEmpty());
+    }
+
+    // ---------- save ----------
+
     /**
      * Saves a project, gets an id back, then finds the project by that id and compares all four fields.
      */
@@ -64,24 +117,37 @@ class ProjectRepositoryTest {
         assertNull(saved.getDescription());
     }
 
+    // ---------- update ----------
+
     /**
-     * The manager's list contains their project and not the employee's project.
+     * Updates one project → its four fields change, its manager and the other project do not.
      */
     @Test
-    void findByManagerId_onlyReturnsThatManagersProjects() {
+    void update_existingProject_changesOnlyThatProject() {
         // Arrange
-        projectRepository.save(new Project(null, MANAGER_ID, "Mit projekt", null, START, DEADLINE));
-        projectRepository.save(new Project(null, EMPLOYEE_ID, "Andens projekt", null, START, DEADLINE));
+        int otherId = projectRepository.save(new Project(null, MANAGER_ID, "Andet projekt", null, START, DEADLINE));
+        Project project = projectRepository.findById(PROJECT_ID).orElseThrow();
+        project.setName("Nyt navn");
+        project.setDescription("Ny beskrivelse");
+        project.setStartDate(START.plusDays(1));
+        project.setDeadline(DEADLINE.plusDays(1));
 
         // Act
-        List<String> names = projectRepository.findByManagerId(MANAGER_ID).stream()
-                .map(Project::getName)
-                .toList();
+        projectRepository.update(project);
 
         // Assert
-        assertTrue(names.contains("Mit projekt"));
-        assertFalse(names.contains("Andens projekt"));
+        Project updated = projectRepository.findById(PROJECT_ID).orElseThrow();
+        assertEquals("Nyt navn", updated.getName());
+        assertEquals("Ny beskrivelse", updated.getDescription());
+        assertEquals(START.plusDays(1), updated.getStartDate());
+        assertEquals(DEADLINE.plusDays(1), updated.getDeadline());
+        assertEquals(MANAGER_ID, updated.getManagerId());
+
+        Project other = projectRepository.findById(otherId).orElseThrow();
+        assertEquals("Andet projekt", other.getName());
     }
+
+    // ---------- database rules ----------
 
     /**
      * manager_id = 999 → exception from the foreign key.
@@ -105,35 +171,5 @@ class ProjectRepositoryTest {
 
         // Act + Assert
         assertThrows(DataIntegrityViolationException.class, () -> projectRepository.save(project));
-    }
-
-    // ---------- findById ----------
-
-    /**
-     * The project from h2init.sql → found with all its fields.
-     */
-    @Test
-    void findById_existingProject_returnsIt() {
-        // Act
-        Optional<Project> project = projectRepository.findById(PROJECT_ID);
-
-        // Assert
-        assertTrue(project.isPresent());
-        assertEquals(MANAGER_ID, project.get().getManagerId());
-        assertEquals(PROJECT_NAME, project.get().getName());
-        assertEquals(START, project.get().getStartDate());
-        assertEquals(DEADLINE, project.get().getDeadline());
-    }
-
-    /**
-     * An id no project has → empty.
-     */
-    @Test
-    void findById_unknownId_returnsEmpty() {
-        // Act
-        Optional<Project> project = projectRepository.findById(9999);
-
-        // Assert
-        assertTrue(project.isEmpty());
     }
 }

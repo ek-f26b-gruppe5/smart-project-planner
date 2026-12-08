@@ -26,6 +26,9 @@ public class TaskRepository {
             "INSERT INTO task (sub_project_id, parent_task_id, name, description, hours, deadline, status) "
                     + "VALUES (?, ?, ?, ?, ?, ?, ?)";
 
+    private static final String UPDATE =
+            "UPDATE task SET name = ?, description = ?, hours = ?, deadline = ?, status = ? WHERE id = ?";
+
     private static final String SELECT_BY_SUB_PROJECT_ID =
             "SELECT id, sub_project_id, parent_task_id, name, description, hours, deadline, status FROM task "
                     + "WHERE sub_project_id = ? ORDER BY deadline, id";
@@ -87,6 +90,17 @@ public class TaskRepository {
         }
         task.setId(key.intValue());
         return key.intValue();
+    }
+
+    /**
+     * Updates a task's or subtask's name, description, hours, deadline and status.
+     * The subproject and parent task it belongs to are never changed.
+     *
+     * @param task the task with its new values; its id decides which task is updated
+     */
+    public void update(Task task) {
+        jdbcTemplate.update(UPDATE, task.getName(), task.getDescription(), task.getHours(),
+                task.getDeadline(), task.getStatus().name(), task.getId());
     }
 
     /**
