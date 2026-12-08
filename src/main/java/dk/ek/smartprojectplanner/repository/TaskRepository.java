@@ -7,7 +7,7 @@ import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.jdbc.support.KeyHolder;
 import org.springframework.stereotype.Repository;
-import org.springframework.transaction.annotation.Transactional;
+
 
 import java.sql.Date;
 import java.sql.PreparedStatement;
@@ -95,8 +95,10 @@ public class TaskRepository {
      * @param subProjectId the subproject's id
      * @return the tasks; an empty list if there are none
      */
-    public List<Task> findBySubProjectId(int subProjectId) {
-        return jdbcTemplate.query(SELECT_BY_SUB_PROJECT_ID, TASK_MAPPER, subProjectId);
+      public List<Task> findBySubProjectId(int subProjectId) {
+        List<Task> tasks = jdbcTemplate.query(SELECT_BY_SUB_PROJECT_ID, TASK_MAPPER, subProjectId);
+        attachUserIds(tasks);
+        return tasks;
     }
 
     /**
@@ -132,7 +134,9 @@ public class TaskRepository {
      * @return the subtasks; an empty list if the task has none
      */
     public List<Task> findByParentTaskId(int parentTaskId) {
-        return jdbcTemplate.query(SELECT_BY_PARENT_TASK_ID, TASK_MAPPER, parentTaskId);
+        List<Task> tasks = jdbcTemplate.query(SELECT_BY_PARENT_TASK_ID, TASK_MAPPER, parentTaskId);
+        attachUserIds(tasks);
+        return tasks;
     }
 
     private void attachUserIds(List<Task> tasks) {
