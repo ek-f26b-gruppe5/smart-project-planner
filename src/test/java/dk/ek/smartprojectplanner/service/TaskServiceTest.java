@@ -75,6 +75,60 @@ class TaskServiceTest {
         return form;
     }
 
+    /**
+     * Test for duplicated ids
+     */
+    @Test
+    void create_assignsMultipleUsers_andDeduplicatesIds() {
+        givenSubProjectExists();
+        when(taskRepository.save(any(Task.class))).thenReturn(201);
+
+        Task form = validForm();
+        form.setUserIds(List.of(2, 5, 2));
+
+        int createdId = taskService.create(Role.MANAGER, DESIGN_SUBPROJECT_ID, form);
+
+        assertEquals(201, createdId);
+        verify(taskRepository).save(argThat(t ->
+                NEW_TASK_NAME.equals(t.getName()) &&
+                        t.getSubProjectId() == DESIGN_SUBPROJECT_ID &&
+                        t.getParentTaskId() == null &&
+                        t.getStatus() == SubProjectStatus.NOT_STARTED
+        ));
+        verify(taskRepository).saveTaskUsers(201, List.of(2, 5));
+    }
+
+    /**
+     * Test if user id can be null
+     */
+    @Test
+    void create_allowsNullOrEmptyUserIds() {
+        givenSubProjectExists();
+        when(taskRepository.save(any(Task.class))).thenReturn(202);
+
+        Task form = validForm();
+        form.setUserIds(null);
+
+        int createdId = taskService.create(Role.MANAGER, DESIGN_SUBPROJECT_ID, form);
+
+        assertEquals(202, createdId);
+        verify(taskRepository).saveTaskUsers(202, List.of());
+    }
+
+    /**
+     * Testing with User Id being 0 and not allowed
+     */
+    @Test
+    void create_throwsWhenUserIdIsZeroOrNegative() {
+        Task form = validForm();
+        form.setUserIds(List.of(3, 0));
+
+        assertThrows(InvalidInputException.class,
+                () -> taskService.create(Role.MANAGER, DESIGN_SUBPROJECT_ID, form));
+
+        verifyNoInteractions(taskRepository);
+    }
+
     // ---------- valid input ----------
 
     /**

@@ -8,12 +8,12 @@ import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.jdbc.support.KeyHolder;
 import org.springframework.stereotype.Repository;
 
+
 import java.sql.Date;
 import java.sql.PreparedStatement;
 import java.sql.Statement;
 import java.time.LocalDate;
-import java.util.List;
-import java.util.Optional;
+import java.util.*;
 
 /**
  * SQL for the task table. Tasks and subtasks share the table:
@@ -95,20 +95,36 @@ public class TaskRepository {
      * @param subProjectId the subproject's id
      * @return the tasks; an empty list if there are none
      */
-    public List<Task> findBySubProjectId(int subProjectId) {
-        return jdbcTemplate.query(SELECT_BY_SUB_PROJECT_ID, TASK_MAPPER, subProjectId);
+      public List<Task> findBySubProjectId(int subProjectId) {
+        List<Task> tasks = jdbcTemplate.query(SELECT_BY_SUB_PROJECT_ID, TASK_MAPPER, subProjectId);
+        attachUserIds(tasks);
+        return tasks;
     }
 
     /**
      * Finds one task or subtask by its id.
-     *
+     * Then fill out user id by calling findUserIdsByTaskId
      * @param id the task's id
      * @return the task, or an empty Optional if no task has that id
      */
     public Optional<Task> findById(int id) {
-        return jdbcTemplate.query(SELECT_BY_ID, TASK_MAPPER, id)
+        Optional<Task> taskOpt = jdbcTemplate.query(SELECT_BY_ID, TASK_MAPPER, id)
                 .stream()
                 .findFirst();
+
+        taskOpt.ifPresent(task -> task.setUserIds(findUserIdsByTaskId(task.getId())));
+
+        return taskOpt;
+    }
+
+    /**
+     * Find user id for a given task
+     * @param taskId find user id for the task
+     * @return list of user id
+     */
+    private List<Integer> findUserIdsByTaskId(int taskId) {
+        String sql = "SELECT user_id FROM task_user WHERE task_id = ? ORDER BY user_id";
+        return jdbcTemplate.queryForList(sql, Integer.class, taskId);
     }
 
     /**
@@ -118,6 +134,62 @@ public class TaskRepository {
      * @return the subtasks; an empty list if the task has none
      */
     public List<Task> findByParentTaskId(int parentTaskId) {
-        return jdbcTemplate.query(SELECT_BY_PARENT_TASK_ID, TASK_MAPPER, parentTaskId);
+        List<Task> tasks = jdbcTemplate.query(SELECT_BY_PARENT_TASK_ID, TASK_MAPPER, parentTaskId);
+        attachUserIds(tasks);
+        return tasks;
     }
+
+    /**
+     *
+     * @param tasks add the task id and user id to task_user table
+     */
+    private void attachUserIds(List<Task> tasks) {
+        if (tasks.isEmpty()) {
+            return;
+        }
+
+        List<Integer> taskIds = tasks.stream()
+                .map(Task::getId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+
+        if (taskIds.isEmpty()) {
+            return;
+        }
+
+        String placeholders = String.join(", ", Collections.nCopies(taskIds.size(), "?"));
+        String sql = "SELECT task_id, user_id FROM task_user "
+                + "WHERE task_id IN (" + placeholders + ") ORDER BY task_id, user_id";
+
+        Map<Integer, List<Integer>> usersByTaskId = new HashMap<>();
+
+        jdbcTemplate.query(sql, ps -> {
+            for (int i = 0; i < taskIds.size(); i++) {
+                ps.setInt(i + 1, taskIds.get(i));
+            }
+        }, rs -> {
+            int taskId = rs.getInt("task_id");
+            int userId = rs.getInt("user_id");
+            usersByTaskId.computeIfAbsent(taskId, k -> new ArrayList<>()).add(userId);
+        });
+
+        for (Task task : tasks) {
+            task.setUserIds(usersByTaskId.getOrDefault(task.getId(), List.of()));
+        }
+    }
+
+    public void saveTaskUsers(int taskId, List<Integer> userIds) {
+        if (userIds == null || userIds.isEmpty()) {
+            return;
+        }
+
+        String sql = "INSERT INTO task_user (task_id, user_id) VALUES (?, ?)";
+
+        jdbcTemplate.batchUpdate(sql, userIds, userIds.size(), (ps, userId) -> {
+            ps.setInt(1, taskId);
+            ps.setInt(2, userId);
+        });
+    }
+
 }

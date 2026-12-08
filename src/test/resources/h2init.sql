@@ -1,3 +1,4 @@
+DROP TABLE IF EXISTS task_user;
 DROP TABLE IF EXISTS task;
 DROP TABLE IF EXISTS sub_project;
 DROP TABLE IF EXISTS project;
@@ -84,3 +85,17 @@ INSERT INTO task (id, sub_project_id, parent_task_id, name, hours, deadline) VAL
                                                                                  (2, 1, NULL, 'Brugertest af prototype',   8, '2027-03-20');
 
 ALTER TABLE task ALTER COLUMN id RESTART WITH 100;
+
+-- Join table for Task having mulitple users
+CREATE TABLE task_user (
+                                         task_id INT NOT NULL,
+                                         user_id INT NOT NULL,
+                                         CONSTRAINT pk_task_user PRIMARY KEY (task_id, user_id),
+    CONSTRAINT fk_task_user_task FOREIGN KEY (task_id) REFERENCES task (id) ON DELETE CASCADE,
+    CONSTRAINT fk_task_user_user FOREIGN KEY (user_id) REFERENCES app_user (id) ON DELETE CASCADE
+    );
+
+--Test data for user_id 1 aka MANAGER on task_id 1 & task_id 2
+INSERT INTO task_user (task_id, user_id) VALUES
+                                                (1, 1),
+                                             (2, 1);
