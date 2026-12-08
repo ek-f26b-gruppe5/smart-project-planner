@@ -7,13 +7,13 @@ import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.jdbc.support.KeyHolder;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.sql.Date;
 import java.sql.PreparedStatement;
 import java.sql.Statement;
 import java.time.LocalDate;
-import java.util.List;
-import java.util.Optional;
+import java.util.*;
 
 /**
  * SQL for the task table. Tasks and subtasks share the table:
@@ -101,14 +101,28 @@ public class TaskRepository {
 
     /**
      * Finds one task or subtask by its id.
-     *
+     * Then fill out user id by calling findUserIdsByTaskId
      * @param id the task's id
      * @return the task, or an empty Optional if no task has that id
      */
     public Optional<Task> findById(int id) {
-        return jdbcTemplate.query(SELECT_BY_ID, TASK_MAPPER, id)
+        Optional<Task> taskOpt = jdbcTemplate.query(SELECT_BY_ID, TASK_MAPPER, id)
                 .stream()
                 .findFirst();
+
+        taskOpt.ifPresent(task -> task.setUserIds(findUserIdsByTaskId(task.getId())));
+
+        return taskOpt;
+    }
+
+    /**
+     * Find user id for a given task
+     * @param taskId find user id for the task
+     * @return list of user id
+     */
+    private List<Integer> findUserIdsByTaskId(int taskId) {
+        String sql = "SELECT user_id FROM task_user WHERE task_id = ? ORDER BY user_id";
+        return jdbcTemplate.queryForList(sql, Integer.class, taskId);
     }
 
     /**
@@ -120,4 +134,37 @@ public class TaskRepository {
     public List<Task> findByParentTaskId(int parentTaskId) {
         return jdbcTemplate.query(SELECT_BY_PARENT_TASK_ID, TASK_MAPPER, parentTaskId);
     }
+
+    private void attachUserIds(List<Task> tasks) {
+        if (tasks.isEmpty()) {
+            return;
+        }
+
+        String sql = "SELECT task_id, user_id FROM task_user";
+        Map<Integer, List<Integer>> usersByTaskId = new HashMap<>();
+
+        jdbcTemplate.query(sql, rs -> {
+            int taskId = rs.getInt("task_id");
+            int userId = rs.getInt("user_id");
+            usersByTaskId.computeIfAbsent(taskId, k -> new ArrayList<>()).add(userId);
+        });
+
+        for (Task task : tasks) {
+            task.setUserIds(usersByTaskId.getOrDefault(task.getId(), List.of()));
+        }
+    }
+
+    public void saveTaskUsers(int taskId, List<Integer> userIds) {
+        if (userIds == null || userIds.isEmpty()) {
+            return;
+        }
+
+        String sql = "INSERT INTO task_user (task_id, user_id) VALUES (?, ?)";
+
+        jdbcTemplate.batchUpdate(sql, userIds, userIds.size(), (ps, userId) -> {
+            ps.setInt(1, taskId);
+            ps.setInt(2, userId);
+        });
+    }
+
 }
