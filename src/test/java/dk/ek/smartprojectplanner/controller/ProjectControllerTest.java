@@ -544,7 +544,26 @@ class ProjectControllerTest {
                 .andExpect(model().attribute(ProjectController.EDIT_TASK_PARENT, hasProperty("id", is(1))))
                 .andExpect(content().string(containsString("Rediger: Skitse af kurven")))
                 .andExpect(content().string(containsString("Delopgave af")))
+                .andExpect(content().string(containsString("name=\"hours\"")))
                 .andExpect(content().string(containsString("action=\"/tasks/101/update\"")));
+    }
+
+    /**
+     * ?editTask=<a task with subtasks> → its hours are shown as the subtasks' sum, with no hours field to change.
+     */
+    @Test
+    void detail_editTaskWithSubtasks_showsSumInsteadOfHoursField() throws Exception {
+        // Arrange: task 1 has its own 16 hours, but counts as its subtask's 6
+        givenProjectWithTaskAndSubtask();
+
+        // Act
+        mockMvc.perform(get(ProjectController.DETAIL_PATH, PROJECT_ID).param("editTask", "1")
+                        .sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER))
+                // Assert
+                .andExpect(status().isOk())
+                .andExpect(model().attribute(ProjectController.EDIT_TASK_SUM_HOURS, 6))
+                .andExpect(content().string(containsString("6 timer (summen af delopgaverne)")))
+                .andExpect(content().string(not(containsString("name=\"hours\""))));
     }
 
     /**

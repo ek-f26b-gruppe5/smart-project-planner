@@ -260,7 +260,13 @@
                                 <input class="form__input" id="edit-task-name" type="text" name="name"
                                        th:value="${editTask.name}" required maxlength="100">
                             </div>
-                            <div class="form__field">
+                            <!-- A task with subtasks counts as their sum (US9): its hours are shown, not sent, and are changed on the subtasks -->
+                            <div class="panel__fact" th:if="${editTaskSumHours != null}">
+                                <span class="form__label">Estimerede timer</span>
+                                <span th:text="|${editTaskSumHours} timer (summen af delopgaverne)|">10 timer (summen af delopgaverne)</span>
+                                <span class="form__hint">Ret timerne på delopgaverne.</span>
+                            </div>
+                            <div class="form__field" th:if="${editTaskSumHours == null}">
                                 <label class="form__label" for="edit-task-hours">Estimerede timer <span class="form__required">*</span></label>
                                 <input class="form__input" id="edit-task-hours" type="number" name="hours"
                                        th:value="${editTask.hours}" required min="0" step="1" aria-describedby="edit-task-hours-hint">
@@ -298,6 +304,7 @@
                                 <!-- PLACEHOLDER: update endpoint (US7) · Connect: POST /tasks/{id}/update with name, description,
                                      hours, deadline and status; same validation as creating (cleanAndValidate, requireDeadlineInside,
                                      and for a subtask not after the parent's deadline), then redirect to the project page with a flash.
+                                     A task with subtasks sends no hours: keep its stored hours (don't overwrite or reject).
                                      Remove disabled -->
                                 <button class="btn btn--primary" type="submit" disabled title="Kommer med US7">Gem</button>
                                 <!-- /PLACEHOLDER -->

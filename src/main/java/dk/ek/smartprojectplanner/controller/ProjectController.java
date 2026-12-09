@@ -53,6 +53,7 @@ public class ProjectController {
     static final String EDIT_TASK = "editTask";
     static final String EDIT_TASK_SUB_PROJECT = "editTaskSubProject";   // for the deadline's period
     static final String EDIT_TASK_PARENT = "editTaskParent";            // null unless the task is a subtask
+    static final String EDIT_TASK_SUM_HOURS = "editTaskSumHours";       // the subtasks' sum; null unless the task has subtasks
     static final String STATUSES = "statuses";
     static final String ERROR = "error";
     static final String FLASH = "flash";
@@ -152,12 +153,14 @@ public class ProjectController {
         for (SubProjectOverview subProject : subProjects) {
             for (TaskOverview task : subProject.getTasks()) {
                 if (editTask.equals(task.getTask().getId())) {
-                    addEditTask(task.getTask(), subProject, null, model);
+                    // A task with subtasks counts as their sum (US9), so its own hours can't be edited
+                    Integer sumHours = task.getSubtasks().isEmpty() ? null : task.getHours();
+                    addEditTask(task.getTask(), subProject, null, sumHours, model);
                     return;
                 }
                 for (Task subtask : task.getSubtasks()) {
                     if (editTask.equals(subtask.getId())) {
-                        addEditTask(subtask, subProject, task.getTask(), model);
+                        addEditTask(subtask, subProject, task.getTask(), null, model);
                         return;
                     }
                 }
@@ -166,11 +169,15 @@ public class ProjectController {
         throw new NotFoundException(TASK_NOT_ON_PROJECT);
     }
 
-    /** Puts a task or subtask in the edit panel, with its subproject and (for a subtask) its parent task. */
-    private void addEditTask(Task task, SubProjectOverview subProject, Task parent, Model model) {
+    /**
+     * Puts a task or subtask in the edit panel, with its subproject, its parent task (for a subtask)
+     * and the subtasks' sum (for a task with subtasks, whose own hours then can't be edited).
+     */
+    private void addEditTask(Task task, SubProjectOverview subProject, Task parent, Integer sumHours, Model model) {
         model.addAttribute(EDIT_TASK, task);
         model.addAttribute(EDIT_TASK_SUB_PROJECT, subProject.getSubProject());
         model.addAttribute(EDIT_TASK_PARENT, parent);
+        model.addAttribute(EDIT_TASK_SUM_HOURS, sumHours);
     }
 
     /**
