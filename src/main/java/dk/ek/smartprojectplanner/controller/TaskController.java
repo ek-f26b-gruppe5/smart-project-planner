@@ -38,6 +38,8 @@ public class TaskController {
     static final String ASSIGN_PATH = "/tasks/{taskId}/assignees";   // GET shows the form, POST saves it
     static final String ASSIGN_VIEW = "tasks/assign-form";
 
+    static final String UPDATE_PATH = "/tasks/{taskId}/update";   // tasks and subtasks alike
+
     // Model and flash names the template reads. "error" and "flash" match the other forms
     static final String TASK = "task";
     static final String SUB_PROJECT = "subProject";
@@ -51,6 +53,7 @@ public class TaskController {
     static final String CREATED = "Opgaven er oprettet.";
     static final String SUBTASK_CREATED = "Delopgaven er oprettet.";
     static final String ASSIGNED = "Medarbejdere er tildelt.";
+    static final String UPDATED = "Opgaven er opdateret.";
     static final String UNREADABLE_INPUT = "Timer eller deadline kunne ikke læses. Skriv et helt tal og vælg datoen i kalenderen.";
 
     private final TaskService taskService;
@@ -250,5 +253,40 @@ public class TaskController {
         model.addAttribute(PROJECT_ID, taskService.getProjectIdForTask(taskId));
         model.addAttribute(EMPLOYEES, taskService.getAssignableEmployees(userRole));
         model.addAttribute(ASSIGNED_IDS, assignedIds);
+    }
+
+    /**
+     * Receives the edit panel for a task or subtask (US7). If the input is valid, it is updated and the user
+     * goes back to the project page with a confirmation. If not, the panel opens again with the error message.
+     * A task with subtasks sends no hours; the service then keeps its stored hours. An unknown id gives the 404 page.
+     *
+     * @param taskId        the task's id, from the URL; never taken from the form
+     * @param userRole      the logged-in user's role from the session; only managers may update
+     * @param form          the panel's fields, bound into a Task
+     * @param bindingResult errors from turning the text into a Task, e.g. hours that aren't a number
+     * @param redirect      carries the confirmation or the error message across the redirect
+     * @return a redirect to the project page, with the panel open again if something is wrong
+     */
+    @PostMapping(UPDATE_PATH)
+    public String update(@PathVariable int taskId,
+                         @SessionAttribute(name = "userRole", required = false) Role userRole,
+                         @ModelAttribute(TASK) Task form,
+                         BindingResult bindingResult,
+                         RedirectAttributes redirect) {
+        taskService.requireCanCreate(userRole);   // first, so an employee never gets further
+        String projectPage = "redirect:/projects/" + taskService.getProjectIdForTask(taskId);
+        String panel = projectPage + "?editTask=" + taskId;
+        if (bindingResult.hasErrors()) {
+            redirect.addFlashAttribute(ERROR, UNREADABLE_INPUT);
+            return panel;
+        }
+        try {
+            taskService.update(userRole, taskId, form);
+            redirect.addFlashAttribute(FLASH, UPDATED);
+            return projectPage;
+        } catch (InvalidInputException e) {
+            redirect.addFlashAttribute(ERROR, e.getMessage());
+            return panel;
+        }
     }
 }

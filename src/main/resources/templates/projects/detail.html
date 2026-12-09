@@ -5,12 +5,10 @@
 <!--
   Project page: the subprojects with their tasks, subtasks, hours (US9) and assignees (US13).
 
-  US7 (edit), UI only: a manager opens an edit panel next to the subprojects with
+  US7 (edit): a manager opens an edit panel next to the subprojects with
       ?editProject=true, ?editSubProject=<id> or ?editTask=<id> (tasks and subtasks alike).
-  The panels show the current values, but the update endpoints don't exist yet, so "Gem" is disabled.
-  What's missing sits between
-      <!- - PLACEHOLDER: what · Connect: how - -> ... <!- - /PLACEHOLDER - ->
-  Search for "PLACEHOLDER" to find them all.
+  "Gem" posts to /projects/{id}/update, /subprojects/{id}/update or /tasks/{id}/update. Invalid input
+  opens the panel again with the error message at the top of the page.
 -->
 <div class="app" th:with="isManager=${session.userRole != null and session.userRole.name() == 'MANAGER'}">
     <aside th:replace="~{fragments/page :: sidebar('projects')}"></aside>
@@ -38,6 +36,7 @@
             </div>
 
             <th:block th:if="${flash}"><p th:replace="~{fragments/layout :: flash(${flash})}"></p></th:block>
+            <th:block th:if="${error}"><p th:replace="~{fragments/layout :: error(${error})}"></p></th:block>
 
             <!-- With an edit panel open, the subprojects get it next to them, as on the Medarbejdere page -->
             <div th:with="panelOpen=${editProject != null or editSubProject != null or editTask != null}"
@@ -177,11 +176,7 @@
                         <div class="form__actions panel__actions">
                             <span class="panel__buttons">
                                 <a class="btn" th:href="@{/projects/{id}(id=${project.id})}">Annuller</a>
-                                <!-- PLACEHOLDER: update endpoint (US7) · Connect: POST /projects/{id}/update with name, description,
-                                     startDate and deadline; same validation as creating (deadline after start date, subprojects
-                                     still inside the period), then redirect to the project page with a flash. Remove disabled -->
-                                <button class="btn btn--primary" type="submit" disabled title="Kommer med US7">Gem</button>
-                                <!-- /PLACEHOLDER -->
+                                <button class="btn btn--primary" type="submit">Gem</button>
                             </span>
                         </div>
                     </form>
@@ -230,11 +225,7 @@
                         <div class="form__actions panel__actions">
                             <span class="panel__buttons">
                                 <a class="btn" th:href="@{/projects/{id}(id=${project.id})}">Annuller</a>
-                                <!-- PLACEHOLDER: update endpoint (US7) · Connect: POST /subprojects/{id}/update with name, status,
-                                     startDate and deadline; same validation as creating (inside the project's period, deadline after
-                                     start date, tasks still inside), then redirect to the project page with a flash. Remove disabled -->
-                                <button class="btn btn--primary" type="submit" disabled title="Kommer med US7">Gem</button>
-                                <!-- /PLACEHOLDER -->
+                                <button class="btn btn--primary" type="submit">Gem</button>
                             </span>
                         </div>
                     </form>
@@ -301,13 +292,7 @@
                         <div class="form__actions panel__actions">
                             <span class="panel__buttons">
                                 <a class="btn" th:href="@{/projects/{id}(id=${project.id})}">Annuller</a>
-                                <!-- PLACEHOLDER: update endpoint (US7) · Connect: POST /tasks/{id}/update with name, description,
-                                     hours, deadline and status; same validation as creating (cleanAndValidate, requireDeadlineInside,
-                                     and for a subtask not after the parent's deadline), then redirect to the project page with a flash.
-                                     A task with subtasks sends no hours: keep its stored hours (don't overwrite or reject).
-                                     Remove disabled -->
-                                <button class="btn btn--primary" type="submit" disabled title="Kommer med US7">Gem</button>
-                                <!-- /PLACEHOLDER -->
+                                <button class="btn btn--primary" type="submit">Gem</button>
                             </span>
                         </div>
                     </form>

@@ -26,6 +26,8 @@ import static org.hamcrest.Matchers.hasProperty;
 import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -264,4 +266,93 @@ class SubProjectControllerTest {
                 .andExpect(view().name("error/404"));
         verify(subProjectService, never()).create(any());
     }
+
+    // ---------- US7: update (POST) ----------
+
+    private static final String UPDATE_URL = "/subprojects/" + DESIGN_SUBPROJECT_ID + "/update";
+
+    /** The design subproject exists in the webshop project. */
+    private void givenSubProjectExists() {
+        when(subProjectService.getSubProject(DESIGN_SUBPROJECT_ID)).thenReturn(new SubProject(DESIGN_SUBPROJECT_ID,
+                PROJECT_ID, DESIGN_SUBPROJECT_NAME, SubProjectStatus.NOT_STARTED, START, DEADLINE));
+    }
+
+    /**
+     * Valid panel → the service gets the id from the URL and the values, then back to the project page with a flash.
+     */
+    @Test
+    void update_validInput_callsServiceAndRedirectsToProjectWithFlash() throws Exception {
+        // Arrange
+        givenSubProjectExists();
+
+        // Act
+        mockMvc.perform(post(UPDATE_URL).sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER)
+                        .param("name", "Nyt navn")
+                        .param("status", "DONE")
+                        .param("startDate", START.toString())
+                        .param("deadline", DEADLINE.toString()))
+                // Assert
+                .andExpect(redirectedUrl("/projects/" + PROJECT_ID))
+                .andExpect(flash().attribute(SubProjectController.FLASH, SubProjectController.UPDATED));
+
+        ArgumentCaptor<SubProject> form = ArgumentCaptor.forClass(SubProject.class);
+        verify(subProjectService).update(eq(DESIGN_SUBPROJECT_ID), form.capture());
+        assertEquals("Nyt navn", form.getValue().getName());
+        assertEquals(SubProjectStatus.DONE, form.getValue().getStatus());
+    }
+
+    /**
+     * A rule is broken → back to the project page with the subproject's panel open and the message as an error.
+     */
+    @Test
+    void update_ruleBroken_reopensPanelWithMessage() throws Exception {
+        // Arrange
+        givenSubProjectExists();
+        doThrow(new InvalidInputException("Delprojektet kan ikke slutte efter projektets deadline."))
+                .when(subProjectService).update(eq(DESIGN_SUBPROJECT_ID), any());
+
+        // Act + Assert
+        mockMvc.perform(post(UPDATE_URL).sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER)
+                        .param("name", DESIGN_SUBPROJECT_NAME)
+                        .param("startDate", START.toString())
+                        .param("deadline", DEADLINE.plusDays(1).toString()))
+                .andExpect(redirectedUrl("/projects/" + PROJECT_ID + "?editSubProject=" + DESIGN_SUBPROJECT_ID))
+                .andExpect(flash().attribute(SubProjectController.ERROR, "Delprojektet kan ikke slutte efter projektets deadline."));
+    }
+
+    /**
+     * An employee posts the panel anyway → the 403 page, and nothing is updated.
+     */
+    @Test
+    void update_employee_shows403PageAndUpdatesNothing() throws Exception {
+        // Arrange
+        doThrow(new ForbiddenException("Du har ikke adgang til denne side.")).when(userService).requireManager(Role.EMPLOYEE);
+
+        // Act + Assert
+        mockMvc.perform(post(UPDATE_URL).sessionAttr("userId", EMPLOYEE_ID).sessionAttr("userRole", Role.EMPLOYEE)
+                        .param("name", DESIGN_SUBPROJECT_NAME)
+                        .param("startDate", START.toString())
+                        .param("deadline", DEADLINE.toString()))
+                .andExpect(status().isForbidden())
+                .andExpect(view().name("error/403"));
+        verify(subProjectService, never()).update(anyInt(), any());
+    }
+
+    /**
+     * An id no subproject has → the 404 page, and nothing is updated.
+     */
+    @Test
+    void update_unknownId_shows404Page() throws Exception {
+        // Arrange
+        when(subProjectService.getSubProject(9999)).thenThrow(new NotFoundException("Delprojektet findes ikke."));
+
+        // Act + Assert
+        mockMvc.perform(post("/subprojects/9999/update").sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER)
+                        .param("name", DESIGN_SUBPROJECT_NAME)
+                        .param("startDate", START.toString())
+                        .param("deadline", DEADLINE.toString()))
+                .andExpect(status().isNotFound());
+        verify(subProjectService, never()).update(anyInt(), any());
+    }
+
 }
