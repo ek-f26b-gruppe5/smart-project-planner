@@ -76,6 +76,7 @@
     --counter-size: 2rem;
     --avatar-size: 1.625rem;
     --progress-height: 0.5rem;
+    --table-min-width: 56rem;
 }
 
 
@@ -342,6 +343,12 @@ a {
     background-color: var(--color-primary-hover);
 }
 
+/* A primary button whose panel is open, e.g. "+ Ny medarbejder" while creating */
+.btn--primary.btn--pressed {
+    background-color: var(--color-primary-hover);
+    border-color: var(--color-primary-hover);
+}
+
 .btn--danger {
     color: var(--color-danger);
     border-color: var(--color-danger);
@@ -350,6 +357,14 @@ a {
 .btn--small {
     padding: var(--space-2xs) var(--space-sm);
     font-size: var(--font-size-small);
+}
+
+/* A button that can't be used yet, e.g. "Gem" before its endpoint exists, or deleting yourself */
+.btn[disabled] {
+    color: var(--color-text-faint);
+    border-color: var(--color-border-soft);
+    background-color: var(--color-background);
+    cursor: not-allowed;
 }
 
 .btn--link {
@@ -803,7 +818,140 @@ a {
     text-align: center;
 }
 
-/* 4.15 Small screens: components in one column */
+/* 4.15 Table extras: a framed box that scrolls sideways on small screens */
+.table-box {
+    overflow-x: auto;
+    border: var(--border-width-strong) solid var(--color-border);
+    border-radius: var(--radius-large);
+}
+
+.table--wide {
+    min-width: var(--table-min-width);
+}
+
+.table__row--selected .table__cell {
+    background-color: var(--color-surface);
+}
+
+.table tbody tr:last-child .table__cell {
+    border-bottom: 0;
+}
+
+.table__actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--space-xs);
+}
+
+/* A person in a table: avatar with initials, then the name */
+.person {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    font-weight: var(--font-weight-medium);
+    white-space: nowrap;
+}
+
+.table .pill {
+    white-space: nowrap;
+}
+
+/* Compact: next to a side panel, the secondary columns are hidden */
+.table--compact {
+    min-width: 0;
+}
+
+.table--compact .table__col--secondary {
+    display: none;
+}
+
+/* 4.16 Competences: a competence shown as a small text chip */
+.competence {
+    display: inline-flex;
+    align-items: center;
+    padding: 0 var(--space-sm);
+    border: var(--border-width-strong) solid var(--color-border);
+    border-radius: var(--radius);
+    font-size: var(--font-size-xsmall);
+    font-weight: var(--font-weight-medium);
+    white-space: nowrap;
+}
+
+/* 4.17 Panel: the side panel next to a table, e.g. "Rediger medarbejder" */
+.panel {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-md);
+}
+
+.panel__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-sm);
+}
+
+.panel__title {
+    margin: 0;
+}
+
+.panel__group {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-sm);
+    min-width: 0;
+    margin: 0;
+    padding: var(--space-md) 0 0;
+    border: 0;
+    border-top: var(--border-width-strong) solid var(--color-border);
+}
+
+.panel__group-title {
+    margin: 0;
+    padding: 0;
+    font-size: var(--font-size-xsmall);
+    font-weight: var(--font-weight-medium);
+    text-transform: uppercase;
+    color: var(--color-text-muted);
+}
+
+.panel__fact {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xs);
+}
+
+.panel__list {
+    margin: 0;
+    padding-left: var(--space-lg);
+    font-size: var(--font-size-small);
+}
+
+/* The panel is narrow: the buttons wrap instead of running out of it */
+.panel__actions {
+    flex-wrap: wrap;
+}
+
+.panel__actions .btn {
+    white-space: nowrap;
+}
+
+.panel__buttons {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--space-sm);
+    margin-left: auto;
+}
+
+/* A checkbox with its label on the same line */
+.check {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+}
+
+/* 4.18 Small screens: components in one column */
 @media (max-width: 56rem) {
     .split,
     .form__row,

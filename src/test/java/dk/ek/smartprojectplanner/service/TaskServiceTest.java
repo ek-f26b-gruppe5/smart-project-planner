@@ -3,10 +3,13 @@ package dk.ek.smartprojectplanner.service;
 import dk.ek.smartprojectplanner.exception.ForbiddenException;
 import dk.ek.smartprojectplanner.exception.InvalidInputException;
 import dk.ek.smartprojectplanner.exception.NotFoundException;
+import dk.ek.smartprojectplanner.model.Project;
 import dk.ek.smartprojectplanner.model.Role;
 import dk.ek.smartprojectplanner.model.SubProject;
+import dk.ek.smartprojectplanner.model.SubProjectOverview;
 import dk.ek.smartprojectplanner.model.SubProjectStatus;
 import dk.ek.smartprojectplanner.model.Task;
+import dk.ek.smartprojectplanner.model.TaskOverview;
 import dk.ek.smartprojectplanner.repository.SubProjectRepository;
 import dk.ek.smartprojectplanner.repository.TaskRepository;
 import org.junit.jupiter.api.Test;
@@ -20,7 +23,9 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static dk.ek.smartprojectplanner.TestData.*;
@@ -68,6 +73,60 @@ class TaskServiceTest {
         form.setHours(12);
         form.setDeadline(INSIDE);
         return form;
+    }
+
+    /**
+     * Test for duplicated ids
+     */
+    @Test
+    void create_assignsMultipleUsers_andDeduplicatesIds() {
+        givenSubProjectExists();
+        when(taskRepository.save(any(Task.class))).thenReturn(201);
+
+        Task form = validForm();
+        form.setUserIds(List.of(2, 5, 2));
+
+        int createdId = taskService.create(Role.MANAGER, DESIGN_SUBPROJECT_ID, form);
+
+        assertEquals(201, createdId);
+        verify(taskRepository).save(argThat(t ->
+                NEW_TASK_NAME.equals(t.getName()) &&
+                        t.getSubProjectId() == DESIGN_SUBPROJECT_ID &&
+                        t.getParentTaskId() == null &&
+                        t.getStatus() == SubProjectStatus.NOT_STARTED
+        ));
+        verify(taskRepository).saveTaskUsers(201, List.of(2, 5));
+    }
+
+    /**
+     * Test if user id can be null
+     */
+    @Test
+    void create_allowsNullOrEmptyUserIds() {
+        givenSubProjectExists();
+        when(taskRepository.save(any(Task.class))).thenReturn(202);
+
+        Task form = validForm();
+        form.setUserIds(null);
+
+        int createdId = taskService.create(Role.MANAGER, DESIGN_SUBPROJECT_ID, form);
+
+        assertEquals(202, createdId);
+        verify(taskRepository).saveTaskUsers(202, List.of());
+    }
+
+    /**
+     * Testing with User Id being 0 and not allowed
+     */
+    @Test
+    void create_throwsWhenUserIdIsZeroOrNegative() {
+        Task form = validForm();
+        form.setUserIds(List.of(3, 0));
+
+        assertThrows(InvalidInputException.class,
+                () -> taskService.create(Role.MANAGER, DESIGN_SUBPROJECT_ID, form));
+
+        verifyNoInteractions(taskRepository);
     }
 
     // ---------- valid input ----------
@@ -576,5 +635,129 @@ class TaskServiceTest {
                 () -> taskService.createSubtask(Role.MANAGER, PARENT_TASK_ID, form));
         assertEquals(expectedMessage, e.getMessage());
         verify(taskRepository, never()).save(any());
+    }
+
+    // ---------- US9: total estimated time ----------
+
+    /** Task 2: 8 hours, no subtasks. */
+    private Task userTestTask() {
+        return new Task(2, DESIGN_SUBPROJECT_ID, null, USER_TEST_TASK_NAME, null,
+                8, SUB_DEADLINE, SubProjectStatus.NOT_STARTED);
+    }
+
+    /** The design subproject, as the repository returns it. */
+    private SubProject designSubProject() {
+        return new SubProject(DESIGN_SUBPROJECT_ID, PROJECT_ID, DESIGN_SUBPROJECT_NAME,
+                SubProjectStatus.NOT_STARTED, SUB_START, SUB_DEADLINE);
+    }
+
+    /**
+     * The repository returns tasks and subtasks together → getTasks keeps only the tasks.
+     */
+    @Test
+    void getTasks_tasksAndSubtasks_returnsOnlyTasks() {
+        // Arrange
+        when(taskRepository.findBySubProjectId(DESIGN_SUBPROJECT_ID))
+                .thenReturn(List.of(parentTask(), subtask(101, 2), userTestTask()));
+
+        // Act
+        List<Task> tasks = taskService.getTasks(DESIGN_SUBPROJECT_ID);
+
+        // Assert
+        assertEquals(2, tasks.size());
+        assertEquals(SKETCH_TASK_NAME, tasks.get(0).getName());
+        assertEquals(USER_TEST_TASK_NAME, tasks.get(1).getName());
+    }
+
+    /**
+     * A task of 16 hours with subtasks of 2 and 6, and a task of 8 hours without subtasks
+     * → the tasks count as 8 and 8, and the subproject as 16.
+     */
+    @Test
+    void getSubProjectOverviews_sumsTaskHoursPerSubProject() {
+        // Arrange
+        when(subProjectRepository.findSubProjectByProjectId(PROJECT_ID)).thenReturn(List.of(designSubProject()));
+        when(taskRepository.findBySubProjectId(DESIGN_SUBPROJECT_ID))
+                .thenReturn(List.of(parentTask(), subtask(101, 2), subtask(102, 6), userTestTask()));
+        when(taskRepository.findByParentTaskId(PARENT_TASK_ID)).thenReturn(List.of(subtask(101, 2), subtask(102, 6)));
+        when(taskRepository.findByParentTaskId(2)).thenReturn(List.of());
+
+        // Act
+        List<SubProjectOverview> overviews = taskService.getSubProjectOverviews(PROJECT_ID);
+
+        // Assert
+        assertEquals(1, overviews.size());
+        SubProjectOverview overview = overviews.get(0);
+        assertEquals(16, overview.getHours());
+        assertEquals(2, overview.getTasks().size());
+
+        TaskOverview sketch = overview.getTasks().get(0);
+        assertEquals(8, sketch.getHours());
+        assertEquals(2, sketch.getSubtasks().size());
+        assertEquals(8, overview.getTasks().get(1).getHours());
+    }
+
+    /**
+     * A subproject without tasks → no tasks and 0 hours.
+     */
+    @Test
+    void getSubProjectOverviews_subProjectWithoutTasks_hasZeroHours() {
+        // Arrange
+        when(subProjectRepository.findSubProjectByProjectId(PROJECT_ID)).thenReturn(List.of(designSubProject()));
+        when(taskRepository.findBySubProjectId(DESIGN_SUBPROJECT_ID)).thenReturn(List.of());
+
+        // Act
+        List<SubProjectOverview> overviews = taskService.getSubProjectOverviews(PROJECT_ID);
+
+        // Assert
+        assertEquals(0, overviews.get(0).getHours());
+        assertTrue(overviews.get(0).getTasks().isEmpty());
+    }
+
+    /**
+     * Subprojects of 10 and 8 hours → the project is 18 hours.
+     */
+    @Test
+    void getTotalHours_sumsSubProjects() {
+        // Arrange
+        List<SubProjectOverview> subProjects = new ArrayList<>();
+        subProjects.add(new SubProjectOverview(designSubProject(), new ArrayList<>(), 10));
+        subProjects.add(new SubProjectOverview(designSubProject(), new ArrayList<>(), 8));
+
+        // Act
+        int total = taskService.getTotalHours(subProjects);
+
+        // Assert
+        assertEquals(18, total);
+    }
+
+    /**
+     * No subprojects → 0 hours.
+     */
+    @Test
+    void getTotalHours_noSubProjects_returnsZero() {
+        // Act
+        int total = taskService.getTotalHours(new ArrayList<>());
+
+        // Assert
+        assertEquals(0, total);
+    }
+
+    /**
+     * One project whose only task is 8 hours → the dashboard map says 8 for that project.
+     */
+    @Test
+    void getHoursPerProject_returnsTotalPerProject() {
+        // Arrange
+        Project project = new Project(PROJECT_ID, MANAGER_ID, PROJECT_NAME, null, SUB_START, SUB_DEADLINE);
+        when(subProjectRepository.findSubProjectByProjectId(PROJECT_ID)).thenReturn(List.of(designSubProject()));
+        when(taskRepository.findBySubProjectId(DESIGN_SUBPROJECT_ID)).thenReturn(List.of(userTestTask()));
+        when(taskRepository.findByParentTaskId(2)).thenReturn(List.of());
+
+        // Act
+        Map<Integer, Integer> hours = taskService.getHoursPerProject(List.of(project));
+
+        // Assert
+        assertEquals(8, hours.get(PROJECT_ID));
     }
 }

@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="da" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Medarbejdere')}"><title>Medarbejdere</title></head>
+<body>
+<!--
+  Medarbejdere (wireframe 5 · Medarbejdere, 5b · Slet medarbejder).
+
+  Real data: the users (name, initials, e-mail, role), the counts in the subtitle, "(dig)" on your own row,
+  the create panel (?new=true, and again after invalid input), the edit panel's name, e-mail and role (?edit=<id>),
+  and the name in the delete dialog (?delete=<id>).
+
+  PLACEHOLDER DATA: what needs US13 (assignments) or US14 (competences) is still static. Every
+  placeholder sits between
+      <!- - PLACEHOLDER: what · Connect: how - -> ... <!- - /PLACEHOLDER - ->
+  Search for "PLACEHOLDER" to find them all. When the data exists, replace the block with the
+  th: version described in its Connect note, and delete the comments.
+-->
+<div class="app">
+    <aside th:replace="~{fragments/page :: sidebar('employees')}"></aside>
+    <div class="app__main">
+        <header th:replace="~{fragments/page :: topbar(~{::crumbs})}">
+            <nav th:fragment="crumbs" aria-label="Brødkrummer">
+                <ol class="crumbs">
+                    <li><a class="crumbs__link" th:href="@{/}">Dashboard</a></li>
+                    <li><span class="crumbs__current" aria-current="page">Medarbejdere</span></li>
+                </ol>
+            </nav>
+        </header>
+        <main class="app__content page">
+            <div class="page__head">
+                <div>
+                    <h1 class="page__title">Medarbejdere</h1>
+                    <p class="page__subtitle">
+                        <span th:text="|${employees.size()} brugere · ${employees.?[role.name() == 'EMPLOYEE'].size()} medarbejdere|">7 brugere · 6 medarbejdere</span>
+                        <!-- PLACEHOLDER: free employees (US13) · Connect: th:text="| · ${employees.?[activeSubtasks == 0 and role.name() == 'EMPLOYEE'].size()} ledig|" -->
+                        <span> · 1 ledig</span>
+                        <!-- /PLACEHOLDER -->
+                    </p>
+                </div>
+                <div class="page__actions">
+                    <a class="btn btn--primary" th:href="@{/employees?new=true}"
+                       th:classappend="${creating != null} ? 'btn--pressed'">+ Ny medarbejder</a>
+                </div>
+            </div>
+
+            <th:block th:if="${flash}"><p th:replace="~{fragments/layout :: flash(${flash})}"></p></th:block>
+
+            <!-- With a panel open (?new=true or ?edit=<id>), the table gets it next to it. Creating wins if both are asked for -->
+            <div th:with="panelOpen=${creating != null or selected != null}"
+                 th:classappend="${panelOpen} ? 'split'">
+                <div class="table-box">
+                    <!-- With the panel open, E-mail and Rolle are hidden: the panel shows them for the chosen person -->
+                    <table class="table table--wide" th:classappend="${panelOpen} ? 'table--compact'">
+                        <thead>
+                        <tr>
+                            <th class="table__head" scope="col">Medarbejder</th>
+                            <th class="table__head" scope="col">Kompetencer</th>
+                            <th class="table__head table__col--secondary" scope="col">E-mail</th>
+                            <th class="table__head table__col--secondary" scope="col">Rolle</th>
+                            <th class="table__head" scope="col">Aktive delopgaver</th>
+                            <th class="table__head" scope="col">Næste deadline</th>
+                            <th class="table__head" scope="col">Status</th>
+                            <th class="table__head" scope="col"><span class="visually-hidden">Handlinger</span></th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <tr th:each="e : ${employees}"
+                            th:with="isMe=${e.id == session.userId}, isEmployee=${e.role.name() == 'EMPLOYEE'}"
+                            th:classappend="${creating == null and selected != null and selected.id == e.id} ? 'table__row--selected'">
+                            <td class="table__cell">
+                                <span class="person">
+                                    <span class="avatar" th:text="${e.initials}">CA</span>
+                                    <span th:text="${isMe} ? |${e.name} (dig)| : ${e.name}">Carla</span>
+                                </span>
+                            </td>
+                            <td class="table__cell">
+                                <!-- PLACEHOLDER: competences (US14) · Connect: <span class="competence" th:each="c : ${e.competences}" th:text="${c.name}"> -->
+                                <span class="tags" th:if="${isEmployee}"><span class="competence">Kompetence</span></span>
+                                <!-- /PLACEHOLDER -->
+                                <span class="text-muted" th:unless="${isEmployee}">–</span>
+                            </td>
+                            <td class="table__cell table__col--secondary text-muted" th:text="${e.email}">carla@spp.dk</td>
+                            <td class="table__cell table__col--secondary" th:text="${e.role.label}">Medarbejder</td>
+                            <td class="table__cell">
+                                <!-- PLACEHOLDER: active subtasks (US13) · Connect: th:text="${e.activeSubtasks}" -->
+                                <span th:if="${isEmployee}">0</span>
+                                <!-- /PLACEHOLDER -->
+                                <span class="text-muted" th:unless="${isEmployee}">–</span>
+                            </td>
+                            <td class="table__cell">
+                                <!-- PLACEHOLDER: next deadline (US13) · Connect: th:text="${#temporals.format(e.nextDeadline, 'dd.MM')}", "–" when null -->
+                                <span class="text-muted">–</span>
+                                <!-- /PLACEHOLDER -->
+                            </td>
+                            <td class="table__cell">
+                                <!-- PLACEHOLDER: status (US13) · Connect: "Ledig" (pill--active) when e.activeSubtasks == 0, otherwise "Tildelt" -->
+                                <span class="pill pill--active" th:if="${isEmployee}">Ledig</span>
+                                <!-- /PLACEHOLDER -->
+                                <span class="text-muted" th:unless="${isEmployee}">–</span>
+                            </td>
+                            <td class="table__cell">
+                                <span class="table__actions">
+                                    <a class="btn btn--small" th:href="@{/employees(edit=${e.id})}">Rediger</a>
+                                    <a class="btn btn--small btn--danger" th:unless="${isMe}"
+                                       th:href="@{/employees(delete=${e.id})}">Slet</a>
+                                    <button class="btn btn--small btn--danger" type="button" th:if="${isMe}" disabled
+                                            title="Du kan ikke slette dig selv">Slet</button>
+                                </span>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Create panel: open with ?new=true, and shown again with the typed values after invalid input -->
+                <aside class="card panel" th:if="${creating != null}" aria-labelledby="create-title">
+                    <div class="panel__head">
+                        <h2 class="panel__title" id="create-title">Ny medarbejder</h2>
+                        <a class="btn btn--small" th:href="@{/employees}" aria-label="Luk panel">✕</a>
+                    </div>
+
+                    <form class="form" method="post" th:action="@{/employees}" th:object="${employeeForm}">
+                        <th:block th:if="${error}"><p th:replace="~{fragments/layout :: error(${error})}"></p></th:block>
+
+                        <div class="panel__group">
+                            <h3 class="panel__group-title">Stamdata</h3>
+                            <div class="form__field">
+                                <label class="form__label" for="name">Navn <span class="form__required">*</span></label>
+                                <input class="form__input" type="text" th:field="*{name}"
+                                       autocomplete="off" required maxlength="100">
+                            </div>
+                            <div class="form__field">
+                                <label class="form__label" for="email">E-mail <span class="form__required">*</span></label>
+                                <input class="form__input" type="email" th:field="*{email}"
+                                       autocomplete="off" required maxlength="255">
+                            </div>
+                            <!-- No th:field: the password is never written back into the page, not even after an error -->
+                            <div class="form__field">
+                                <label class="form__label" for="password">Startadgangskode <span class="form__required">*</span></label>
+                                <input class="form__input" id="password" type="password" name="password"
+                                       autocomplete="new-password" required minlength="8" aria-describedby="password-hint">
+                                <p class="form__hint" id="password-hint">Mindst 8 tegn. Giv den til medarbejderen personligt.</p>
+                            </div>
+                            <!-- New users are always employees; managers are added in the backend (decision, US5) -->
+                            <p class="panel__fact"><span class="form__label">Rolle</span> <span>Medarbejder</span></p>
+                        </div>
+
+                        <th:block th:replace="~{employees/panel-fields :: competences('create')}"></th:block>
+
+                        <div class="form__actions panel__actions">
+                            <span class="panel__buttons">
+                                <a class="btn" th:href="@{/employees}">Annuller</a>
+                                <button class="btn btn--primary" type="submit">Opret medarbejder</button>
+                            </span>
+                        </div>
+                    </form>
+                </aside>
+
+                <!-- Edit panel: open with ?edit=<id>, closed by going back to /employees -->
+                <aside class="card panel" th:if="${creating == null and selected != null}" aria-labelledby="panel-title">
+                    <div class="panel__head">
+                        <h2 class="panel__title" id="panel-title" th:text="|Rediger: ${selected.name}|">Rediger: Carla</h2>
+                        <a class="btn btn--small" th:href="@{/employees}" aria-label="Luk panel">✕</a>
+                    </div>
+
+                    <!-- US7: the update endpoint doesn't exist yet, so "Gem" is disabled. Remove disabled when it does -->
+                    <form class="form" method="post" th:action="@{/employees/{id}/update(id=${selected.id})}">
+                        <div class="panel__group">
+                            <h3 class="panel__group-title">Stamdata</h3>
+                            <div class="form__field">
+                                <label class="form__label" for="edit-name">Navn</label>
+                                <input class="form__input" id="edit-name" type="text" name="name"
+                                       th:value="${selected.name}" required maxlength="100">
+                            </div>
+                            <div class="form__field">
+                                <label class="form__label" for="edit-email">E-mail</label>
+                                <input class="form__input" id="edit-email" type="email" name="email"
+                                       th:value="${selected.email}" required maxlength="255">
+                            </div>
+                            <!-- Shown, not editable: new managers are only added in the backend (decision, US5) -->
+                            <p class="panel__fact"><span class="form__label">Rolle</span>
+                                <span th:text="${selected.role.label}">Medarbejder</span></p>
+                        </div>
+
+                        <th:block th:if="${selected.role.name() == 'EMPLOYEE'}">
+                            <th:block th:replace="~{employees/panel-fields :: competences('edit')}"></th:block>
+                        </th:block>
+
+                        <div class="panel__group" th:if="${selected.role.name() == 'EMPLOYEE'}">
+                            <h3 class="panel__group-title">Tildelt</h3>
+                            <!-- PLACEHOLDER: assigned subtasks (US13) · Connect: <li th:each="t : ${selected.assignedSubtasks}" th:text="${t.name}"> -->
+                            <p class="text-muted">Ingen delopgaver endnu.</p>
+                            <!-- /PLACEHOLDER -->
+                        </div>
+
+                        <div class="form__actions panel__actions">
+                            <a class="btn btn--danger" th:unless="${selected.id == session.userId}"
+                               th:href="@{/employees(delete=${selected.id})}">Slet medarbejder</a>
+                            <span class="panel__buttons">
+                                <a class="btn" th:href="@{/employees}">Annuller</a>
+                                <button class="btn btn--primary" type="submit" disabled title="Kommer med US7">Gem</button>
+                            </span>
+                        </div>
+                    </form>
+                </aside>
+            </div>
+
+            <!-- Delete dialog (wireframe 5b): open with ?delete=<id> -->
+            <div class="dialog" th:if="${toDelete != null}">
+                <form class="dialog__box" role="dialog" aria-modal="true" aria-labelledby="dialog-title"
+                      method="post" th:action="@{/employees/{id}/delete(id=${toDelete.id})}">
+                    <h2 id="dialog-title" th:text="|Slet ${toDelete.name}?|">Slet Carla?</h2>
+                    <!-- PLACEHOLDER: the subtasks they are assigned to (US13) · Connect: list ${toDelete.assignedSubtasks}; say "ikke tildelt nogen delopgaver" when empty -->
+                    <p th:text="|${toDelete.name} bliver fjernet fra alle delopgaver, de er tildelt.|">
+                        Carla bliver fjernet fra alle delopgaver, de er tildelt.</p>
+                    <!-- /PLACEHOLDER -->
+                    <p class="alert alert--warning">Delopgaver, hvor de er den eneste medarbejder, får en advarsel om
+                        manglende medarbejder. Det kan ikke fortrydes.</p>
+                    <div class="dialog__actions">
+                        <a class="btn" th:href="@{/employees}">Annuller</a>
+                        <!-- US8: the delete endpoint doesn't exist yet. Remove disabled when it does -->
+                        <button class="btn btn--primary" type="submit" disabled title="Kommer med US8"
+                                th:text="|Slet ${toDelete.name}|">Slet Carla</button>
+                    </div>
+                </form>
+            </div>
+        </main>
+        <footer th:replace="~{fragments/layout :: footer}"></footer>
+    </div>
+</div>
+</body>
+</html>

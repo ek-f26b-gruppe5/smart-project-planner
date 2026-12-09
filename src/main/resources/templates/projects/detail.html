@@ -29,21 +29,77 @@
 
             <th:block th:if="${flash}"><p th:replace="~{fragments/layout :: flash(${flash})}"></p></th:block>
 
+            <!-- US9: hours are computed when the page is shown, so they update by themselves when a task changes -->
+            <div class="stats">
+                <div class="stat">
+                    <span class="stat__label">Samlet estimeret tid</span>
+                    <span class="stat__value" th:text="|${totalHours} timer|">18 timer</span>
+                    <span class="stat__hint">Summen af alle opgaver</span>
+                </div>
+            </div>
+
             <h2>Delprojekter</h2>
 
             <p class="text-muted" th:if="${subProjects.isEmpty()}">Ingen delprojekter endnu.</p>
 
-            <ul class="item-list" th:unless="${subProjects.isEmpty()}">
-                <li class="item" th:each="sp : ${subProjects}">
+            <div class="item-list" th:unless="${subProjects.isEmpty()}">
+            <section class="card" th:each="sp : ${subProjects}">
+                <div class="section__head">
                     <div>
-                        <h3 class="item__title" th:text="${sp.name}">Fundament</h3>
-                        <p class="item__meta"
-                           th:if="${sp.startDate != null and sp.deadline != null}"
-                           th:text="|${#temporals.format(sp.startDate, 'dd.MM.yyyy')} – ${#temporals.format(sp.deadline, 'dd.MM.yyyy')}|">01.03.2027 – 15.03.2027</p>
-                        <span class="tag" th:text="${sp.status.label}">Ikke startet</span>
+                        <h3 class="section__title" th:text="${sp.subProject.name}">Fundament</h3>
+                        <p class="item__meta">
+                            <span th:text="|${#temporals.format(sp.subProject.startDate, 'dd.MM.yyyy')} – ${#temporals.format(sp.subProject.deadline, 'dd.MM.yyyy')}|">01.03.2027 – 15.03.2027</span>
+                            · <span class="tag" th:text="${sp.subProject.status.label}">Ikke startet</span>
+                        </p>
                     </div>
-                </li>
-            </ul>
+                    <div class="item__hours">
+                        <span class="item__hours-value" th:text="|${sp.hours} timer|">10 timer</span>
+                        <span class="item__hours-rate">Samlet tid</span>
+                    </div>
+                </div>
+
+                <p class="text-muted" th:if="${sp.tasks.isEmpty()}">Ingen opgaver endnu.</p>
+
+                <table class="table" th:unless="${sp.tasks.isEmpty()}">
+                    <thead>
+                    <tr>
+                        <th class="table__head">Opgave</th>
+                        <th class="table__head">Deadline</th>
+                        <th class="table__head">Status</th>
+                        <th class="table__head">Timer</th>
+                        <th class="table__head" th:if="${session.userRole != null and session.userRole.name() == 'MANAGER'}"></th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <th:block th:each="t : ${sp.tasks}">
+                        <tr>
+                            <td class="table__cell"><strong th:text="${t.task.name}">Støb fundament</strong></td>
+                            <td class="table__cell" th:text="${#temporals.format(t.task.deadline, 'dd.MM.yyyy')}">10.03.2027</td>
+                            <td class="table__cell" th:text="${t.task.status.label}">Ikke startet</td>
+                            <td class="table__cell">
+                                <strong th:text="${t.hours}">6</strong>
+                                <span class="text-muted" th:unless="${t.subtasks.isEmpty()}">(sum af delopgaver)</span>
+                            </td>
+                            <td class="table__cell" th:if="${session.userRole != null and session.userRole.name() == 'MANAGER'}">
+                                <a class="btn btn--small" th:href="@{/tasks/{id}/subtasks/new(id=${t.task.id})}">+ Delopgave</a>
+                            </td>
+                        </tr>
+                        <tr th:each="st : ${t.subtasks}">
+                            <td class="table__cell" th:text="|↳ ${st.name}|">↳ Grav ud</td>
+                            <td class="table__cell" th:text="${#temporals.format(st.deadline, 'dd.MM.yyyy')}">05.03.2027</td>
+                            <td class="table__cell" th:text="${st.status.label}">Ikke startet</td>
+                            <td class="table__cell" th:text="${st.hours}">2</td>
+                            <td class="table__cell" th:if="${session.userRole != null and session.userRole.name() == 'MANAGER'}"></td>
+                        </tr>
+                    </th:block>
+                    </tbody>
+                </table>
+
+                <p th:if="${session.userRole != null and session.userRole.name() == 'MANAGER'}">
+                    <a class="btn btn--small" th:href="@{/subprojects/{id}/tasks/new(id=${sp.subProject.id})}">+ Opgave</a>
+                </p>
+            </section>
+            </div>
         </main>
         <footer th:replace="~{fragments/layout :: footer}"></footer>
     </div>

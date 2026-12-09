@@ -1,11 +1,13 @@
 package dk.ek.smartprojectplanner.repository;
 
+import dk.ek.smartprojectplanner.model.EmployeeSummary;
 import dk.ek.smartprojectplanner.model.Role;
 import dk.ek.smartprojectplanner.model.User;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Repository;
 
+import java.util.List;
 import java.util.Optional;
 
 @Repository
@@ -15,6 +17,11 @@ public class UserRepository {
             "INSERT INTO app_user (name, email, password_hash, role) VALUES (?, ?, ?, ?)";
     private static final String SELECT_BY_EMAIL =
             "SELECT id, name, email, password_hash, role FROM app_user WHERE email = ?";
+    // ORDER BY role: 'EMPLOYEE' comes before 'MANAGER', so the employees are listed first
+    private static final String SELECT_ALL_SUMMARIES =
+            "SELECT id, name, email, role FROM app_user ORDER BY role, name";
+    private static final String SELECT_SUMMARY_BY_ID =
+            "SELECT id, name, email, role FROM app_user WHERE id = ?";
 
     // Turns one row into one User; the column names must match schema.sql
     private static final RowMapper<User> USER_MAPPER = (rs, rowNum) -> new User(
@@ -22,6 +29,13 @@ public class UserRepository {
             rs.getString("name"),
             rs.getString("email"),
             rs.getString("password_hash"),
+            Role.valueOf(rs.getString("role")));
+
+    // The same row without the password hash, for the Medarbejdere page
+    private static final RowMapper<EmployeeSummary> SUMMARY_MAPPER = (rs, rowNum) -> new EmployeeSummary(
+            rs.getInt("id"),
+            rs.getString("name"),
+            rs.getString("email"),
             Role.valueOf(rs.getString("role")));
 
     private final JdbcTemplate jdbcTemplate;
@@ -52,5 +66,26 @@ public class UserRepository {
      */
     public void save(String name, String email, String passwordHash, Role role) {
         jdbcTemplate.update(INSERT_USER, name, email, passwordHash, role.name());
+    }
+
+    /**
+     * Finds every user for the Medarbejdere page: employees first, then managers, each sorted by name.
+     *
+     * @return the users without their password hashes; an empty list if there are none
+     */
+    public List<EmployeeSummary> findAllSummaries() {
+        return jdbcTemplate.query(SELECT_ALL_SUMMARIES, SUMMARY_MAPPER);
+    }
+
+    /**
+     * Finds one user for the edit panel or the delete dialog.
+     *
+     * @param id the user's id
+     * @return the user without the password hash, or empty if no user has that id
+     */
+    public Optional<EmployeeSummary> findSummaryById(int id) {
+        return jdbcTemplate.query(SELECT_SUMMARY_BY_ID, SUMMARY_MAPPER, id)
+                .stream()
+                .findFirst();
     }
 }

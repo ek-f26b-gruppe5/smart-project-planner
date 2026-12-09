@@ -2,6 +2,7 @@ package dk.ek.smartprojectplanner.controller;
 
 import dk.ek.smartprojectplanner.exception.InvalidInputException;
 import dk.ek.smartprojectplanner.exception.InvalidLoginException;
+import dk.ek.smartprojectplanner.model.EmployeeForm;
 import dk.ek.smartprojectplanner.model.Role;
 import dk.ek.smartprojectplanner.model.User;
 import dk.ek.smartprojectplanner.service.UserService;
@@ -9,6 +10,7 @@ import jakarta.servlet.http.HttpSession;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.SessionAttribute;
@@ -27,7 +29,11 @@ public class UserController {
     // ---------- Placeholders: change when the endpoint decision is made ----------
     static final String NEW_EMPLOYEE_PATH = "/employees/new";
     static final String CREATE_EMPLOYEE_PATH = "/employees";
-    static final String EMPLOYEE_FORM_VIEW = "employees/form";
+    static final String LIST_EMPLOYEES_PATH = "/employees";
+    // The list page with the create panel open. "new=true", not a bare "?new": a parameter
+    // without a value arrives as null in MockMvc and "" in a browser, so it couldn't be read reliably
+    static final String NEW_EMPLOYEE_PANEL = LIST_EMPLOYEES_PATH + "?new=true";
+    static final String EMPLOYEE_LIST_VIEW = "employees/list";
     // -------------------------------------------------------------------------------
 
     // The name the layout reads to show a one-time confirmation message.
@@ -35,6 +41,14 @@ public class UserController {
     static final String FLASH = "flash";
 
     static final String EMPLOYEE_CREATED = "Medarbejderen er oprettet.";
+
+    // Model attribute names the employee list template reads
+    static final String EMPLOYEES = "employees";
+    static final String SELECTED = "selected";
+    static final String TO_DELETE = "toDelete";
+    static final String CREATING = "creating";
+    static final String EMPLOYEE_FORM = "employeeForm";
+    static final String ERROR = "error";
 
     private final UserService userService;
 
@@ -55,51 +69,98 @@ public class UserController {
     }
 
     /**
-     * Shows the empty form for creating an employee. Only managers see it; anyone else
-     * gets the 403 page, because the service throws ForbiddenException.
+     * Shows the Medarbejdere page. Only managers see it; anyone else gets the 403 page.
+     * <p>
+     *     {@code ?new=true} also opens the panel in create mode, {@code ?edit=<id>} the edit panel
+     *     for that user, and {@code ?delete=<id>} the delete dialog. An unknown id gives the 404 page. The columns that need
+     *     US13 and US14 are still placeholders in the template (search for "PLACEHOLDER").
+     * </p>
      *
      * @param userRole the logged-in user's role from the session, or null if there is none
-     * @return the employee form template
+     * @param create   true when the URL has {@code ?new=true}; false when it is missing
+     * @param edit     the id of the user to edit, or null for no panel
+     * @param delete   the id of the user to delete, or null for no dialog
+     * @param model    gets "employees", and "creating" + an empty "employeeForm", "selected" or "toDelete" when asked for
+     * @return the employee list template
+     */
+    @GetMapping(LIST_EMPLOYEES_PATH)
+    public String listEmployees(@SessionAttribute(name = "userRole", required = false) Role userRole,
+                                @RequestParam(name = "new", defaultValue = "false") boolean create,
+                                @RequestParam(required = false) Integer edit,
+                                @RequestParam(required = false) Integer delete,
+                                Model model) {
+        addListModel(model, userRole);
+        // "new" is read here and not in the template: in a Thymeleaf expression, new is a keyword
+        if (create) {
+            model.addAttribute(CREATING, true);
+            model.addAttribute(EMPLOYEE_FORM, new EmployeeForm());
+        }
+        if (edit != null) {
+            model.addAttribute(SELECTED, userService.getEmployee(userRole, edit));
+        }
+        if (delete != null) {
+            model.addAttribute(TO_DELETE, userService.getEmployee(userRole, delete));
+        }
+        return EMPLOYEE_LIST_VIEW;
+    }
+
+    /**
+     * The old address of the create form. Creating now happens in the side panel on the
+     * list page, so this sends managers there with the panel open. Anyone else gets the 403 page.
+     *
+     * @param userRole the logged-in user's role from the session, or null if there is none
+     * @return a redirect to the list page with the create panel open
      */
     @GetMapping(NEW_EMPLOYEE_PATH)
     public String showEmployeeForm(@SessionAttribute(name = "userRole", required = false) Role userRole) {
         userService.requireManager(userRole);
-        return EMPLOYEE_FORM_VIEW;
+        return "redirect:" + NEW_EMPLOYEE_PANEL;
     }
 
 
     /**
-     * Receives the employee form. If the input is valid, the employee is saved and the
-     * manager is sent back to an empty form with a confirmation, ready to create the next one.
-     * If a rule is broken, the form is shown again with the error message and what was typed.
-     * If the user isn't a manager, the service throws ForbiddenException, which becomes the 403 page.
+     * Receives the create panel. If the input is valid, the employee is saved and the manager
+     * is sent back to the list with a confirmation, where the new person now shows.
+     * If a rule is broken, the list is shown again with the panel still open, the error message
+     * and what was typed, except the password. If the user isn't a manager, the service throws
+     * ForbiddenException, which becomes the 403 page.
      *
-     * @param userRole  the logged-in user's role from the session, or null if there is none
-     * @param name      the name field from the form
-     * @param email     the email field from the form
-     * @param password  the initial password field from the form
-     * @param model     used to send the error message and typed values to the template
-     * @param redirect  used to carry the confirmation message across the redirect
-     * @return a redirect to the empty form on success, otherwise the form template
+     * @param userRole the logged-in user's role from the session, or null if there is none
+     * @param form     the typed name, e-mail and password; @ModelAttribute also puts it in the model
+     * @param model    used to send the list, the error message and the typed values to the template
+     * @param redirect used to carry the confirmation message across the redirect
+     * @return a redirect to the list on success, otherwise the list template with the panel open
      */
     @PostMapping(CREATE_EMPLOYEE_PATH)
     public String createEmployee(@SessionAttribute(name = "userRole", required = false) Role userRole,
-                                 @RequestParam String name,
-                                 @RequestParam String email,
-                                 @RequestParam String password,
+                                 @ModelAttribute(EMPLOYEE_FORM) EmployeeForm form,
                                  Model model,
                                  RedirectAttributes redirect) {
         try {
-            userService.createEmployee(userRole, name, email, password);
+            userService.createEmployee(userRole, form.getName(), form.getEmail(), form.getPassword());
 
             redirect.addFlashAttribute(FLASH, EMPLOYEE_CREATED);
-            return "redirect:" + NEW_EMPLOYEE_PATH;
+            return "redirect:" + LIST_EMPLOYEES_PATH;
         } catch (InvalidInputException ex) {
-            model.addAttribute("error", ex.getMessage());
-            model.addAttribute("name", name);
-            model.addAttribute("email", email);
-            return EMPLOYEE_FORM_VIEW;
+            // Rendered directly, not redirected, so the typed values survive (the playbook's rule).
+            // The password is never sent back to the browser
+            form.setPassword(null);
+            addListModel(model, userRole);
+            model.addAttribute(CREATING, true);
+            model.addAttribute(ERROR, ex.getMessage());
+            return EMPLOYEE_LIST_VIEW;
         }
+    }
+
+    /**
+     * Puts what the list page always needs in the model. Used both when the page is shown
+     * and when the create panel is shown again after invalid input.
+     *
+     * @param model    the model to fill
+     * @param userRole the logged-in user's role; the service refuses anyone but a manager
+     */
+    private void addListModel(Model model, Role userRole) {
+        model.addAttribute(EMPLOYEES, userService.getEmployees(userRole));
     }
 
 

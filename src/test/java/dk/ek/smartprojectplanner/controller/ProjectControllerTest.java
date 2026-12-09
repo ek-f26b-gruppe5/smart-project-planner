@@ -6,9 +6,12 @@ import dk.ek.smartprojectplanner.exception.NotFoundException;
 import dk.ek.smartprojectplanner.model.Project;
 import dk.ek.smartprojectplanner.model.Role;
 import dk.ek.smartprojectplanner.model.SubProject;
+import dk.ek.smartprojectplanner.model.SubProjectOverview;
 import dk.ek.smartprojectplanner.model.SubProjectStatus;
+import dk.ek.smartprojectplanner.model.Task;
+import dk.ek.smartprojectplanner.model.TaskOverview;
 import dk.ek.smartprojectplanner.service.ProjectService;
-import dk.ek.smartprojectplanner.service.SubProjectService;
+import dk.ek.smartprojectplanner.service.TaskService;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -20,6 +23,7 @@ import dk.ek.smartprojectplanner.exception.NotFoundException;
 import dk.ek.smartprojectplanner.model.SubProject;
 import dk.ek.smartprojectplanner.model.SubProjectStatus;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import static dk.ek.smartprojectplanner.TestData.*;
@@ -50,7 +54,7 @@ class ProjectControllerTest {
     private ProjectService projectService;
 
     @MockitoBean
-    private SubProjectService subProjectService;
+    private TaskService taskService;
 
     // ---------- Redirects ----------
 
@@ -111,24 +115,83 @@ class ProjectControllerTest {
                 .andExpect(model().attribute(ProjectController.PROJECTS, projects));
     }
 
+    /**
+     * US9: the project page shows the hours per task, per subproject and for the whole project.
+     * A task with subtasks says its hours are their sum, and the subtasks are listed under it.
+     */
     @Test
-    void detail_validId_showsDetailViewWithProjectAndSubProjects() throws Exception {
-        // Arrange
+    void detail_withTasks_showsHoursPerTaskSubProjectAndProject() throws Exception {
+        // Arrange: one subproject of 10 hours, with a task of 4 hours made of two subtasks (1 + 3)
+        // and a task of 6 hours without subtasks. The whole project is 10 hours
         Project project = new Project(PROJECT_ID, MANAGER_ID, PROJECT_NAME, PROJECT_DESCRIPTION, START, DEADLINE);
-        List<SubProject> subProjects = List.of(
-                new SubProject(1, PROJECT_ID, DESIGN_SUBPROJECT_NAME, SubProjectStatus.IN_PROGRESS, START, DEADLINE)
-        );
+        SubProject subProject = new SubProject(DESIGN_SUBPROJECT_ID, PROJECT_ID, DESIGN_SUBPROJECT_NAME,
+                SubProjectStatus.IN_PROGRESS, START, DEADLINE);
+        Task sketch = new Task(1, DESIGN_SUBPROJECT_ID, null, SKETCH_TASK_NAME, null, 16, START, SubProjectStatus.NOT_STARTED);
+        Task subtask1 = new Task(101, DESIGN_SUBPROJECT_ID, 1, "Skitse af kurven", null, 1, START, SubProjectStatus.NOT_STARTED);
+        Task subtask2 = new Task(102, DESIGN_SUBPROJECT_ID, 1, "Skitse af betaling", null, 3, START, SubProjectStatus.NOT_STARTED);
+        Task userTest = new Task(2, DESIGN_SUBPROJECT_ID, null, USER_TEST_TASK_NAME, null, 6, START, SubProjectStatus.NOT_STARTED);
+
+        List<TaskOverview> tasks = new ArrayList<>();
+        tasks.add(new TaskOverview(sketch, List.of(subtask1, subtask2), 4));
+        tasks.add(new TaskOverview(userTest, new ArrayList<>(), 6));
+        List<SubProjectOverview> subProjects = new ArrayList<>();
+        subProjects.add(new SubProjectOverview(subProject, tasks, 10));
+
         when(projectService.getProject(PROJECT_ID)).thenReturn(project);
-        when(subProjectService.getSubProjects(PROJECT_ID)).thenReturn(subProjects);
+        when(taskService.getSubProjectOverviews(PROJECT_ID)).thenReturn(subProjects);
+        when(taskService.getTotalHours(subProjects)).thenReturn(10);
 
         // Act + Assert
         mockMvc.perform(get(ProjectController.DETAIL_PATH, PROJECT_ID).sessionAttr("userId", MANAGER_ID))
                 .andExpect(status().isOk())
-                .andExpect(view().name(ProjectController.DETAIL_VIEW))
-                .andExpect(model().attribute(ProjectController.PROJECT, project))
-                .andExpect(model().attribute(ProjectController.SUB_PROJECTS, subProjects));
+                .andExpect(model().attribute(ProjectController.TOTAL_HOURS, 10))
+                .andExpect(content().string(containsString("10 timer")))
+                .andExpect(content().string(containsString(SKETCH_TASK_NAME)))
+                .andExpect(content().string(containsString("(sum af delopgaver)")))
+                .andExpect(content().string(containsString("↳ Skitse af kurven")))
+                .andExpect(content().string(containsString(USER_TEST_TASK_NAME)));
     }
-    
+
+    /**
+     * A subproject without tasks → "Ingen opgaver endnu." and 0 hours.
+     */
+    @Test
+    void detail_subProjectWithoutTasks_showsEmptyTextAndZeroHours() throws Exception {
+        // Arrange
+        SubProject subProject = new SubProject(DESIGN_SUBPROJECT_ID, PROJECT_ID, DESIGN_SUBPROJECT_NAME,
+                SubProjectStatus.NOT_STARTED, START, DEADLINE);
+        List<SubProjectOverview> subProjects = new ArrayList<>();
+        subProjects.add(new SubProjectOverview(subProject, new ArrayList<>(), 0));
+        when(projectService.getProject(PROJECT_ID))
+                .thenReturn(new Project(PROJECT_ID, MANAGER_ID, PROJECT_NAME, null, START, DEADLINE));
+        when(taskService.getSubProjectOverviews(PROJECT_ID)).thenReturn(subProjects);
+
+        // Act + Assert
+        mockMvc.perform(get(ProjectController.DETAIL_PATH, PROJECT_ID).sessionAttr("userId", MANAGER_ID))
+                .andExpect(content().string(containsString("Ingen opgaver endnu.")))
+                .andExpect(content().string(containsString("0 timer")));
+    }
+
+    /**
+     * A manager sees "+ Opgave" on each subproject, linking to the task form.
+     */
+    @Test
+    void detail_manager_showsCreateTaskButton() throws Exception {
+        // Arrange
+        SubProject subProject = new SubProject(DESIGN_SUBPROJECT_ID, PROJECT_ID, DESIGN_SUBPROJECT_NAME,
+                SubProjectStatus.NOT_STARTED, START, DEADLINE);
+        List<SubProjectOverview> subProjects = new ArrayList<>();
+        subProjects.add(new SubProjectOverview(subProject, new ArrayList<>(), 0));
+        when(projectService.getProject(PROJECT_ID))
+                .thenReturn(new Project(PROJECT_ID, MANAGER_ID, PROJECT_NAME, null, START, DEADLINE));
+        when(taskService.getSubProjectOverviews(PROJECT_ID)).thenReturn(subProjects);
+
+        // Act + Assert
+        mockMvc.perform(get(ProjectController.DETAIL_PATH, PROJECT_ID).sessionAttr("userId", MANAGER_ID)
+                        .sessionAttr("userRole", Role.MANAGER))
+                .andExpect(content().string(containsString("href=\"/subprojects/" + DESIGN_SUBPROJECT_ID + "/tasks/new\"")));
+    }
+
 
     /**
      * The empty form page gets an empty project to bind to.
@@ -190,7 +253,7 @@ class ProjectControllerTest {
     // ---------- App shell on the list page (where users land after login) ----------
 
     /**
-     * A manager sees "Medarbejdere" in the sidebar, linking to the employee form.
+     * A manager sees "Medarbejdere" in the sidebar, linking to the employee list.
      */
     @Test
     void list_manager_sidebarShowsEmployeesLink() throws Exception {
@@ -199,7 +262,7 @@ class ProjectControllerTest {
         // Act + Assert
         mockMvc.perform(get(ProjectController.LIST_PATH).sessionAttr("userId", MANAGER_ID)
                         .sessionAttr("userRole", Role.MANAGER))
-                .andExpect(content().string(containsString("href=\"" + UserController.NEW_EMPLOYEE_PATH + "\"")));
+                .andExpect(content().string(containsString("href=\"" + UserController.LIST_EMPLOYEES_PATH + "\"")));
     }
 
     /**
@@ -212,7 +275,7 @@ class ProjectControllerTest {
         // Act + Assert
         mockMvc.perform(get(ProjectController.LIST_PATH).sessionAttr("userId", EMPLOYEE_ID)
                         .sessionAttr("userRole", Role.EMPLOYEE))
-                .andExpect(content().string(not(containsString("href=\"" + UserController.NEW_EMPLOYEE_PATH + "\""))));
+                .andExpect(content().string(not(containsString("href=\"" + UserController.LIST_EMPLOYEES_PATH + "\""))));
     }
 
     // ---------- only managers create projects ----------
@@ -288,10 +351,11 @@ class ProjectControllerTest {
     void detail_existingProject_showsProjectAndSubProjects() throws Exception {
         // Arrange
         Project project = new Project(PROJECT_ID, MANAGER_ID, PROJECT_NAME, PROJECT_DESCRIPTION, START, DEADLINE);
-        List<SubProject> subProjects = List.of(new SubProject(10, PROJECT_ID, DESIGN_SUBPROJECT_NAME,
-                SubProjectStatus.IN_PROGRESS, START, START.plusDays(14)));
+        List<SubProjectOverview> subProjects = new ArrayList<>();
+        subProjects.add(new SubProjectOverview(new SubProject(10, PROJECT_ID, DESIGN_SUBPROJECT_NAME,
+                SubProjectStatus.IN_PROGRESS, START, START.plusDays(14)), new ArrayList<>(), 0));
         when(projectService.getProject(PROJECT_ID)).thenReturn(project);
-        when(subProjectService.getSubProjects(PROJECT_ID)).thenReturn(subProjects);
+        when(taskService.getSubProjectOverviews(PROJECT_ID)).thenReturn(subProjects);
 
         // Act + Assert
         mockMvc.perform(get(ProjectController.DETAIL_PATH, PROJECT_ID).sessionAttr("userId", MANAGER_ID))
@@ -307,7 +371,7 @@ class ProjectControllerTest {
      */
     @Test
     void detail_noSubProjects_showsEmptyText() throws Exception {
-        // Arrange: getSubProjects returns an empty list (the mock's default)
+        // Arrange: getSubProjectOverviews returns an empty list (the mock's default)
         when(projectService.getProject(PROJECT_ID))
                 .thenReturn(new Project(PROJECT_ID, MANAGER_ID, PROJECT_NAME, null, START, DEADLINE));
 
@@ -329,7 +393,7 @@ class ProjectControllerTest {
         mockMvc.perform(get(ProjectController.DETAIL_PATH, 999).sessionAttr("userId", MANAGER_ID))
                 .andExpect(status().isNotFound())
                 .andExpect(view().name("error/404"));
-        verifyNoInteractions(subProjectService);
+        verifyNoInteractions(taskService);
     }
 
     /**
@@ -342,7 +406,7 @@ class ProjectControllerTest {
         // Act + Assert
         mockMvc.perform(get(ProjectController.DETAIL_PATH, PROJECT_ID))
                 .andExpect(redirectedUrl("/login"));
-        verifyNoInteractions(projectService, subProjectService);
+        verifyNoInteractions(projectService, taskService);
     }
 
     /**
