@@ -2,7 +2,17 @@
 <html lang="da" xmlns:th="http://www.thymeleaf.org">
 <head th:replace="~{fragments/layout :: head(${project.name})}"><title>Projekt</title></head>
 <body>
-<div class="app">
+<!--
+  Project page: the subprojects with their tasks, subtasks, hours (US9) and assignees (US13).
+
+  US7 (edit), UI only: a manager opens an edit panel next to the subprojects with
+      ?editProject=true, ?editSubProject=<id> or ?editTask=<id> (tasks and subtasks alike).
+  The panels show the current values, but the update endpoints don't exist yet, so "Gem" is disabled.
+  What's missing sits between
+      <!- - PLACEHOLDER: what · Connect: how - -> ... <!- - /PLACEHOLDER - ->
+  Search for "PLACEHOLDER" to find them all.
+-->
+<div class="app" th:with="isManager=${session.userRole != null and session.userRole.name() == 'MANAGER'}">
     <aside th:replace="~{fragments/page :: sidebar('projects')}"></aside>
     <div class="app__main">
         <header th:replace="~{fragments/page :: topbar(~{::crumbs})}">
@@ -21,94 +31,280 @@
                        th:text="|${#temporals.format(project.startDate, 'dd.MM.yyyy')} – ${#temporals.format(project.deadline, 'dd.MM.yyyy')}|">01.03.2027 – 28.05.2027</p>
                     <p class="page__subtitle" th:if="${project.description}" th:text="${project.description}">Beskrivelse</p>
                 </div>
-                <div class="page__actions"
-                     th:if="${session.userRole != null and session.userRole.name() == 'MANAGER'}">
+                <div class="page__actions" th:if="${isManager}">
+                    <a class="btn" th:href="@{/projects/{id}(id=${project.id},editProject=true)}">Rediger projekt</a>
                     <a class="btn btn--primary" th:href="@{/projects/{id}/subprojects/new(id=${project.id})}">+ Opret delprojekt</a>
                 </div>
             </div>
 
             <th:block th:if="${flash}"><p th:replace="~{fragments/layout :: flash(${flash})}"></p></th:block>
 
-            <!-- US9: hours are computed when the page is shown, so they update by themselves when a task changes -->
-            <div class="stats">
-                <div class="stat">
-                    <span class="stat__label">Samlet estimeret tid</span>
-                    <span class="stat__value" th:text="|${totalHours} timer|">18 timer</span>
-                    <span class="stat__hint">Summen af alle opgaver</span>
-                </div>
-            </div>
-
-            <h2>Delprojekter</h2>
-
-            <p class="text-muted" th:if="${subProjects.isEmpty()}">Ingen delprojekter endnu.</p>
-
-            <div class="item-list" th:unless="${subProjects.isEmpty()}">
-                <section class="card" th:each="sp : ${subProjects}">
-                    <div class="section__head">
-                        <div>
-                            <h3 class="section__title" th:text="${sp.subProject.name}">Fundament</h3>
-                            <p class="item__meta">
-                                <span th:text="|${#temporals.format(sp.subProject.startDate, 'dd.MM.yyyy')} – ${#temporals.format(sp.subProject.deadline, 'dd.MM.yyyy')}|">01.03.2027 – 15.03.2027</span>
-                                · <span class="tag" th:text="${sp.subProject.status.label}">Ikke startet</span>
-                            </p>
-                        </div>
-                        <div class="item__hours">
-                            <span class="item__hours-value" th:text="|${sp.hours} timer|">10 timer</span>
-                            <span class="item__hours-rate">Samlet tid</span>
+            <!-- With an edit panel open, the subprojects get it next to them, as on the Medarbejdere page -->
+            <div th:with="panelOpen=${editProject != null or editSubProject != null or editTask != null}"
+                 th:classappend="${panelOpen} ? 'split'">
+                <div>
+                    <!-- US9: hours are computed when the page is shown, so they update by themselves when a task changes -->
+                    <div class="stats">
+                        <div class="stat">
+                            <span class="stat__label">Samlet estimeret tid</span>
+                            <span class="stat__value" th:text="|${totalHours} timer|">18 timer</span>
+                            <span class="stat__hint">Summen af alle opgaver</span>
                         </div>
                     </div>
 
-                    <p class="text-muted" th:if="${sp.tasks.isEmpty()}">Ingen opgaver endnu.</p>
+                    <h2>Delprojekter</h2>
 
-                    <table class="table" th:unless="${sp.tasks.isEmpty()}">
-                        <thead>
-                        <tr>
-                            <th class="table__head">Opgave</th>
-                            <th class="table__head">Deadline</th>
-                            <th class="table__head">Status</th>
-                            <th class="table__head">Tildelt</th>
-                            <th class="table__head">Timer</th>
-                            <th class="table__head" th:if="${session.userRole != null and session.userRole.name() == 'MANAGER'}"></th>
-                        </tr>
-                        </thead>
-                        <tbody>
-                        <th:block th:each="t : ${sp.tasks}">
-                            <tr>
-                                <td class="table__cell"><strong th:text="${t.task.name}">Støb fundament</strong></td>
-                                <td class="table__cell" th:text="${#temporals.format(t.task.deadline, 'dd.MM.yyyy')}">10.03.2027</td>
-                                <td class="table__cell" th:text="${t.task.status.label}">Ikke startet</td>
-                                <td class="table__cell" th:insert="~{fragments/page :: assignees(${assignees.get(t.task.id)})}"></td>
-                                <td class="table__cell">
-                                    <strong th:text="${t.hours}">6</strong>
-                                    <span class="text-muted" th:unless="${t.subtasks.isEmpty()}">(sum af delopgaver)</span>
-                                </td>
-                                <td class="table__cell" th:if="${session.userRole != null and session.userRole.name() == 'MANAGER'}">
-                                <span class="table__actions">
-                                    <a class="btn btn--small" th:href="@{/tasks/{id}/assignees(id=${t.task.id})}">Tildel</a>
-                                    <a class="btn btn--small" th:href="@{/tasks/{id}/subtasks/new(id=${t.task.id})}">+ Delopgave</a>
-                                </span>
-                                </td>
-                            </tr>
-                            <tr th:each="st : ${t.subtasks}">
-                                <td class="table__cell" th:text="|↳ ${st.name}|">↳ Grav ud</td>
-                                <td class="table__cell" th:text="${#temporals.format(st.deadline, 'dd.MM.yyyy')}">05.03.2027</td>
-                                <td class="table__cell" th:text="${st.status.label}">Ikke startet</td>
-                                <td class="table__cell" th:insert="~{fragments/page :: assignees(${assignees.get(st.id)})}"></td>
-                                <td class="table__cell" th:text="${st.hours}">2</td>
-                                <td class="table__cell" th:if="${session.userRole != null and session.userRole.name() == 'MANAGER'}">
-                                <span class="table__actions">
-                                    <a class="btn btn--small" th:href="@{/tasks/{id}/assignees(id=${st.id})}">Tildel</a>
-                                </span>
-                                </td>
-                            </tr>
-                        </th:block>
-                        </tbody>
-                    </table>
+                    <p class="text-muted" th:if="${subProjects.isEmpty()}">Ingen delprojekter endnu.</p>
 
-                    <p th:if="${session.userRole != null and session.userRole.name() == 'MANAGER'}">
-                        <a class="btn btn--small" th:href="@{/subprojects/{id}/tasks/new(id=${sp.subProject.id})}">+ Opgave</a>
-                    </p>
-                </section>
+                    <div class="item-list" th:unless="${subProjects.isEmpty()}">
+                        <section class="card" th:each="sp : ${subProjects}"
+                                 th:classappend="${editSubProject != null and editSubProject.id == sp.subProject.id} ? 'card--selected'">
+                            <div class="section__head">
+                                <div>
+                                    <h3 class="section__title" th:text="${sp.subProject.name}">Fundament</h3>
+                                    <p class="item__meta">
+                                        <span th:text="|${#temporals.format(sp.subProject.startDate, 'dd.MM.yyyy')} – ${#temporals.format(sp.subProject.deadline, 'dd.MM.yyyy')}|">01.03.2027 – 15.03.2027</span>
+                                        · <span class="tag" th:text="${sp.subProject.status.label}">Ikke startet</span>
+                                    </p>
+                                </div>
+                                <div class="item__hours">
+                                    <span class="item__hours-value" th:text="|${sp.hours} timer|">10 timer</span>
+                                    <span class="item__hours-rate">Samlet tid</span>
+                                </div>
+                            </div>
+
+                            <p class="text-muted" th:if="${sp.tasks.isEmpty()}">Ingen opgaver endnu.</p>
+
+                            <table class="table" th:unless="${sp.tasks.isEmpty()}">
+                                <thead>
+                                <tr>
+                                    <th class="table__head">Opgave</th>
+                                    <th class="table__head">Deadline</th>
+                                    <th class="table__head">Status</th>
+                                    <th class="table__head">Tildelt</th>
+                                    <th class="table__head">Timer</th>
+                                    <th class="table__head" th:if="${isManager}"><span class="visually-hidden">Handlinger</span></th>
+                                </tr>
+                                </thead>
+                                <tbody>
+                                <th:block th:each="t : ${sp.tasks}">
+                                    <tr th:classappend="${editTask != null and editTask.id == t.task.id} ? 'table__row--selected'">
+                                        <!-- A manager opens the edit panel (US7) by clicking the name -->
+                                        <td class="table__cell">
+                                            <strong>
+                                                <a th:if="${isManager}" th:href="@{/projects/{id}(id=${project.id},editTask=${t.task.id})}"
+                                                   title="Rediger opgave" th:text="${t.task.name}">Støb fundament</a>
+                                                <span th:unless="${isManager}" th:text="${t.task.name}">Støb fundament</span>
+                                            </strong>
+                                        </td>
+                                        <td class="table__cell" th:text="${#temporals.format(t.task.deadline, 'dd.MM.yyyy')}">10.03.2027</td>
+                                        <td class="table__cell" th:text="${t.task.status.label}">Ikke startet</td>
+                                        <td class="table__cell" th:insert="~{fragments/page :: assignees(${assignees.get(t.task.id)})}"></td>
+                                        <td class="table__cell">
+                                            <strong th:text="${t.hours}">6</strong>
+                                            <span class="text-muted" th:unless="${t.subtasks.isEmpty()}">(sum af delopgaver)</span>
+                                        </td>
+                                        <td class="table__cell" th:if="${isManager}">
+                                            <span class="table__actions">
+                                                <a class="btn btn--small" th:href="@{/tasks/{id}/assignees(id=${t.task.id})}">Tildel</a>
+                                                <a class="btn btn--small" th:href="@{/tasks/{id}/subtasks/new(id=${t.task.id})}">+ Delopgave</a>
+                                            </span>
+                                        </td>
+                                    </tr>
+                                    <tr th:each="st : ${t.subtasks}"
+                                        th:classappend="${editTask != null and editTask.id == st.id} ? 'table__row--selected'">
+                                        <td class="table__cell">
+                                            <a th:if="${isManager}" th:href="@{/projects/{id}(id=${project.id},editTask=${st.id})}"
+                                               title="Rediger delopgave" th:text="|↳ ${st.name}|">↳ Grav ud</a>
+                                            <span th:unless="${isManager}" th:text="|↳ ${st.name}|">↳ Grav ud</span>
+                                        </td>
+                                        <td class="table__cell" th:text="${#temporals.format(st.deadline, 'dd.MM.yyyy')}">05.03.2027</td>
+                                        <td class="table__cell" th:text="${st.status.label}">Ikke startet</td>
+                                        <td class="table__cell" th:insert="~{fragments/page :: assignees(${assignees.get(st.id)})}"></td>
+                                        <td class="table__cell" th:text="${st.hours}">2</td>
+                                        <td class="table__cell" th:if="${isManager}">
+                                            <span class="table__actions">
+                                                <a class="btn btn--small" th:href="@{/tasks/{id}/assignees(id=${st.id})}">Tildel</a>
+                                            </span>
+                                        </td>
+                                    </tr>
+                                </th:block>
+                                </tbody>
+                            </table>
+
+                            <!-- The subproject's own actions, together under its tasks -->
+                            <p th:if="${isManager}">
+                                <a class="btn btn--small" th:href="@{/subprojects/{id}/tasks/new(id=${sp.subProject.id})}">+ Opgave</a>
+                                <a class="btn btn--small" th:href="@{/projects/{id}(id=${project.id},editSubProject=${sp.subProject.id})}">Rediger delprojekt</a>
+                            </p>
+                        </section>
+                    </div>
+                </div>
+
+                <!-- US7 edit panel: the project. Open with ?editProject=true -->
+                <aside class="card panel" th:if="${editProject != null}" aria-labelledby="edit-project-title">
+                    <div class="panel__head">
+                        <h2 class="panel__title" id="edit-project-title">Rediger projekt</h2>
+                        <a class="btn btn--small" th:href="@{/projects/{id}(id=${project.id})}" aria-label="Luk panel">✕</a>
+                    </div>
+
+                    <form class="form" method="post" th:action="@{/projects/{id}/update(id=${editProject.id})}">
+                        <div class="panel__group">
+                            <h3 class="panel__group-title">Projekt</h3>
+                            <div class="form__field">
+                                <label class="form__label" for="edit-project-name">Navn <span class="form__required">*</span></label>
+                                <input class="form__input" id="edit-project-name" type="text" name="name"
+                                       th:value="${editProject.name}" required maxlength="100">
+                            </div>
+                            <div class="form__field">
+                                <label class="form__label" for="edit-project-start">Startdato <span class="form__required">*</span></label>
+                                <input class="form__input" id="edit-project-start" type="date" name="startDate"
+                                       th:value="${editProject.startDate}" required>
+                            </div>
+                            <div class="form__field">
+                                <label class="form__label" for="edit-project-deadline">Deadline <span class="form__required">*</span></label>
+                                <input class="form__input" id="edit-project-deadline" type="date" name="deadline"
+                                       th:value="${editProject.deadline}" required aria-describedby="edit-project-hint">
+                                <p class="form__hint" id="edit-project-hint">Deadline skal ligge efter startdatoen, og delprojekterne skal stadig ligge inden for perioden.</p>
+                            </div>
+                            <div class="form__field">
+                                <label class="form__label" for="edit-project-description">Beskrivelse</label>
+                                <textarea class="form__input form__input--textarea" id="edit-project-description" name="description"
+                                          maxlength="1000" th:text="${editProject.description}"></textarea>
+                            </div>
+                        </div>
+
+                        <div class="form__actions panel__actions">
+                            <span class="panel__buttons">
+                                <a class="btn" th:href="@{/projects/{id}(id=${project.id})}">Annuller</a>
+                                <!-- PLACEHOLDER: update endpoint (US7) · Connect: POST /projects/{id}/update with name, description,
+                                     startDate and deadline; same validation as creating (deadline after start date, subprojects
+                                     still inside the period), then redirect to the project page with a flash. Remove disabled -->
+                                <button class="btn btn--primary" type="submit" disabled title="Kommer med US7">Gem</button>
+                                <!-- /PLACEHOLDER -->
+                            </span>
+                        </div>
+                    </form>
+                </aside>
+
+                <!-- US7 edit panel: a subproject. Open with ?editSubProject=<id> -->
+                <aside class="card panel" th:if="${editSubProject != null}" aria-labelledby="edit-subproject-title">
+                    <div class="panel__head">
+                        <h2 class="panel__title" id="edit-subproject-title" th:text="|Rediger: ${editSubProject.name}|">Rediger: Fundament</h2>
+                        <a class="btn btn--small" th:href="@{/projects/{id}(id=${project.id})}" aria-label="Luk panel">✕</a>
+                    </div>
+
+                    <form class="form" method="post" th:action="@{/subprojects/{id}/update(id=${editSubProject.id})}">
+                        <div class="panel__group">
+                            <h3 class="panel__group-title">Delprojekt</h3>
+                            <p class="panel__fact"><span class="form__label">Projekt</span> <span th:text="${project.name}">Nyt parcelhus</span></p>
+                            <div class="form__field">
+                                <label class="form__label" for="edit-subproject-name">Navn <span class="form__required">*</span></label>
+                                <input class="form__input" id="edit-subproject-name" type="text" name="name"
+                                       th:value="${editSubProject.name}" required maxlength="100">
+                            </div>
+                            <div class="form__field">
+                                <label class="form__label" for="edit-subproject-status">Status</label>
+                                <select class="form__input" id="edit-subproject-status" name="status">
+                                    <option th:each="s : ${statuses}" th:value="${s}" th:text="${s.label}"
+                                            th:selected="${s == editSubProject.status}">Ikke startet</option>
+                                </select>
+                            </div>
+                            <div class="form__field">
+                                <label class="form__label" for="edit-subproject-start">Startdato <span class="form__required">*</span></label>
+                                <input class="form__input" id="edit-subproject-start" type="date" name="startDate"
+                                       th:value="${editSubProject.startDate}" required
+                                       th:min="${project.startDate}" th:max="${project.deadline}">
+                            </div>
+                            <div class="form__field">
+                                <label class="form__label" for="edit-subproject-deadline">Deadline <span class="form__required">*</span></label>
+                                <input class="form__input" id="edit-subproject-deadline" type="date" name="deadline"
+                                       th:value="${editSubProject.deadline}" required
+                                       th:min="${project.startDate}" th:max="${project.deadline}" aria-describedby="edit-subproject-hint">
+                                <p class="form__hint" id="edit-subproject-hint"
+                                   th:text="|Projektets periode: ${#temporals.format(project.startDate, 'dd.MM.yyyy')} – ${#temporals.format(project.deadline, 'dd.MM.yyyy')}|">
+                                    Projektets periode: 01.03.2027 – 28.05.2027</p>
+                            </div>
+                        </div>
+
+                        <div class="form__actions panel__actions">
+                            <span class="panel__buttons">
+                                <a class="btn" th:href="@{/projects/{id}(id=${project.id})}">Annuller</a>
+                                <!-- PLACEHOLDER: update endpoint (US7) · Connect: POST /subprojects/{id}/update with name, status,
+                                     startDate and deadline; same validation as creating (inside the project's period, deadline after
+                                     start date, tasks still inside), then redirect to the project page with a flash. Remove disabled -->
+                                <button class="btn btn--primary" type="submit" disabled title="Kommer med US7">Gem</button>
+                                <!-- /PLACEHOLDER -->
+                            </span>
+                        </div>
+                    </form>
+                </aside>
+
+                <!-- US7 edit panel: a task or subtask. Open with ?editTask=<id> -->
+                <aside class="card panel" th:if="${editTask != null}" aria-labelledby="edit-task-title"
+                       th:with="isSubtask=${editTaskParent != null}, latest=${editTaskParent != null ? editTaskParent.deadline : editTaskSubProject.deadline}">
+                    <div class="panel__head">
+                        <h2 class="panel__title" id="edit-task-title" th:text="|Rediger: ${editTask.name}|">Rediger: Støb fundament</h2>
+                        <a class="btn btn--small" th:href="@{/projects/{id}(id=${project.id})}" aria-label="Luk panel">✕</a>
+                    </div>
+
+                    <form class="form" method="post" th:action="@{/tasks/{id}/update(id=${editTask.id})}">
+                        <div class="panel__group">
+                            <h3 class="panel__group-title" th:text="${isSubtask} ? 'Delopgave' : 'Opgave'">Opgave</h3>
+                            <p class="panel__fact"><span class="form__label">Delprojekt</span>
+                                <span th:text="${editTaskSubProject.name}">Fundament</span></p>
+                            <p class="panel__fact" th:if="${isSubtask}"><span class="form__label">Delopgave af</span>
+                                <span th:text="${editTaskParent.name}">Støb fundament</span></p>
+                            <div class="form__field">
+                                <label class="form__label" for="edit-task-name">Navn <span class="form__required">*</span></label>
+                                <input class="form__input" id="edit-task-name" type="text" name="name"
+                                       th:value="${editTask.name}" required maxlength="100">
+                            </div>
+                            <div class="form__field">
+                                <label class="form__label" for="edit-task-hours">Estimerede timer <span class="form__required">*</span></label>
+                                <input class="form__input" id="edit-task-hours" type="number" name="hours"
+                                       th:value="${editTask.hours}" required min="0" step="1" aria-describedby="edit-task-hours-hint">
+                                <p class="form__hint" id="edit-task-hours-hint">Hele timer. Samlet tid på projektet opdateres af sig selv.</p>
+                            </div>
+                            <div class="form__field">
+                                <label class="form__label" for="edit-task-deadline">Deadline <span class="form__required">*</span></label>
+                                <input class="form__input" id="edit-task-deadline" type="date" name="deadline"
+                                       th:value="${editTask.deadline}" required
+                                       th:min="${editTaskSubProject.startDate}" th:max="${latest}" aria-describedby="edit-task-deadline-hint">
+                                <p class="form__hint" id="edit-task-deadline-hint">
+                                    <span th:if="${isSubtask}"
+                                          th:text="|Senest opgavens deadline: ${#temporals.format(latest, 'dd.MM.yyyy')}|">Senest opgavens deadline: 10.03.2027</span>
+                                    <span th:unless="${isSubtask}"
+                                          th:text="|Delprojektets periode: ${#temporals.format(editTaskSubProject.startDate, 'dd.MM.yyyy')} – ${#temporals.format(latest, 'dd.MM.yyyy')}|">Delprojektets periode: 01.03.2027 – 15.03.2027</span>
+                                </p>
+                            </div>
+                            <div class="form__field">
+                                <label class="form__label" for="edit-task-status">Status</label>
+                                <select class="form__input" id="edit-task-status" name="status">
+                                    <option th:each="s : ${statuses}" th:value="${s}" th:text="${s.label}"
+                                            th:selected="${s == editTask.status}">Ikke startet</option>
+                                </select>
+                            </div>
+                            <div class="form__field">
+                                <label class="form__label" for="edit-task-description">Beskrivelse</label>
+                                <textarea class="form__input form__input--textarea" id="edit-task-description" name="description"
+                                          maxlength="1000" th:text="${editTask.description}"></textarea>
+                            </div>
+                        </div>
+
+                        <div class="form__actions panel__actions">
+                            <span class="panel__buttons">
+                                <a class="btn" th:href="@{/projects/{id}(id=${project.id})}">Annuller</a>
+                                <!-- PLACEHOLDER: update endpoint (US7) · Connect: POST /tasks/{id}/update with name, description,
+                                     hours, deadline and status; same validation as creating (cleanAndValidate, requireDeadlineInside,
+                                     and for a subtask not after the parent's deadline), then redirect to the project page with a flash.
+                                     Remove disabled -->
+                                <button class="btn btn--primary" type="submit" disabled title="Kommer med US7">Gem</button>
+                                <!-- /PLACEHOLDER -->
+                            </span>
+                        </div>
+                    </form>
+                </aside>
             </div>
         </main>
         <footer th:replace="~{fragments/layout :: footer}"></footer>
