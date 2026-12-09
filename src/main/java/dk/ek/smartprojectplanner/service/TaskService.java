@@ -2,18 +2,33 @@ package dk.ek.smartprojectplanner.service;
 
 import dk.ek.smartprojectplanner.exception.InvalidInputException;
 import dk.ek.smartprojectplanner.exception.NotFoundException;
+import dk.ek.smartprojectplanner.model.EmployeeSummary;
+import dk.ek.smartprojectplanner.model.Project;
 import dk.ek.smartprojectplanner.model.Role;
 import dk.ek.smartprojectplanner.model.SubProject;
+import dk.ek.smartprojectplanner.model.SubProjectOverview;
 import dk.ek.smartprojectplanner.model.SubProjectStatus;
 import dk.ek.smartprojectplanner.model.Task;
+import dk.ek.smartprojectplanner.model.TaskOverview;
 import dk.ek.smartprojectplanner.repository.SubProjectRepository;
+import dk.ek.smartprojectplanner.repository.TaskAssignmentRepository;
 import dk.ek.smartprojectplanner.repository.TaskRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
-/** Rules for creating tasks and subtasks with estimated hours, and for the hours a task counts as. */
+/**
+ * Rules for creating tasks and subtasks with estimated hours, for the hours a task counts as,
+ * and for assigning employees to tasks.
+ */
 @Service
 public class TaskService {
 
@@ -31,23 +46,28 @@ public class TaskService {
     static final String TASK_NOT_FOUND = "Opgaven findes ikke.";
     static final String PARENT_IS_SUBTASK = "En delopgave kan ikke have sine egne delopgaver.";
     static final String DEADLINE_AFTER_PARENT_TASK = "Deadline må ikke ligge efter opgavens deadline.";
+    static final String SUBTASK_AFTER_NEW_DEADLINE = "Delopgaven '%s' har en senere deadline. Ret den først.";
+    static final String ASSIGNEE_NOT_EMPLOYEE = "Vælg kun medarbejdere fra listen.";
 
     private final TaskRepository taskRepository;
     private final SubProjectRepository subProjectRepository;
     private final UserService userService;
+    private final TaskAssignmentRepository taskAssignmentRepository;
 
     /**
      * Creates the service with what it needs.
      *
      * @param taskRepository       the SQL for tasks
      * @param subProjectRepository finds the subproject a task belongs to
-     * @param userService          owns the "only managers" rule, reused here
+     * @param userService              owns the "only managers" rule and the list of employees, reused here
+     * @param taskAssignmentRepository the SQL for which employees are assigned to which tasks
      */
     public TaskService(TaskRepository taskRepository, SubProjectRepository subProjectRepository,
-                       UserService userService) {
+                       UserService userService, TaskAssignmentRepository taskAssignmentRepository) {
         this.taskRepository = taskRepository;
         this.subProjectRepository = subProjectRepository;
         this.userService = userService;
+        this.taskAssignmentRepository = taskAssignmentRepository;
     }
 
     /**
@@ -100,6 +120,60 @@ public class TaskService {
         Task task = new Task(null, subProjectId, null, cleaned.getName(), cleaned.getDescription(),
                 cleaned.getHours(), cleaned.getDeadline(), SubProjectStatus.NOT_STARTED);
         return taskRepository.save(task);
+    }
+
+    /**
+     * Updates a task or subtask. Only managers may do this. The same rules apply as when creating one.
+     * A task with subtasks sends no hours, because its hours are their sum: then its stored hours are kept.
+     *
+     * @param editorRole the logged-in user's role; checked first
+     * @param id         the task's id, from the URL
+     * @param form       the new values from the form
+     * @throws dk.ek.smartprojectplanner.exception.ForbiddenException if the user isn't a manager; nothing is saved
+     * @throws NotFoundException     if no task has that id; nothing is saved
+     * @throws InvalidInputException if a rule is broken; nothing is saved
+     */
+    public void update(Role editorRole, int id, Task form) {
+        // 0. Only managers may update tasks. Checked first, so nothing else happens if not
+        requireCanCreate(editorRole);
+
+        // 1. the task must exist
+        Task existing = getTask(id);
+        List<Task> subtasks = taskRepository.findByParentTaskId(id);
+
+        // 2. a task with subtasks sends no hours (they are the subtasks' sum), so its stored hours are kept
+        if (form.getHours() == null && !subtasks.isEmpty()) {
+            form.setHours(existing.getHours());
+        }
+
+        // 3. clean and validate the input on its own
+        Task cleaned = cleanAndValidate(form);
+
+        // 4. id, subproject and parent never come from the form; status from the form, else the old one
+        cleaned.setId(id);
+        cleaned.setSubProjectId(existing.getSubProjectId());
+        cleaned.setParentTaskId(existing.getParentTaskId());
+        cleaned.setStatus(form.getStatus() != null ? form.getStatus() : existing.getStatus());
+
+        // 5. the deadline must lie inside the subproject's period
+        requireDeadlineInside(getSubProject(existing.getSubProjectId()), cleaned.getDeadline());
+
+        // 6. a subtask must fit its task; a task must still fit its subtasks
+        if (existing.getParentTaskId() != null) {
+            Task parent = getTask(existing.getParentTaskId());
+            if (cleaned.getDeadline().isAfter(parent.getDeadline())) {
+                throw new InvalidInputException(DEADLINE_AFTER_PARENT_TASK);
+            }
+        } else {
+            for (Task subtask : subtasks) {
+                if (subtask.getDeadline().isAfter(cleaned.getDeadline())) {
+                    throw new InvalidInputException(SUBTASK_AFTER_NEW_DEADLINE.formatted(subtask.getName()));
+                }
+            }
+        }
+
+        // 7. save
+        taskRepository.update(cleaned);
     }
 
     /**
@@ -157,7 +231,17 @@ public class TaskService {
      * @return the effective hours
      */
     public int getEffectiveHours(Task task) {
-        List<Task> subtasks = getSubtasks(task);
+        return getEffectiveHours(task, getSubtasks(task));
+    }
+
+    /**
+     * Same rule as {@link #getEffectiveHours(Task)}, for when the subtasks are already fetched.
+     *
+     * @param task     the task
+     * @param subtasks the task's subtasks; an empty list if it has none
+     * @return the effective hours
+     */
+    public int getEffectiveHours(Task task, List<Task> subtasks) {
         if (subtasks.isEmpty()) {
             return task.getHours();
         }
@@ -166,6 +250,171 @@ public class TaskService {
             sum += subtask.getHours();
         }
         return sum;
+    }
+
+    // ---------- US9: total estimated time ----------
+
+    /**
+     * Finds the tasks in a subproject, without their subtasks (those belong under each task).
+     *
+     * @param subProjectId the subproject's id
+     * @return the tasks, earliest deadline first; an empty list if there are none
+     */
+    public List<Task> getTasks(int subProjectId) {
+        List<Task> tasks = new ArrayList<>();
+        for (Task task : taskRepository.findBySubProjectId(subProjectId)) {
+            if (task.getParentTaskId() == null) {
+                tasks.add(task);
+            }
+        }
+        return tasks;
+    }
+
+    /**
+     * Builds a task with its subtasks and the hours it counts as.
+     *
+     * @param task the task
+     * @return the task's overview
+     */
+    public TaskOverview getTaskOverview(Task task) {
+        List<Task> subtasks = getSubtasks(task);
+        return new TaskOverview(task, subtasks, getEffectiveHours(task, subtasks));
+    }
+
+    /**
+     * Builds every subproject in a project with its tasks and total hours.
+     * A subproject's hours are the sum of its tasks' hours, so nothing is stored twice.
+     *
+     * @param projectId the project's id
+     * @return the subprojects, earliest deadline first; an empty list if there are none
+     */
+    public List<SubProjectOverview> getSubProjectOverviews(int projectId) {
+        List<SubProjectOverview> overviews = new ArrayList<>();
+        for (SubProject subProject : subProjectRepository.findSubProjectByProjectId(projectId)) {
+            List<TaskOverview> tasks = new ArrayList<>();
+            int hours = 0;
+            for (Task task : getTasks(subProject.getId())) {
+                TaskOverview taskOverview = getTaskOverview(task);
+                tasks.add(taskOverview);
+                hours = hours + taskOverview.getHours();
+            }
+            overviews.add(new SubProjectOverview(subProject, tasks, hours));
+        }
+        return overviews;
+    }
+
+    /**
+     * The project's total hours: the sum of its subprojects' hours.
+     *
+     * @param subProjects the project's subprojects, from {@link #getSubProjectOverviews(int)}
+     * @return the total hours; 0 if there are no subprojects
+     */
+    public int getTotalHours(List<SubProjectOverview> subProjects) {
+        int total = 0;
+        for (SubProjectOverview subProject : subProjects) {
+            total = total + subProject.getHours();
+        }
+        return total;
+    }
+
+    /**
+     * The total hours of each project, for the dashboard.
+     *
+     * @param projects the projects
+     * @return a map from project id to its total hours
+     */
+    public Map<Integer, Integer> getHoursPerProject(List<Project> projects) {
+        Map<Integer, Integer> hoursPerProject = new HashMap<>();
+        for (Project project : projects) {
+            hoursPerProject.put(project.getId(), getTotalHours(getSubProjectOverviews(project.getId())));
+        }
+        return hoursPerProject;
+    }
+
+    // ---------- US13: assign employees to tasks ----------
+
+    /**
+     * Lists the employees a manager can assign to a task. Only managers may see it.
+     *
+     * @param role the logged-in user's role; may be null
+     * @return the employees, sorted by name
+     * @throws dk.ek.smartprojectplanner.exception.ForbiddenException if the role isn't MANAGER
+     */
+    public List<EmployeeSummary> getAssignableEmployees(Role role) {
+        requireCanCreate(role);
+        return userService.getAssignableEmployees();
+    }
+
+    /**
+     * Finds who is assigned to one task or subtask, e.g. to tick their boxes on the assignment form.
+     *
+     * @param taskId the task's id
+     * @return the assignees, sorted by name; an empty list if nobody is assigned
+     */
+    public List<EmployeeSummary> getAssignees(int taskId) {
+        return taskAssignmentRepository.findAssignees(List.of(taskId)).getOrDefault(taskId, List.of());
+    }
+
+    /**
+     * Finds the assignees of every task and subtask on the project page, in one query.
+     *
+     * @param subProjects the project's subprojects, from {@link #getSubProjectOverviews(int)}
+     * @return each task's assignees by task id; a task with no assignees is not in the map
+     */
+    public Map<Integer, List<EmployeeSummary>> getAssigneesByTaskId(List<SubProjectOverview> subProjects) {
+        List<Integer> taskIds = new ArrayList<>();
+        for (SubProjectOverview subProject : subProjects) {
+            for (TaskOverview task : subProject.getTasks()) {
+                taskIds.add(task.getTask().getId());
+                for (Task subtask : task.getSubtasks()) {
+                    taskIds.add(subtask.getId());
+                }
+            }
+        }
+        return taskAssignmentRepository.findAssignees(taskIds);
+    }
+
+    /**
+     * Sets who is assigned to a task or subtask: the chosen employees replace the ones assigned before.
+     * Only managers may do this. Runs in one transaction, so the old assignees are never removed
+     * without the new ones being saved.
+     *
+     * @param role    the logged-in user's role; checked first
+     * @param taskId  the task or subtask, from the URL
+     * @param userIds the chosen employees' ids; null or empty removes everyone
+     * @throws dk.ek.smartprojectplanner.exception.ForbiddenException if the role isn't MANAGER; nothing is checked or saved
+     * @throws NotFoundException     if the task doesn't exist; nothing is saved
+     * @throws InvalidInputException if an id isn't an employee; nothing is saved
+     */
+    @Transactional
+    public void assignEmployees(Role role, int taskId, List<Integer> userIds) {
+        // 0. Only managers may assign. Checked first, so nothing else happens if not
+        requireCanCreate(role);
+
+        // 1. the task or subtask must exist
+        getTask(taskId);
+
+        // 2. clean: no selection means nobody; skip empty entries and duplicates, keep the order
+        Set<Integer> cleanedIds = new LinkedHashSet<>();
+        if (userIds != null) {
+            for (Integer userId : userIds) {
+                if (userId != null) {
+                    cleanedIds.add(userId);
+                }
+            }
+        }
+
+        // 3. every id must be an employee from the list the form shows (not a manager, not an unknown id)
+        Set<Integer> employeeIds = new HashSet<>();
+        for (EmployeeSummary employee : userService.getAssignableEmployees()) {
+            employeeIds.add(employee.getId());
+        }
+        if (!employeeIds.containsAll(cleanedIds)) {
+            throw new InvalidInputException(ASSIGNEE_NOT_EMPLOYEE);
+        }
+
+        // 4. save: replace the old assignees with the new ones
+        taskAssignmentRepository.replaceAssignees(taskId, new ArrayList<>(cleanedIds));
     }
 
     /**
