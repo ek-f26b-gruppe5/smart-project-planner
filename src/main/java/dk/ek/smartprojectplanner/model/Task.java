@@ -3,8 +3,6 @@ package dk.ek.smartprojectplanner.model;
 import org.springframework.format.annotation.DateTimeFormat;
 
 import java.time.LocalDate;
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * A task in a subproject, with its estimated hours.
@@ -18,7 +16,6 @@ public class Task {
     private String name;
     private String description;
     private Integer hours;
-    private List<Integer> userIds = new ArrayList<>();
 
     @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)   // <input type="date"> sends 2027-03-10
     private LocalDate deadline;
@@ -69,6 +66,4 @@ public class Task {
     public void setDeadline(LocalDate deadline) { this.deadline = deadline; }
     public SubProjectStatus getStatus() { return status; }
     public void setStatus(SubProjectStatus status) { this.status = status; }
-    public List<Integer> getUserIds() { return userIds; }
-    public void setUserIds(List<Integer> userIds) { this.userIds = userIds; }
 }

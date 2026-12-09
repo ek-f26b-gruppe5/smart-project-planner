@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="da" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Tildel medarbejdere')}"><title>Tildel medarbejdere</title></head>
+<body>
+<div class="app">
+    <aside th:replace="~{fragments/page :: sidebar('projects')}"></aside>
+    <div class="app__main">
+        <header th:replace="~{fragments/page :: topbar(~{::crumbs})}">
+            <nav th:fragment="crumbs" aria-label="Brødkrummer">
+                <ol class="crumbs">
+                    <li><a class="crumbs__link" th:href="@{/projects/{id}(id=${projectId})}">Projekt</a></li>
+                    <li><span th:text="${task.name}">Skitser af checkout-flow</span></li>
+                    <li><span class="crumbs__current" aria-current="page">Tildel medarbejdere</span></li>
+                </ol>
+            </nav>
+        </header>
+        <main class="app__content page">
+            <div class="page__head">
+                <h1 class="page__title">Tildel medarbejdere</h1>
+            </div>
+
+            <p class="text-muted"
+               th:text="|${task.parentTaskId == null ? 'Opgave' : 'Delopgave'}: ${task.name} (deadline ${#temporals.format(task.deadline, 'dd.MM.yyyy')})|">
+                Opgave: Skitser af checkout-flow (deadline 10.03.2027)</p>
+
+            <!-- US13: the ticked employees replace the ones assigned before; no ticks removes everyone -->
+            <form class="card form" method="post" th:action="@{/tasks/{id}/assignees(id=${task.id})}">
+                <th:block th:if="${error}"><p th:replace="~{fragments/layout :: error(${error})}"></p></th:block>
+
+                <div class="form__field" role="group" aria-labelledby="assign-employees-title">
+                    <span class="form__label" id="assign-employees-title">Medarbejdere</span>
+
+                    <p class="text-muted" th:if="${employees.isEmpty()}">Der er ingen medarbejdere endnu.</p>
+
+                    <label class="check" th:each="e : ${employees}">
+                        <input type="checkbox" name="userIds" th:value="${e.id}"
+                               th:checked="${#lists.contains(assignedIds, e.id)}">
+                        <span class="person">
+                            <span class="avatar" aria-hidden="true" th:text="${e.initials}">MM</span>
+                            <span th:text="${e.name}">Mads Medarbejder</span>
+                        </span>
+                    </label>
+
+                    <p class="form__hint">Fjern fluebenet for at fjerne en medarbejder fra opgaven.</p>
+                </div>
+
+                <div class="form__actions">
+                    <a class="btn" th:href="@{/projects/{id}(id=${projectId})}">Tilbage</a>
+                    <button class="btn btn--primary" type="submit">Gem</button>
+                </div>
+            </form>
+        </main>
+        <footer th:replace="~{fragments/layout :: footer}"></footer>
+    </div>
+</div>
+</body>
+</html>
