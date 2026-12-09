@@ -3,6 +3,7 @@ package dk.ek.smartprojectplanner.service;
 import dk.ek.smartprojectplanner.exception.ForbiddenException;
 import dk.ek.smartprojectplanner.exception.InvalidInputException;
 import dk.ek.smartprojectplanner.exception.NotFoundException;
+import dk.ek.smartprojectplanner.model.EmployeeSummary;
 import dk.ek.smartprojectplanner.model.Project;
 import dk.ek.smartprojectplanner.model.Role;
 import dk.ek.smartprojectplanner.model.SubProject;
@@ -11,6 +12,7 @@ import dk.ek.smartprojectplanner.model.SubProjectStatus;
 import dk.ek.smartprojectplanner.model.Task;
 import dk.ek.smartprojectplanner.model.TaskOverview;
 import dk.ek.smartprojectplanner.repository.SubProjectRepository;
+import dk.ek.smartprojectplanner.repository.TaskAssignmentRepository;
 import dk.ek.smartprojectplanner.repository.TaskRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -24,6 +26,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -56,6 +59,9 @@ class TaskServiceTest {
     @Mock
     private UserService userService;   // owns the "only managers" rule; does nothing unless told to throw
 
+    @Mock
+    private TaskAssignmentRepository taskAssignmentRepository;
+
     @InjectMocks
     private TaskService taskService;
 
@@ -73,60 +79,6 @@ class TaskServiceTest {
         form.setHours(12);
         form.setDeadline(INSIDE);
         return form;
-    }
-
-    /**
-     * Test for duplicated ids
-     */
-    @Test
-    void create_assignsMultipleUsers_andDeduplicatesIds() {
-        givenSubProjectExists();
-        when(taskRepository.save(any(Task.class))).thenReturn(201);
-
-        Task form = validForm();
-        form.setUserIds(List.of(2, 5, 2));
-
-        int createdId = taskService.create(Role.MANAGER, DESIGN_SUBPROJECT_ID, form);
-
-        assertEquals(201, createdId);
-        verify(taskRepository).save(argThat(t ->
-                NEW_TASK_NAME.equals(t.getName()) &&
-                        t.getSubProjectId() == DESIGN_SUBPROJECT_ID &&
-                        t.getParentTaskId() == null &&
-                        t.getStatus() == SubProjectStatus.NOT_STARTED
-        ));
-        verify(taskRepository).saveTaskUsers(201, List.of(2, 5));
-    }
-
-    /**
-     * Test if user id can be null
-     */
-    @Test
-    void create_allowsNullOrEmptyUserIds() {
-        givenSubProjectExists();
-        when(taskRepository.save(any(Task.class))).thenReturn(202);
-
-        Task form = validForm();
-        form.setUserIds(null);
-
-        int createdId = taskService.create(Role.MANAGER, DESIGN_SUBPROJECT_ID, form);
-
-        assertEquals(202, createdId);
-        verify(taskRepository).saveTaskUsers(202, List.of());
-    }
-
-    /**
-     * Testing with User Id being 0 and not allowed
-     */
-    @Test
-    void create_throwsWhenUserIdIsZeroOrNegative() {
-        Task form = validForm();
-        form.setUserIds(List.of(3, 0));
-
-        assertThrows(InvalidInputException.class,
-                () -> taskService.create(Role.MANAGER, DESIGN_SUBPROJECT_ID, form));
-
-        verifyNoInteractions(taskRepository);
     }
 
     // ---------- valid input ----------
@@ -378,6 +330,220 @@ class TaskServiceTest {
         Task form = validForm();
         form.setDeadline(BEFORE_PARENT_DEADLINE);
         return form;
+    }
+
+    // ---------- update ----------
+
+    private static final int EDIT_TASK_ID = 5;
+    private static final int EDIT_SUBTASK_ID = 6;
+
+    /** Task 5 exists in the design subproject: a task (no parent), 8 hours, in progress. */
+    private void givenTaskToEditExists() {
+        Task task = new Task(EDIT_TASK_ID, DESIGN_SUBPROJECT_ID, null, SKETCH_TASK_NAME, null, 8, INSIDE,
+                SubProjectStatus.IN_PROGRESS);
+        when(taskRepository.findById(EDIT_TASK_ID)).thenReturn(Optional.of(task));
+    }
+
+    /** Subtask 6 of task 1 exists, and so does task 1 (deadline 10.03) and the design subproject. */
+    private void givenSubtaskToEditExists() {
+        Task subtask = new Task(EDIT_SUBTASK_ID, DESIGN_SUBPROJECT_ID, PARENT_TASK_ID, NEW_TASK_NAME, null, 4,
+                BEFORE_PARENT_DEADLINE, SubProjectStatus.NOT_STARTED);
+        when(taskRepository.findById(EDIT_SUBTASK_ID)).thenReturn(Optional.of(subtask));
+        givenParentTaskExists();
+    }
+
+    /** Task 5 has one subtask with the given deadline. */
+    private void givenTaskHasSubtaskWithDeadline(LocalDate deadline) {
+        Task subtask = new Task(EDIT_SUBTASK_ID, DESIGN_SUBPROJECT_ID, EDIT_TASK_ID, NEW_TASK_NAME, null, 4,
+                deadline, SubProjectStatus.NOT_STARTED);
+        when(taskRepository.findByParentTaskId(EDIT_TASK_ID)).thenReturn(List.of(subtask));
+    }
+
+    /**
+     * An employee tries to update a task → ForbiddenException, and the repository is never touched.
+     */
+    @Test
+    void update_editorIsEmployee_throwsForbiddenAndUpdatesNothing() {
+        // Arrange
+        doThrow(new ForbiddenException(UserService.ACCESS_DENIED)).when(userService).requireManager(Role.EMPLOYEE);
+
+        // Act + Assert
+        assertThrows(ForbiddenException.class, () -> taskService.update(Role.EMPLOYEE, EDIT_TASK_ID, validForm()));
+        verifyNoInteractions(taskRepository);
+    }
+
+    /**
+     * An id no task has → NotFoundException (the 404 page), and nothing is updated.
+     */
+    @Test
+    void update_unknownId_throwsNotFoundAndUpdatesNothing() {
+        // Arrange
+        when(taskRepository.findById(9999)).thenReturn(Optional.empty());
+
+        // Act + Assert
+        assertThrows(NotFoundException.class, () -> taskService.update(Role.MANAGER, 9999, validForm()));
+        verify(taskRepository, never()).update(any());
+    }
+
+    /**
+     * Valid input → trimmed and updated with the chosen status. Id, subproject and parent are kept,
+     * even if the form holds others.
+     */
+    @Test
+    void update_validTask_trimsAndKeepsIdSubProjectAndParent() {
+        // Arrange
+        givenTaskToEditExists();
+        givenSubProjectExists();
+        Task form = validForm();
+        form.setName("  Nyt navn ");
+        form.setStatus(SubProjectStatus.DONE);
+        form.setId(9999);
+        form.setSubProjectId(9999);
+        form.setParentTaskId(9999);
+
+        // Act
+        taskService.update(Role.MANAGER, EDIT_TASK_ID, form);
+
+        // Assert
+        ArgumentCaptor<Task> captor = ArgumentCaptor.forClass(Task.class);
+        verify(taskRepository).update(captor.capture());
+        Task updated = captor.getValue();
+        assertEquals(EDIT_TASK_ID, updated.getId());
+        assertEquals(DESIGN_SUBPROJECT_ID, updated.getSubProjectId());
+        assertNull(updated.getParentTaskId());
+        assertEquals("Nyt navn", updated.getName());
+        assertEquals(12, updated.getHours());
+        assertEquals(INSIDE, updated.getDeadline());
+        assertEquals(SubProjectStatus.DONE, updated.getStatus());
+    }
+
+    /**
+     * No status in the form → the old status is kept, not reset to NOT_STARTED.
+     */
+    @Test
+    void update_noStatus_keepsOldStatus() {
+        // Arrange
+        givenTaskToEditExists();
+        givenSubProjectExists();
+
+        // Act
+        taskService.update(Role.MANAGER, EDIT_TASK_ID, validForm());
+
+        // Assert
+        ArgumentCaptor<Task> updated = ArgumentCaptor.forClass(Task.class);
+        verify(taskRepository).update(updated.capture());
+        assertEquals(SubProjectStatus.IN_PROGRESS, updated.getValue().getStatus());
+    }
+
+    /**
+     * The rules from create also apply here: a deadline one day after the subproject's → rejected, and nothing updated.
+     */
+    @Test
+    void update_deadlineOneDayAfterSubProject_throwsAndUpdatesNothing() {
+        // Arrange
+        givenTaskToEditExists();
+        givenSubProjectExists();
+        Task form = validForm();
+        form.setDeadline(SUB_DEADLINE.plusDays(1));
+
+        // Act + Assert
+        InvalidInputException e = assertThrows(InvalidInputException.class,
+                () -> taskService.update(Role.MANAGER, EDIT_TASK_ID, form));
+        assertEquals(TaskService.DEADLINE_OUTSIDE_SUB_PROJECT, e.getMessage());
+        verify(taskRepository, never()).update(any());
+    }
+
+    /**
+     * A subtask whose new deadline is one day after its task's → rejected, and nothing updated.
+     */
+    @Test
+    void update_subtaskDeadlineOneDayAfterParent_throwsAndUpdatesNothing() {
+        // Arrange
+        givenSubtaskToEditExists();
+        Task form = validForm();
+        form.setDeadline(PARENT_DEADLINE.plusDays(1));
+
+        // Act + Assert
+        InvalidInputException e = assertThrows(InvalidInputException.class,
+                () -> taskService.update(Role.MANAGER, EDIT_SUBTASK_ID, form));
+        assertEquals(TaskService.DEADLINE_AFTER_PARENT_TASK, e.getMessage());
+        verify(taskRepository, never()).update(any());
+    }
+
+    /**
+     * A subtask with its deadline on its task's deadline → updated, and it stays under its task.
+     */
+    @Test
+    void update_subtaskDeadlineSameDayAsParent_isAccepted() {
+        // Arrange
+        givenSubtaskToEditExists();
+        Task form = validForm();
+        form.setDeadline(PARENT_DEADLINE);
+
+        // Act
+        taskService.update(Role.MANAGER, EDIT_SUBTASK_ID, form);
+
+        // Assert
+        ArgumentCaptor<Task> updated = ArgumentCaptor.forClass(Task.class);
+        verify(taskRepository).update(updated.capture());
+        assertEquals(PARENT_TASK_ID, updated.getValue().getParentTaskId());
+    }
+
+    /**
+     * A task whose new deadline is one day before a subtask's → rejected with the subtask's name, and nothing updated.
+     */
+    @Test
+    void update_taskDeadlineOneDayBeforeSubtask_throwsAndUpdatesNothing() {
+        // Arrange
+        givenTaskToEditExists();
+        givenSubProjectExists();
+        givenTaskHasSubtaskWithDeadline(INSIDE);
+        Task form = validForm();
+        form.setDeadline(INSIDE.minusDays(1));
+
+        // Act + Assert
+        InvalidInputException e = assertThrows(InvalidInputException.class,
+                () -> taskService.update(Role.MANAGER, EDIT_TASK_ID, form));
+        assertEquals(TaskService.SUBTASK_AFTER_NEW_DEADLINE.formatted(NEW_TASK_NAME), e.getMessage());
+        verify(taskRepository, never()).update(any());
+    }
+
+    /**
+     * A task with subtasks sends no hours (they are the subtasks' sum) → its stored hours are kept.
+     */
+    @Test
+    void update_taskWithSubtasksAndNoHours_keepsStoredHours() {
+        // Arrange
+        givenTaskToEditExists();
+        givenSubProjectExists();
+        givenTaskHasSubtaskWithDeadline(INSIDE);
+        Task form = validForm();
+        form.setHours(null);
+
+        // Act
+        taskService.update(Role.MANAGER, EDIT_TASK_ID, form);
+
+        // Assert
+        ArgumentCaptor<Task> updated = ArgumentCaptor.forClass(Task.class);
+        verify(taskRepository).update(updated.capture());
+        assertEquals(8, updated.getValue().getHours());
+    }
+
+    /**
+     * A task without subtasks and no hours → "Angiv det estimerede antal timer.", and nothing updated.
+     */
+    @Test
+    void update_taskWithoutSubtasksAndNoHours_throwsAndUpdatesNothing() {
+        // Arrange
+        givenTaskToEditExists();
+        Task form = validForm();
+        form.setHours(null);
+
+        // Act + Assert
+        InvalidInputException e = assertThrows(InvalidInputException.class,
+                () -> taskService.update(Role.MANAGER, EDIT_TASK_ID, form));
+        assertEquals(TaskService.HOURS_REQUIRED, e.getMessage());
+        verify(taskRepository, never()).update(any());
     }
 
     // ---------- getEffectiveHours ----------
@@ -759,5 +925,162 @@ class TaskServiceTest {
 
         // Assert
         assertEquals(8, hours.get(PROJECT_ID));
+    }
+
+    // =====================================================================
+    // US13: assign employees to tasks
+    // =====================================================================
+
+    /** Mads, the employee from h2init.sql. */
+    private EmployeeSummary mads() {
+        return new EmployeeSummary(EMPLOYEE_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, Role.EMPLOYEE);
+    }
+
+    /** Task 1 exists, and Mads is the only employee that can be assigned. */
+    private void givenTaskAndEmployeeExist() {
+        when(taskRepository.findById(PARENT_TASK_ID)).thenReturn(Optional.of(parentTask()));
+        when(userService.getAssignableEmployees()).thenReturn(List.of(mads()));
+    }
+
+    // ---------- assignEmployees: valid input ----------
+
+    /**
+     * An employee from the list → the task's assignees are replaced with that employee.
+     */
+    @Test
+    void assignEmployees_validIds_replacesAssignees() {
+        // Arrange
+        givenTaskAndEmployeeExist();
+
+        // Act
+        taskService.assignEmployees(Role.MANAGER, PARENT_TASK_ID, List.of(EMPLOYEE_ID));
+
+        // Assert
+        verify(taskAssignmentRepository).replaceAssignees(PARENT_TASK_ID, List.of(EMPLOYEE_ID));
+    }
+
+    /**
+     * The same id twice and an empty entry → saved once, without the empty entry.
+     */
+    @Test
+    void assignEmployees_duplicatesAndNulls_areCleanedAway() {
+        // Arrange
+        givenTaskAndEmployeeExist();
+
+        // Act
+        taskService.assignEmployees(Role.MANAGER, PARENT_TASK_ID, Arrays.asList(EMPLOYEE_ID, null, EMPLOYEE_ID));
+
+        // Assert
+        verify(taskAssignmentRepository).replaceAssignees(PARENT_TASK_ID, List.of(EMPLOYEE_ID));
+    }
+
+    /**
+     * No selection (null) → everyone is removed from the task.
+     */
+    @Test
+    void assignEmployees_null_removesEveryone() {
+        // Arrange
+        when(taskRepository.findById(PARENT_TASK_ID)).thenReturn(Optional.of(parentTask()));
+
+        // Act
+        taskService.assignEmployees(Role.MANAGER, PARENT_TASK_ID, null);
+
+        // Assert
+        verify(taskAssignmentRepository).replaceAssignees(PARENT_TASK_ID, List.of());
+    }
+
+    // ---------- assignEmployees: access and task ----------
+
+    /**
+     * An employee tries to assign → ForbiddenException, and nothing is looked up or saved.
+     */
+    @Test
+    void assignEmployees_employeeRole_throwsForbiddenAndSavesNothing() {
+        // Arrange
+        doThrow(new ForbiddenException(UserService.ACCESS_DENIED)).when(userService).requireManager(Role.EMPLOYEE);
+
+        // Act + Assert
+        assertThrows(ForbiddenException.class,
+                () -> taskService.assignEmployees(Role.EMPLOYEE, PARENT_TASK_ID, List.of(EMPLOYEE_ID)));
+        verifyNoInteractions(taskRepository, taskAssignmentRepository);
+    }
+
+    /**
+     * A task that doesn't exist → NotFoundException, and nothing is saved.
+     */
+    @Test
+    void assignEmployees_unknownTask_throwsNotFoundAndSavesNothing() {
+        // Act + Assert
+        assertThrows(NotFoundException.class,
+                () -> taskService.assignEmployees(Role.MANAGER, 9999, List.of(EMPLOYEE_ID)));
+        verifyNoInteractions(taskAssignmentRepository);
+    }
+
+    // ---------- assignEmployees: invalid ids ----------
+
+    /**
+     * A manager's id → rejected, because only employees can be assigned; nothing is saved.
+     */
+    @Test
+    void assignEmployees_managerId_throwsInvalidAndSavesNothing() {
+        // Arrange
+        givenTaskAndEmployeeExist();
+
+        // Act + Assert
+        InvalidInputException e = assertThrows(InvalidInputException.class,
+                () -> taskService.assignEmployees(Role.MANAGER, PARENT_TASK_ID, List.of(EMPLOYEE_ID, MANAGER_ID)));
+        assertEquals(TaskService.ASSIGNEE_NOT_EMPLOYEE, e.getMessage());
+        verifyNoInteractions(taskAssignmentRepository);
+    }
+
+    /**
+     * An id no user has → rejected with a message instead of a database error; nothing is saved.
+     */
+    @Test
+    void assignEmployees_unknownUserId_throwsInvalidAndSavesNothing() {
+        // Arrange
+        givenTaskAndEmployeeExist();
+
+        // Act + Assert
+        InvalidInputException e = assertThrows(InvalidInputException.class,
+                () -> taskService.assignEmployees(Role.MANAGER, PARENT_TASK_ID, List.of(UNKNOWN_USER_ID)));
+        assertEquals(TaskService.ASSIGNEE_NOT_EMPLOYEE, e.getMessage());
+        verifyNoInteractions(taskAssignmentRepository);
+    }
+
+    // ---------- getAssigneesByTaskId and getAssignableEmployees ----------
+
+    /**
+     * A project page with a task and its subtask → both ids are looked up in one call.
+     */
+    @Test
+    void getAssigneesByTaskId_includesSubtasks_inOneCall() {
+        // Arrange: task 1 with subtask 101 in the design subproject
+        TaskOverview task = new TaskOverview(parentTask(), List.of(subtask(101, 4)), 4);
+        SubProject subProject = new SubProject(DESIGN_SUBPROJECT_ID, PROJECT_ID, DESIGN_SUBPROJECT_NAME,
+                SubProjectStatus.NOT_STARTED, SUB_START, SUB_DEADLINE);
+        List<SubProjectOverview> subProjects = List.of(new SubProjectOverview(subProject, List.of(task), 4));
+        Map<Integer, List<EmployeeSummary>> found = Map.of(101, List.of(mads()));
+        when(taskAssignmentRepository.findAssignees(List.of(PARENT_TASK_ID, 101))).thenReturn(found);
+
+        // Act
+        Map<Integer, List<EmployeeSummary>> assignees = taskService.getAssigneesByTaskId(subProjects);
+
+        // Assert
+        assertSame(found, assignees);
+        verify(taskAssignmentRepository, times(1)).findAssignees(any());
+    }
+
+    /**
+     * An employee asks for the list of assignable employees → ForbiddenException, and the list isn't fetched.
+     */
+    @Test
+    void getAssignableEmployees_employeeRole_throwsForbidden() {
+        // Arrange
+        doThrow(new ForbiddenException(UserService.ACCESS_DENIED)).when(userService).requireManager(Role.EMPLOYEE);
+
+        // Act + Assert
+        assertThrows(ForbiddenException.class, () -> taskService.getAssignableEmployees(Role.EMPLOYEE));
+        verify(userService, never()).getAssignableEmployees();
     }
 }
