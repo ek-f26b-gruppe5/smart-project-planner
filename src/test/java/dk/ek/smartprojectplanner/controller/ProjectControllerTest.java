@@ -1,6 +1,7 @@
 package dk.ek.smartprojectplanner.controller;
 
 import dk.ek.smartprojectplanner.exception.ForbiddenException;
+import dk.ek.smartprojectplanner.model.EmployeeSummary;
 import dk.ek.smartprojectplanner.exception.InvalidInputException;
 import dk.ek.smartprojectplanner.exception.NotFoundException;
 import dk.ek.smartprojectplanner.model.Project;
@@ -25,6 +26,7 @@ import dk.ek.smartprojectplanner.model.SubProjectStatus;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import static dk.ek.smartprojectplanner.TestData.*;
 import static org.hamcrest.Matchers.containsString;
@@ -150,6 +152,34 @@ class ProjectControllerTest {
                 .andExpect(content().string(containsString("(sum af delopgaver)")))
                 .andExpect(content().string(containsString("↳ Skitse af kurven")))
                 .andExpect(content().string(containsString(USER_TEST_TASK_NAME)));
+    }
+
+    /**
+     * US13: a task with an assignee shows the employee's initials and full name; a task without shows a dash.
+     */
+    @Test
+    void detail_taskWithAssignee_showsAssignee() throws Exception {
+        // Arrange: Mads is assigned to the sketch task; the user test task has nobody
+        SubProject subProject = new SubProject(DESIGN_SUBPROJECT_ID, PROJECT_ID, DESIGN_SUBPROJECT_NAME,
+                SubProjectStatus.NOT_STARTED, START, DEADLINE);
+        Task sketch = new Task(1, DESIGN_SUBPROJECT_ID, null, SKETCH_TASK_NAME, null, 16, START, SubProjectStatus.NOT_STARTED);
+        Task userTest = new Task(2, DESIGN_SUBPROJECT_ID, null, USER_TEST_TASK_NAME, null, 6, START, SubProjectStatus.NOT_STARTED);
+        List<TaskOverview> tasks = List.of(new TaskOverview(sketch, List.of(), 16), new TaskOverview(userTest, List.of(), 6));
+        List<SubProjectOverview> subProjects = List.of(new SubProjectOverview(subProject, tasks, 22));
+        EmployeeSummary mads = new EmployeeSummary(EMPLOYEE_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, Role.EMPLOYEE);
+
+        when(projectService.getProject(PROJECT_ID))
+                .thenReturn(new Project(PROJECT_ID, MANAGER_ID, PROJECT_NAME, null, START, DEADLINE));
+        when(taskService.getSubProjectOverviews(PROJECT_ID)).thenReturn(subProjects);
+        when(taskService.getAssigneesByTaskId(subProjects)).thenReturn(Map.of(1, List.of(mads)));
+
+        // Act
+        mockMvc.perform(get(ProjectController.DETAIL_PATH, PROJECT_ID).sessionAttr("userId", EMPLOYEE_ID))
+                // Assert
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString(EMPLOYEE_NAME)))
+                .andExpect(content().string(containsString(">MM<")))
+                .andExpect(content().string(containsString("<span class=\"text-muted\">–</span>")));
     }
 
     /**
@@ -437,5 +467,173 @@ class ProjectControllerTest {
         mockMvc.perform(get(ProjectController.DETAIL_PATH, PROJECT_ID).sessionAttr("userId", EMPLOYEE_ID)
                         .sessionAttr("userRole", Role.EMPLOYEE))
                 .andExpect(content().string(not(containsString("/subprojects/new"))));
+    }
+
+    // =====================================================================
+    // US7: edit panels on the project page (UI only, "Gem" is disabled)
+    // =====================================================================
+
+    /**
+     * The project with one subproject holding task 1 and its subtask 101; returns the overviews it shows.
+     */
+    private List<SubProjectOverview> givenProjectWithTaskAndSubtask() {
+        SubProject subProject = new SubProject(DESIGN_SUBPROJECT_ID, PROJECT_ID, DESIGN_SUBPROJECT_NAME,
+                SubProjectStatus.IN_PROGRESS, START, DEADLINE);
+        Task sketch = new Task(1, DESIGN_SUBPROJECT_ID, null, SKETCH_TASK_NAME, null, 16, DEADLINE, SubProjectStatus.NOT_STARTED);
+        Task subtask = new Task(101, DESIGN_SUBPROJECT_ID, 1, "Skitse af kurven", null, 6, START, SubProjectStatus.NOT_STARTED);
+        List<SubProjectOverview> subProjects =
+                List.of(new SubProjectOverview(subProject, List.of(new TaskOverview(sketch, List.of(subtask), 6)), 6));
+        when(projectService.getProject(PROJECT_ID))
+                .thenReturn(new Project(PROJECT_ID, MANAGER_ID, PROJECT_NAME, PROJECT_DESCRIPTION, START, DEADLINE));
+        when(taskService.getSubProjectOverviews(PROJECT_ID)).thenReturn(subProjects);
+        return subProjects;
+    }
+
+    /**
+     * ?editProject=true → the project's panel with its current values, posting to the update route, with "Gem" disabled.
+     */
+    @Test
+    void detail_editProject_showsProjectPanelWithValues() throws Exception {
+        // Arrange
+        givenProjectWithTaskAndSubtask();
+
+        // Act
+        mockMvc.perform(get(ProjectController.DETAIL_PATH, PROJECT_ID).param("editProject", "true")
+                        .sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER))
+                // Assert
+                .andExpect(status().isOk())
+                .andExpect(model().attributeExists(ProjectController.EDIT_PROJECT))
+                .andExpect(content().string(containsString("Rediger projekt")))
+                .andExpect(content().string(containsString("value=\"" + PROJECT_NAME + "\"")))
+                .andExpect(content().string(containsString("action=\"/projects/" + PROJECT_ID + "/update\"")))
+                .andExpect(content().string(containsString("title=\"Kommer med US7\"")));
+    }
+
+    /**
+     * ?editSubProject=<id> → that subproject's panel with its name and the project's period as the date limits.
+     */
+    @Test
+    void detail_editSubProject_showsSubProjectPanel() throws Exception {
+        // Arrange
+        givenProjectWithTaskAndSubtask();
+
+        // Act
+        mockMvc.perform(get(ProjectController.DETAIL_PATH, PROJECT_ID).param("editSubProject", String.valueOf(DESIGN_SUBPROJECT_ID))
+                        .sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER))
+                // Assert
+                .andExpect(status().isOk())
+                .andExpect(model().attribute(ProjectController.EDIT_SUB_PROJECT, hasProperty("id", is(DESIGN_SUBPROJECT_ID))))
+                .andExpect(content().string(containsString("Rediger: " + DESIGN_SUBPROJECT_NAME)))
+                .andExpect(content().string(containsString("action=\"/subprojects/" + DESIGN_SUBPROJECT_ID + "/update\"")));
+    }
+
+    /**
+     * ?editTask=<a subtask> → the task panel with the subtask's values and its parent task shown as a fact.
+     */
+    @Test
+    void detail_editSubtask_showsTaskPanelWithParent() throws Exception {
+        // Arrange
+        givenProjectWithTaskAndSubtask();
+
+        // Act
+        mockMvc.perform(get(ProjectController.DETAIL_PATH, PROJECT_ID).param("editTask", "101")
+                        .sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER))
+                // Assert
+                .andExpect(status().isOk())
+                .andExpect(model().attribute(ProjectController.EDIT_TASK, hasProperty("id", is(101))))
+                .andExpect(model().attribute(ProjectController.EDIT_TASK_PARENT, hasProperty("id", is(1))))
+                .andExpect(content().string(containsString("Rediger: Skitse af kurven")))
+                .andExpect(content().string(containsString("Delopgave af")))
+                .andExpect(content().string(containsString("name=\"hours\"")))
+                .andExpect(content().string(containsString("action=\"/tasks/101/update\"")));
+    }
+
+    /**
+     * ?editTask=<a task with subtasks> → its hours are shown as the subtasks' sum, with no hours field to change.
+     */
+    @Test
+    void detail_editTaskWithSubtasks_showsSumInsteadOfHoursField() throws Exception {
+        // Arrange: task 1 has its own 16 hours, but counts as its subtask's 6
+        givenProjectWithTaskAndSubtask();
+
+        // Act
+        mockMvc.perform(get(ProjectController.DETAIL_PATH, PROJECT_ID).param("editTask", "1")
+                        .sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER))
+                // Assert
+                .andExpect(status().isOk())
+                .andExpect(model().attribute(ProjectController.EDIT_TASK_SUM_HOURS, 6))
+                .andExpect(content().string(containsString("6 timer (summen af delopgaverne)")))
+                .andExpect(content().string(not(containsString("name=\"hours\""))));
+    }
+
+    /**
+     * ?editTask=<an id not on this project> → the 404 page, so a panel can't show another project's task.
+     */
+    @Test
+    void detail_editTaskNotOnProject_shows404Page() throws Exception {
+        // Arrange
+        givenProjectWithTaskAndSubtask();
+
+        // Act
+        mockMvc.perform(get(ProjectController.DETAIL_PATH, PROJECT_ID).param("editTask", "9999")
+                        .sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER))
+                // Assert
+                .andExpect(status().isNotFound())
+                .andExpect(view().name("error/404"));
+    }
+
+    /**
+     * An employee asks for an edit panel → the 403 page.
+     */
+    @Test
+    void detail_editTask_employee_shows403Page() throws Exception {
+        // Arrange
+        givenProjectWithTaskAndSubtask();
+        doThrow(new ForbiddenException("Du har ikke adgang til denne side."))
+                .when(taskService).requireCanCreate(Role.EMPLOYEE);
+
+        // Act
+        mockMvc.perform(get(ProjectController.DETAIL_PATH, PROJECT_ID).param("editTask", "1")
+                        .sessionAttr("userId", EMPLOYEE_ID).sessionAttr("userRole", Role.EMPLOYEE))
+                // Assert
+                .andExpect(status().isForbidden())
+                .andExpect(view().name("error/403"));
+    }
+
+    /**
+     * A manager sees the project's and the subproject's edit buttons, and task and subtask names as links to their panels.
+     */
+    @Test
+    void detail_manager_showsEditLinks() throws Exception {
+        // Arrange
+        givenProjectWithTaskAndSubtask();
+
+        // Act
+        mockMvc.perform(get(ProjectController.DETAIL_PATH, PROJECT_ID)
+                        .sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER))
+                // Assert
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("editProject=true")))
+                .andExpect(content().string(containsString("editSubProject=" + DESIGN_SUBPROJECT_ID)))
+                .andExpect(content().string(containsString("editTask=1")))
+                .andExpect(content().string(containsString("editTask=101")));
+    }
+
+    /**
+     * An employee sees the project page with no edit buttons, and task names as plain text.
+     */
+    @Test
+    void detail_employee_hidesEditLinks() throws Exception {
+        // Arrange
+        givenProjectWithTaskAndSubtask();
+
+        // Act
+        mockMvc.perform(get(ProjectController.DETAIL_PATH, PROJECT_ID)
+                        .sessionAttr("userId", EMPLOYEE_ID).sessionAttr("userRole", Role.EMPLOYEE))
+                // Assert
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString(SKETCH_TASK_NAME)))
+                .andExpect(content().string(not(containsString("Rediger"))))
+                .andExpect(content().string(not(containsString("editTask=1"))));
     }
 }

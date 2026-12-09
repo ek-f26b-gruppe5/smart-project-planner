@@ -3,6 +3,7 @@ package dk.ek.smartprojectplanner.controller;
 import dk.ek.smartprojectplanner.exception.ForbiddenException;
 import dk.ek.smartprojectplanner.exception.InvalidInputException;
 import dk.ek.smartprojectplanner.exception.NotFoundException;
+import dk.ek.smartprojectplanner.model.EmployeeSummary;
 import dk.ek.smartprojectplanner.model.Role;
 import dk.ek.smartprojectplanner.model.SubProject;
 import dk.ek.smartprojectplanner.model.SubProjectStatus;
@@ -17,6 +18,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.LocalDate;
+import java.util.List;
 
 import static dk.ek.smartprojectplanner.TestData.*;
 import static org.hamcrest.Matchers.containsString;
@@ -26,6 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -368,5 +371,131 @@ class TaskControllerTest {
                 // Assert
                 .andExpect(status().isNotFound())
                 .andExpect(view().name("error/404"));
+    }
+
+    // =====================================================================
+    // US13: assign employees to a task or subtask
+    // =====================================================================
+
+    private static final String ASSIGN_URL = "/tasks/" + PARENT_TASK_ID + "/assignees";
+
+    /** Mads, the employee from TestData. */
+    private EmployeeSummary mads() {
+        return new EmployeeSummary(EMPLOYEE_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, Role.EMPLOYEE);
+    }
+
+    /**
+     * A manager opens the form → every employee as a checkbox, with the ones already assigned ticked.
+     */
+    @Test
+    void showAssignForm_manager_showsEmployeesWithAssignedTicked() throws Exception {
+        // Arrange
+        when(taskService.getAssignableEmployees(Role.MANAGER)).thenReturn(List.of(mads()));
+        when(taskService.getAssignees(PARENT_TASK_ID)).thenReturn(List.of(mads()));
+
+        // Act
+        mockMvc.perform(get(ASSIGN_URL).sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER))
+                // Assert
+                .andExpect(status().isOk())
+                .andExpect(view().name(TaskController.ASSIGN_VIEW))
+                .andExpect(model().attribute(TaskController.ASSIGNED_IDS, List.of(EMPLOYEE_ID)))
+                .andExpect(content().string(containsString(EMPLOYEE_NAME)))
+                .andExpect(content().string(containsString("checked")));
+    }
+
+    /**
+     * An employee opens the form → the 403 page.
+     */
+    @Test
+    void showAssignForm_employee_shows403Page() throws Exception {
+        // Arrange
+        doThrow(new ForbiddenException("Du har ikke adgang til denne side."))
+                .when(taskService).requireCanCreate(Role.EMPLOYEE);
+
+        // Act
+        mockMvc.perform(get(ASSIGN_URL).sessionAttr("userId", EMPLOYEE_ID).sessionAttr("userRole", Role.EMPLOYEE))
+                // Assert
+                .andExpect(status().isForbidden())
+                .andExpect(view().name("error/403"));
+    }
+
+    /**
+     * A task that doesn't exist → the 404 page.
+     */
+    @Test
+    void showAssignForm_unknownTask_shows404Page() throws Exception {
+        // Arrange
+        when(taskService.getTask(9999)).thenThrow(new NotFoundException("Opgaven findes ikke."));
+
+        // Act
+        mockMvc.perform(get("/tasks/9999/assignees")
+                        .sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER))
+                // Assert
+                .andExpect(status().isNotFound())
+                .andExpect(view().name("error/404"));
+    }
+
+    /**
+     * Ticked employees → the service gets the role, the task from the URL and the ids,
+     * then redirect to the project page with the flash message.
+     */
+    @Test
+    void assign_validIds_callsServiceAndRedirectsToProjectWithFlash() throws Exception {
+        // Act
+        mockMvc.perform(post(ASSIGN_URL).sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER)
+                        .param("userIds", String.valueOf(EMPLOYEE_ID)))
+                // Assert
+                .andExpect(redirectedUrl(PROJECT_URL))
+                .andExpect(flash().attribute(TaskController.FLASH, TaskController.ASSIGNED));
+        verify(taskService).assignEmployees(Role.MANAGER, PARENT_TASK_ID, List.of(EMPLOYEE_ID));
+    }
+
+    /**
+     * No box ticked → the browser sends no ids, so the service gets null and removes everyone.
+     */
+    @Test
+    void assign_nothingTicked_callsServiceWithNull() throws Exception {
+        // Act
+        mockMvc.perform(post(ASSIGN_URL).sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER))
+                // Assert
+                .andExpect(redirectedUrl(PROJECT_URL));
+        verify(taskService).assignEmployees(eq(Role.MANAGER), eq(PARENT_TASK_ID), isNull());
+    }
+
+    /**
+     * The service rejects an id → the form is shown again with the message and the boxes the user ticked.
+     */
+    @Test
+    void assign_invalidId_showsFormAgainWithMessageAndTicks() throws Exception {
+        // Arrange
+        doThrow(new InvalidInputException("Vælg kun medarbejdere fra listen."))
+                .when(taskService).assignEmployees(eq(Role.MANAGER), eq(PARENT_TASK_ID), any());
+
+        // Act
+        mockMvc.perform(post(ASSIGN_URL).sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER)
+                        .param("userIds", String.valueOf(EMPLOYEE_ID), String.valueOf(UNKNOWN_USER_ID)))
+                // Assert
+                .andExpect(status().isOk())
+                .andExpect(view().name(TaskController.ASSIGN_VIEW))
+                .andExpect(model().attribute(TaskController.ERROR, "Vælg kun medarbejdere fra listen."))
+                .andExpect(model().attribute(TaskController.ASSIGNED_IDS, List.of(EMPLOYEE_ID, UNKNOWN_USER_ID)));
+    }
+
+    /**
+     * An employee submits the form anyway → the 403 page, and nobody is assigned.
+     */
+    @Test
+    void assign_employee_shows403PageAndAssignsNothing() throws Exception {
+        // Arrange
+        doThrow(new ForbiddenException("Du har ikke adgang til denne side."))
+                .when(taskService).requireCanCreate(Role.EMPLOYEE);
+
+        // Act
+        mockMvc.perform(post(ASSIGN_URL).sessionAttr("userId", EMPLOYEE_ID).sessionAttr("userRole", Role.EMPLOYEE)
+                        .param("userIds", String.valueOf(EMPLOYEE_ID)))
+                // Assert
+                .andExpect(status().isForbidden())
+                .andExpect(view().name("error/403"));
+        verify(taskService, never()).assignEmployees(any(), anyInt(), any());
     }
 }

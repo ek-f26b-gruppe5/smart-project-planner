@@ -383,6 +383,11 @@ a {
     border-radius: var(--radius-large);
 }
 
+/* The card being edited in the side panel, e.g. a subproject on the project page (US7) */
+.card--selected {
+    background-color: var(--color-surface);
+}
+
 /* 4.3 Breadcrumbs: chips in the topbar, the current page is filled */
 .crumbs {
     display: flex;

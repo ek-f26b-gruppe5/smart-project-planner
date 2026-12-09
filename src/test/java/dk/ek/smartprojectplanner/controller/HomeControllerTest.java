@@ -122,4 +122,4 @@ class HomeControllerTest {
                 .andExpect(content().string("ERROR"));
     }
 
-}
+}

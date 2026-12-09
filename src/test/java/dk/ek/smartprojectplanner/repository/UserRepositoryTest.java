@@ -67,6 +67,24 @@ class UserRepositoryTest {
         assertEquals(Role.MANAGER, saved.get().getRole());
     }
 
+    // ---------- findAllEmployeeSummaries ----------
+
+    /**
+     * Only employees come back, sorted by name; the manager is left out.
+     */
+    @Test
+    void findAllEmployeeSummaries_returnsOnlyEmployeesSortedByName() {
+        // Arrange: a second employee whose name sorts before "Mads Medarbejder"
+        userRepository.save("Anna Ansat", "anna.ansat@example.com", "hash", Role.EMPLOYEE);
+
+        // Act
+        List<EmployeeSummary> employees = userRepository.findAllEmployeeSummaries();
+
+        // Assert
+        assertEquals(List.of("Anna Ansat", EMPLOYEE_NAME), employees.stream().map(EmployeeSummary::getName).toList());
+        assertTrue(employees.stream().allMatch(e -> e.getRole() == Role.EMPLOYEE));
+    }
+
     // ---------- findAllSummaries / findSummaryById ----------
 
     /**

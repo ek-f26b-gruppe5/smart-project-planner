@@ -1,9 +1,13 @@
 package dk.ek.smartprojectplanner.controller;
 
 import dk.ek.smartprojectplanner.exception.InvalidInputException;
+import dk.ek.smartprojectplanner.exception.NotFoundException;
 import dk.ek.smartprojectplanner.model.Project;
 import dk.ek.smartprojectplanner.model.Role;
 import dk.ek.smartprojectplanner.model.SubProjectOverview;
+import dk.ek.smartprojectplanner.model.SubProjectStatus;
+import dk.ek.smartprojectplanner.model.Task;
+import dk.ek.smartprojectplanner.model.TaskOverview;
 import dk.ek.smartprojectplanner.service.ProjectService;
 import dk.ek.smartprojectplanner.service.TaskService;
 import org.springframework.stereotype.Controller;
@@ -13,6 +17,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.SessionAttribute;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
@@ -40,11 +45,23 @@ public class ProjectController {
     static final String PROJECTS = "projects";
     static final String SUB_PROJECTS = "subProjects";
     static final String TOTAL_HOURS = "totalHours";
+    static final String ASSIGNEES = "assignees";   // task id → assigned employees, for every task and subtask
+
+    // US7 edit panels (UI only): what the open panel shows. At most one is in the model
+    static final String EDIT_PROJECT = "editProject";
+    static final String EDIT_SUB_PROJECT = "editSubProject";
+    static final String EDIT_TASK = "editTask";
+    static final String EDIT_TASK_SUB_PROJECT = "editTaskSubProject";   // for the deadline's period
+    static final String EDIT_TASK_PARENT = "editTaskParent";            // null unless the task is a subtask
+    static final String EDIT_TASK_SUM_HOURS = "editTaskSumHours";       // the subtasks' sum; null unless the task has subtasks
+    static final String STATUSES = "statuses";
     static final String ERROR = "error";
     static final String FLASH = "flash";
 
     static final String CREATED = "Projektet er oprettet.";
     static final String INVALID_DATE = "Datoen kunne ikke læses. Vælg den i kalenderen.";
+    static final String SUB_PROJECT_NOT_ON_PROJECT = "Delprojektet findes ikke på dette projekt.";
+    static final String TASK_NOT_ON_PROJECT = "Opgaven findes ikke på dette projekt.";
 
     private final ProjectService projectService;
     private final TaskService taskService;
@@ -76,18 +93,91 @@ public class ProjectController {
     /**
      * Shows one project's page: its name, period and description, and its subprojects.
      * An unknown id gives the 404 page, because the service throws NotFoundException.
+     * A manager can open an edit panel (US7, UI only) with one of the edit parameters.
      *
-     * @param id    the project's id, from the URL
-     * @param model gets the project, its subprojects with tasks and hours, and the total hours
+     * @param id             the project's id, from the URL
+     * @param editProject    true opens the panel for the project
+     * @param editSubProject the id of a subproject on this project to open the panel for, or null
+     * @param editTask       the id of a task or subtask on this project to open the panel for, or null
+     * @param userRole       the logged-in user's role from the session; only managers may open a panel
+     * @param model          gets the project, its subprojects with tasks, hours and assignees, and the open panel
      * @return the project page template
      */
     @GetMapping(DETAIL_PATH)
-    public String detail(@PathVariable int id, Model model) {
-        model.addAttribute(PROJECT, projectService.getProject(id));   // first, so an unknown id gives 404
+    public String detail(@PathVariable int id,
+                         @RequestParam(required = false) Boolean editProject,
+                         @RequestParam(required = false) Integer editSubProject,
+                         @RequestParam(required = false) Integer editTask,
+                         @SessionAttribute(name = "userRole", required = false) Role userRole,
+                         Model model) {
+        Project project = projectService.getProject(id);   // first, so an unknown id gives 404
+        model.addAttribute(PROJECT, project);
         List<SubProjectOverview> subProjects = taskService.getSubProjectOverviews(id);
         model.addAttribute(SUB_PROJECTS, subProjects);
         model.addAttribute(TOTAL_HOURS, taskService.getTotalHours(subProjects));
+        model.addAttribute(ASSIGNEES, taskService.getAssigneesByTaskId(subProjects));
+        addEditPanel(project, subProjects, editProject, editSubProject, editTask, userRole, model);
         return DETAIL_VIEW;
+    }
+
+    /**
+     * US7 (UI only): puts what the open edit panel shows in the model. Nothing is saved here.
+     * Only managers may open a panel; the project wins over a subproject, and a subproject over a task.
+     * The subproject or task is looked up in the overviews already loaded, so it must belong to this project.
+     *
+     * @throws dk.ek.smartprojectplanner.exception.ForbiddenException if a panel is asked for and the role isn't MANAGER
+     * @throws NotFoundException if the subproject or task isn't on this project
+     */
+    private void addEditPanel(Project project, List<SubProjectOverview> subProjects, Boolean editProject,
+                              Integer editSubProject, Integer editTask, Role userRole, Model model) {
+        boolean wantsProject = Boolean.TRUE.equals(editProject);
+        if (!wantsProject && editSubProject == null && editTask == null) {
+            return;   // no panel asked for
+        }
+        taskService.requireCanCreate(userRole);
+        model.addAttribute(STATUSES, SubProjectStatus.values());
+
+        if (wantsProject) {
+            model.addAttribute(EDIT_PROJECT, project);
+            return;
+        }
+        if (editSubProject != null) {
+            for (SubProjectOverview subProject : subProjects) {
+                if (editSubProject.equals(subProject.getSubProject().getId())) {
+                    model.addAttribute(EDIT_SUB_PROJECT, subProject.getSubProject());
+                    return;
+                }
+            }
+            throw new NotFoundException(SUB_PROJECT_NOT_ON_PROJECT);
+        }
+        for (SubProjectOverview subProject : subProjects) {
+            for (TaskOverview task : subProject.getTasks()) {
+                if (editTask.equals(task.getTask().getId())) {
+                    // A task with subtasks counts as their sum (US9), so its own hours can't be edited
+                    Integer sumHours = task.getSubtasks().isEmpty() ? null : task.getHours();
+                    addEditTask(task.getTask(), subProject, null, sumHours, model);
+                    return;
+                }
+                for (Task subtask : task.getSubtasks()) {
+                    if (editTask.equals(subtask.getId())) {
+                        addEditTask(subtask, subProject, task.getTask(), null, model);
+                        return;
+                    }
+                }
+            }
+        }
+        throw new NotFoundException(TASK_NOT_ON_PROJECT);
+    }
+
+    /**
+     * Puts a task or subtask in the edit panel, with its subproject, its parent task (for a subtask)
+     * and the subtasks' sum (for a task with subtasks, whose own hours then can't be edited).
+     */
+    private void addEditTask(Task task, SubProjectOverview subProject, Task parent, Integer sumHours, Model model) {
+        model.addAttribute(EDIT_TASK, task);
+        model.addAttribute(EDIT_TASK_SUB_PROJECT, subProject.getSubProject());
+        model.addAttribute(EDIT_TASK_PARENT, parent);
+        model.addAttribute(EDIT_TASK_SUM_HOURS, sumHours);
     }
 
     /**
@@ -140,4 +230,4 @@ public class ProjectController {
             return FORM_VIEW;
         }
     }
-}
+}
