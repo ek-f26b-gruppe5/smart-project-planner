@@ -142,7 +142,7 @@ class TaskControllerTest {
                         .param("hours", "12")
                         .param("deadline", TASK_DEADLINE.toString()))
                 // Assert
-                .andExpect(redirectedUrl(NEW_URL))
+                .andExpect(redirectedUrl(PROJECT_URL))
                 .andExpect(flash().attribute(TaskController.FLASH, TaskController.CREATED));
 
         ArgumentCaptor<Task> form = ArgumentCaptor.forClass(Task.class);

@@ -113,10 +113,11 @@ public class TaskController {
         try {
             taskService.create(userRole, subProjectId, form);
             redirect.addFlashAttribute(FLASH, CREATED);
-            return "redirect:/subprojects/" + subProjectId + "/tasks/new";
+            return "redirect:/projects/" + taskService.getSubProject(subProjectId).getProjectId();
         } catch (InvalidInputException e) {
             return showFormAgain(subProjectId, e.getMessage(), model);
         }
+
     }
 
     /** Shows the form again with a message; the typed values are already in the model as "task". */
