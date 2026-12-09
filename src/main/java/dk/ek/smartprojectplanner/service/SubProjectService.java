@@ -1,13 +1,14 @@
 package dk.ek.smartprojectplanner.service;
 
-
 import dk.ek.smartprojectplanner.exception.InvalidInputException;
 import dk.ek.smartprojectplanner.exception.NotFoundException;
 import dk.ek.smartprojectplanner.model.Project;
 import dk.ek.smartprojectplanner.model.SubProject;
 import dk.ek.smartprojectplanner.model.SubProjectStatus;
+import dk.ek.smartprojectplanner.model.Task;
 import dk.ek.smartprojectplanner.repository.ProjectRepository;
 import dk.ek.smartprojectplanner.repository.SubProjectRepository;
+import dk.ek.smartprojectplanner.repository.TaskRepository;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -27,16 +28,26 @@ public class SubProjectService {
     static final String DEADLINE_BEFORE_START = "Deadline kan ikke ligge før startdatoen.";
     static final String START_BEFORE_PROJECT = "Delprojektet kan ikke starte før projektet.";
     static final String DEADLINE_AFTER_PROJECT = "Delprojektet kan ikke slutte efter projektets deadline.";
-
+    static final String SUB_PROJECT_NOT_FOUND = "Delprojektet findes ikke.";
+    static final String TASK_OUTSIDE = "Opgaven '%s' ligger uden for den nye periode. Ret den først.";
 
     private final SubProjectRepository spr;
     private final ProjectRepository projectRepository;
+    private final TaskRepository taskRepository;
 
-    public SubProjectService(SubProjectRepository spr, ProjectRepository projectRepository){
+    /**
+     * Creates the service with what it needs.
+     *
+     * @param spr               the SQL for subprojects
+     * @param projectRepository finds the project a subproject belongs to
+     * @param taskRepository    finds a subproject's tasks, so they still fit when its dates change
+     */
+    public SubProjectService(SubProjectRepository spr, ProjectRepository projectRepository,
+                             TaskRepository taskRepository) {
         this.spr = spr;
         this.projectRepository = projectRepository;
+        this.taskRepository = taskRepository;
     }
-
 
     /**
      * Creates a subproject for a parentproject.
@@ -47,37 +58,59 @@ public class SubProjectService {
      * @throws NotFoundException if the parent project doesn't exist; nothing is saved
      */
     public int create(SubProject subProject) {
-
-        // 1. trimming & cleaning
-        String name = subProject.getName() == null ? "" : subProject.getName().trim();
-        SubProjectStatus status = subProject.getStatus() == null ? SubProjectStatus.NOT_STARTED : subProject.getStatus();
-
-        // 2. validate
-        if (name.isEmpty()) throw new InvalidInputException(NAME_REQUIRED);
-        if (name.length() > MAX_NAME_LENGTH) throw new InvalidInputException(NAME_TOO_LONG);
+        // 1. clean and validate the input on its own
+        SubProject cleaned = cleanAndValidate(subProject);
         if (subProject.getProjectId() == null || subProject.getProjectId() < 1) throw new InvalidInputException(PROJECT_ID_REQUIRED);
-        if (subProject.getStartDate() == null) throw new InvalidInputException(START_DATE_REQUIRED);
-        if (subProject.getDeadline() == null) throw new InvalidInputException(DEADLINE_REQUIRED);
-        if (subProject.getDeadline().isBefore(subProject.getStartDate())) throw new InvalidInputException(DEADLINE_BEFORE_START);
 
-        // 3. the parent project must exist, and the subproject must fit inside its period
-        Project project = projectRepository.findById(subProject.getProjectId())
-                .orElseThrow(() -> new NotFoundException(PROJECT_NOT_FOUND));
-        if (subProject.getStartDate().isBefore(project.getStartDate())) throw new InvalidInputException(START_BEFORE_PROJECT);
-        if (subProject.getDeadline().isAfter(project.getDeadline())) throw new InvalidInputException(DEADLINE_AFTER_PROJECT);
+        // 2. it must fit inside its project's period
+        cleaned.setProjectId(subProject.getProjectId());
+        requireInsideProject(cleaned);
 
+        // 3. save; without a chosen status it starts as NOT_STARTED
+        if (cleaned.getStatus() == null) cleaned.setStatus(SubProjectStatus.NOT_STARTED);
+        return spr.save(cleaned);
+    }
 
-        //save the the subProject to db
-        SubProject saveProject = new SubProject(
-                null,
-                subProject.getProjectId(),
-                name,
-                status,
-                subProject.getStartDate(),
-                subProject.getDeadline());
-        return spr.save(saveProject);
+    /**
+     * Updates a subproject. The same rules apply as when creating one. It always stays in the same project.
+     *
+     * @param id   the subproject's id, from the URL
+     * @param form the new values from the form
+     * @throws InvalidInputException if a rule is broken; nothing is saved
+     * @throws NotFoundException     if no subproject has that id; nothing is saved
+     */
+    public void update(int id, SubProject form) {
+        // 1. the subproject must exist
+        SubProject existing = getSubProject(id);
 
+        // 2. clean and validate the input on its own
+        SubProject cleaned = cleanAndValidate(form);
 
+        // 3. id and project never come from the form; without a chosen status the old one is kept
+        cleaned.setId(id);
+        cleaned.setProjectId(existing.getProjectId());
+        if (cleaned.getStatus() == null) cleaned.setStatus(existing.getStatus());
+
+        // 4. it must fit inside its project's period
+        requireInsideProject(cleaned);
+
+        // 5. its tasks must still fit inside its period
+        requireTasksInside(id, cleaned);
+
+        // 6. save
+        spr.update(cleaned);
+    }
+
+    /**
+     * Finds one subproject by its id.
+     *
+     * @param id the subproject's id
+     * @return the subproject
+     * @throws NotFoundException if no subproject has that id
+     */
+    public SubProject getSubProject(int id) {
+        return spr.findById(id)
+                .orElseThrow(() -> new NotFoundException(SUB_PROJECT_NOT_FOUND));
     }
 
     /**
@@ -88,5 +121,59 @@ public class SubProjectService {
      */
     public List<SubProject> getSubProjects(int projectId) {
         return spr.findSubProjectByProjectId(projectId);
+    }
+
+    /**
+     * The rules shared by create and update: trims the name, and checks it and the dates.
+     *
+     * @param form the values from the form
+     * @return a subproject with the cleaned values; id and project id are not set
+     * @throws InvalidInputException if a rule is broken
+     */
+    private SubProject cleanAndValidate(SubProject form) {
+        String name = form.getName() == null ? "" : form.getName().trim();
+
+        if (name.isEmpty()) throw new InvalidInputException(NAME_REQUIRED);
+        if (name.length() > MAX_NAME_LENGTH) throw new InvalidInputException(NAME_TOO_LONG);
+        if (form.getStartDate() == null) throw new InvalidInputException(START_DATE_REQUIRED);
+        if (form.getDeadline() == null) throw new InvalidInputException(DEADLINE_REQUIRED);
+        if (form.getDeadline().isBefore(form.getStartDate())) throw new InvalidInputException(DEADLINE_BEFORE_START);
+
+        SubProject cleaned = new SubProject();
+        cleaned.setName(name);
+        cleaned.setStatus(form.getStatus());
+        cleaned.setStartDate(form.getStartDate());
+        cleaned.setDeadline(form.getDeadline());
+        return cleaned;
+    }
+
+    /**
+     * Checks that a subproject lies inside its project's period, both ends included.
+     *
+     * @param cleaned the subproject, with its project id set
+     * @throws NotFoundException     if the project doesn't exist
+     * @throws InvalidInputException if it starts before the project or ends after it
+     */
+    private void requireInsideProject(SubProject cleaned) {
+        Project project = projectRepository.findById(cleaned.getProjectId())
+                .orElseThrow(() -> new NotFoundException(PROJECT_NOT_FOUND));
+        if (cleaned.getStartDate().isBefore(project.getStartDate())) throw new InvalidInputException(START_BEFORE_PROJECT);
+        if (cleaned.getDeadline().isAfter(project.getDeadline())) throw new InvalidInputException(DEADLINE_AFTER_PROJECT);
+    }
+
+    /**
+     * Checks that all tasks and subtasks still have their deadline inside the subproject's new period.
+     *
+     * @param id      the subproject's id
+     * @param cleaned the subproject with its new dates
+     * @throws InvalidInputException if a task's deadline is outside; the message names the first one
+     */
+    private void requireTasksInside(int id, SubProject cleaned) {
+        for (Task task : taskRepository.findBySubProjectId(id)) {
+            if (task.getDeadline().isBefore(cleaned.getStartDate())
+                    || task.getDeadline().isAfter(cleaned.getDeadline())) {
+                throw new InvalidInputException(TASK_OUTSIDE.formatted(task.getName()));
+            }
+        }
     }
 }
