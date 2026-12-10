@@ -26,6 +26,9 @@ public class ProjectRepository {
     private static final String UPDATE =
             "UPDATE project SET name = ?, description = ?, start_date = ?, deadline = ? WHERE id = ?";
 
+    private static final String DELETE =
+            "DELETE FROM project WHERE id = ?";
+
     private static final String SELECT_BY_MANAGER =
             "SELECT id, manager_id, name, description, start_date, deadline FROM project "
                     + "WHERE manager_id = ? ORDER BY deadline, id";
@@ -77,6 +80,17 @@ public class ProjectRepository {
     public void update(Project project) {
         jdbcTemplate.update(UPDATE, project.getName(), project.getDescription(), project.getStartDate(),
                 project.getDeadline(), project.getId());
+    }
+
+    /**
+     * Deletes a project. Its subprojects, tasks, subtasks and assignments are deleted with it,
+     * because the foreign keys in schema.sql use ON DELETE CASCADE.
+     * An id no project has deletes nothing and throws no exception, so the service checks that the project exists first.
+     *
+     * @param id the id of the project to delete
+     */
+    public void deleteById(int id) {
+        jdbcTemplate.update(DELETE, id);
     }
 
     /**
