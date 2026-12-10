@@ -46,6 +46,7 @@ public class TaskService {
     static final String TASK_NOT_FOUND = "Opgaven findes ikke.";
     static final String PARENT_IS_SUBTASK = "En delopgave kan ikke have sine egne delopgaver.";
     static final String DEADLINE_AFTER_PARENT_TASK = "Deadline må ikke ligge efter opgavens deadline.";
+    static final String SUBTASK_AFTER_NEW_DEADLINE = "Delopgaven '%s' har en senere deadline. Ret den først.";
     static final String ASSIGNEE_NOT_EMPLOYEE = "Vælg kun medarbejdere fra listen.";
 
     private final TaskRepository taskRepository;
@@ -119,6 +120,61 @@ public class TaskService {
         Task task = new Task(null, subProjectId, null, cleaned.getName(), cleaned.getDescription(),
                 cleaned.getHours(), cleaned.getDeadline(), SubProjectStatus.NOT_STARTED);
         return taskRepository.save(task);
+    }
+
+    /**
+     * Updates a task or subtask. Only managers may do this. The same rules apply as when creating one.
+     * A task with subtasks always keeps its stored hours, because its hours are their sum.
+     *
+     * @param editorRole the logged-in user's role; checked first
+     * @param id         the task's id, from the URL
+     * @param form       the new values from the form
+     * @throws dk.ek.smartprojectplanner.exception.ForbiddenException if the user isn't a manager; nothing is saved
+     * @throws NotFoundException     if no task has that id; nothing is saved
+     * @throws InvalidInputException if a rule is broken; nothing is saved
+     */
+    public void update(Role editorRole, int id, Task form) {
+        // 0. Only managers may update tasks. Checked first, so nothing else happens if not
+        requireCanCreate(editorRole);
+
+        // 1. the task must exist
+        Task existing = getTask(id);
+        List<Task> subtasks = taskRepository.findByParentTaskId(id);
+
+        // 2. a task with subtasks always keeps its stored hours (they are the subtasks' sum),
+        //    whatever the form sends; e.g. a hand-made request with hours=99
+        if (!subtasks.isEmpty()) {
+            form.setHours(existing.getHours());
+        }
+
+        // 3. clean and validate the input on its own
+        Task cleaned = cleanAndValidate(form);
+
+        // 4. id, subproject and parent never come from the form; status from the form, else the old one
+        cleaned.setId(id);
+        cleaned.setSubProjectId(existing.getSubProjectId());
+        cleaned.setParentTaskId(existing.getParentTaskId());
+        cleaned.setStatus(form.getStatus() != null ? form.getStatus() : existing.getStatus());
+
+        // 5. the deadline must lie inside the subproject's period
+        requireDeadlineInside(getSubProject(existing.getSubProjectId()), cleaned.getDeadline());
+
+        // 6. a subtask must fit its task; a task must still fit its subtasks
+        if (existing.getParentTaskId() != null) {
+            Task parent = getTask(existing.getParentTaskId());
+            if (cleaned.getDeadline().isAfter(parent.getDeadline())) {
+                throw new InvalidInputException(DEADLINE_AFTER_PARENT_TASK);
+            }
+        } else {
+            for (Task subtask : subtasks) {
+                if (subtask.getDeadline().isAfter(cleaned.getDeadline())) {
+                    throw new InvalidInputException(SUBTASK_AFTER_NEW_DEADLINE.formatted(subtask.getName()));
+                }
+            }
+        }
+
+        // 7. save
+        taskRepository.update(cleaned);
     }
 
     /**

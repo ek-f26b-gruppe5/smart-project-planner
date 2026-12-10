@@ -5,7 +5,10 @@ import dk.ek.smartprojectplanner.exception.InvalidInputException;
 import dk.ek.smartprojectplanner.exception.NotFoundException;
 import dk.ek.smartprojectplanner.model.Project;
 import dk.ek.smartprojectplanner.model.Role;
+import dk.ek.smartprojectplanner.model.SubProject;
+import dk.ek.smartprojectplanner.model.SubProjectStatus;
 import dk.ek.smartprojectplanner.repository.ProjectRepository;
+import dk.ek.smartprojectplanner.repository.SubProjectRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -17,6 +20,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 
 import static dk.ek.smartprojectplanner.TestData.*;
@@ -24,12 +28,15 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
-/** Unit tests for ProjectService: the repository is mocked. */
+/** Unit tests for ProjectService: the repositories are mocked. */
 @ExtendWith(MockitoExtension.class)
 class ProjectServiceTest {
 
     @Mock
     private ProjectRepository projectRepository;
+
+    @Mock
+    private SubProjectRepository subProjectRepository;
 
     @Mock
     private UserService userService;   // owns the "only managers" rule; does nothing unless told to throw
@@ -273,6 +280,138 @@ class ProjectServiceTest {
 
         // Assert
         verify(projectRepository).save(any());
+    }
+
+    // ---------- update ----------
+
+    /** The webshop project exists in the database. */
+    private void givenProjectExists() {
+        Project project = new Project(PROJECT_ID, MANAGER_ID, PROJECT_NAME, PROJECT_DESCRIPTION, START, DEADLINE);
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
+    }
+
+    /** The webshop project has one subproject with the given period. */
+    private void givenSubProject(LocalDate start, LocalDate deadline) {
+        SubProject subProject = new SubProject(DESIGN_SUBPROJECT_ID, PROJECT_ID, DESIGN_SUBPROJECT_NAME,
+                SubProjectStatus.NOT_STARTED, start, deadline);
+        when(subProjectRepository.findSubProjectByProjectId(PROJECT_ID)).thenReturn(List.of(subProject));
+    }
+
+    /**
+     * An employee tries to update a project → ForbiddenException, and the repository is never touched.
+     */
+    @Test
+    void update_editorIsEmployee_throwsForbiddenAndUpdatesNothing() {
+        // Arrange: valid input, so only the role can be the reason
+        doThrow(new ForbiddenException(UserService.ACCESS_DENIED)).when(userService).requireManager(Role.EMPLOYEE);
+        Project form = form(PROJECT_NAME, null, START, DEADLINE);
+
+        // Act + Assert
+        assertThrows(ForbiddenException.class, () -> service.update(Role.EMPLOYEE, PROJECT_ID, form));
+        verifyNoInteractions(projectRepository);
+    }
+
+    /**
+     * An id no project has → NotFoundException (the 404 page), and nothing is updated.
+     */
+    @Test
+    void update_unknownId_throwsNotFoundAndUpdatesNothing() {
+        // Arrange
+        when(projectRepository.findById(9999)).thenReturn(Optional.empty());
+        Project form = form(PROJECT_NAME, null, START, DEADLINE);
+
+        // Act + Assert
+        assertThrows(NotFoundException.class, () -> service.update(Role.MANAGER, 9999, form));
+        verify(projectRepository, never()).update(any());
+    }
+
+    /**
+     * Valid input → trimmed and updated. The id comes from the URL, even if the form holds another one.
+     */
+    @Test
+    void update_validInput_trimsAndUpdatesProjectFromUrl() {
+        // Arrange
+        givenProjectExists();
+        Project form = form("  Nyt navn  ", "  Ny beskrivelse ", START.plusDays(1), DEADLINE.plusDays(1));
+        form.setId(9999);
+
+        // Act
+        service.update(Role.MANAGER, PROJECT_ID, form);
+
+        // Assert
+        ArgumentCaptor<Project> updated = ArgumentCaptor.forClass(Project.class);
+        verify(projectRepository).update(updated.capture());
+        assertEquals(PROJECT_ID, updated.getValue().getId());
+        assertEquals("Nyt navn", updated.getValue().getName());
+        assertEquals("Ny beskrivelse", updated.getValue().getDescription());
+        assertEquals(START.plusDays(1), updated.getValue().getStartDate());
+        assertEquals(DEADLINE.plusDays(1), updated.getValue().getDeadline());
+    }
+
+    /**
+     * The rules from create also apply here: deadline one day before the start date → rejected, and nothing updated.
+     */
+    @Test
+    void update_deadlineOneDayBeforeStart_throwsAndUpdatesNothing() {
+        // Arrange
+        givenProjectExists();
+        Project form = form(PROJECT_NAME, null, START, START.minusDays(1));
+
+        // Act + Assert
+        InvalidInputException e = assertThrows(InvalidInputException.class,
+                () -> service.update(Role.MANAGER, PROJECT_ID, form));
+        assertEquals(ProjectService.DEADLINE_BEFORE_START, e.getMessage());
+        verify(projectRepository, never()).update(any());
+    }
+
+    /**
+     * The new start date is one day after a subproject starts → rejected with the subproject's name, and nothing updated.
+     */
+    @Test
+    void update_subProjectStartsOneDayBeforeNewStart_throwsAndUpdatesNothing() {
+        // Arrange
+        givenProjectExists();
+        givenSubProject(START, DEADLINE);
+        Project form = form(PROJECT_NAME, null, START.plusDays(1), DEADLINE);
+
+        // Act + Assert
+        InvalidInputException e = assertThrows(InvalidInputException.class,
+                () -> service.update(Role.MANAGER, PROJECT_ID, form));
+        assertEquals(ProjectService.SUB_PROJECT_OUTSIDE.formatted(DESIGN_SUBPROJECT_NAME), e.getMessage());
+        verify(projectRepository, never()).update(any());
+    }
+
+    /**
+     * The new deadline is one day before a subproject ends → rejected with the subproject's name, and nothing updated.
+     */
+    @Test
+    void update_subProjectEndsOneDayAfterNewDeadline_throwsAndUpdatesNothing() {
+        // Arrange
+        givenProjectExists();
+        givenSubProject(START, DEADLINE);
+        Project form = form(PROJECT_NAME, null, START, DEADLINE.minusDays(1));
+
+        // Act + Assert
+        InvalidInputException e = assertThrows(InvalidInputException.class,
+                () -> service.update(Role.MANAGER, PROJECT_ID, form));
+        assertEquals(ProjectService.SUB_PROJECT_OUTSIDE.formatted(DESIGN_SUBPROJECT_NAME), e.getMessage());
+        verify(projectRepository, never()).update(any());
+    }
+
+    /**
+     * A subproject with exactly the same period as the project → updated.
+     */
+    @Test
+    void update_samePeriodAsSubProject_isAccepted() {
+        // Arrange
+        givenProjectExists();
+        givenSubProject(START, DEADLINE);
+
+        // Act
+        service.update(Role.MANAGER, PROJECT_ID, form(PROJECT_NAME, null, START, DEADLINE));
+
+        // Assert
+        verify(projectRepository).update(any());
     }
 
     // ---------- getProject ----------

@@ -14,17 +14,25 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-/** SQL for the project table. */
+/**
+ * SQL for the project table.
+ */
 @Repository
 public class ProjectRepository {
 
     private static final String INSERT =
             "INSERT INTO project (manager_id, name, description, start_date, deadline) VALUES (?, ?, ?, ?, ?)";
+
+    private static final String UPDATE =
+            "UPDATE project SET name = ?, description = ?, start_date = ?, deadline = ? WHERE id = ?";
+
     private static final String SELECT_BY_MANAGER =
             "SELECT id, manager_id, name, description, start_date, deadline FROM project "
                     + "WHERE manager_id = ? ORDER BY deadline, id";
+
     private static final String SELECT_BY_ID =
             "SELECT id, manager_id, name, description, start_date, deadline FROM project WHERE id = ?";
+
 
     private static final RowMapper<Project> PROJECT_MAPPER = (rs, rowNum) -> new Project(
             rs.getInt("id"),
@@ -58,6 +66,17 @@ public class ProjectRepository {
             return ps;
         }, keyHolder);
         return Objects.requireNonNull(keyHolder.getKey(), "No id returned").intValue();
+    }
+
+    /**
+     * Updates a project's name, description, start date and deadline.
+     * The manager is never changed.
+     *
+     * @param project the project with its new values; its id decides which project is updated
+     */
+    public void update(Project project) {
+        jdbcTemplate.update(UPDATE, project.getName(), project.getDescription(), project.getStartDate(),
+                project.getDeadline(), project.getId());
     }
 
     /**

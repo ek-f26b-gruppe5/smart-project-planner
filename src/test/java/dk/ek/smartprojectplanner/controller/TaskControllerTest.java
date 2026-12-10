@@ -142,7 +142,7 @@ class TaskControllerTest {
                         .param("hours", "12")
                         .param("deadline", TASK_DEADLINE.toString()))
                 // Assert
-                .andExpect(redirectedUrl(NEW_URL))
+                .andExpect(redirectedUrl(PROJECT_URL))
                 .andExpect(flash().attribute(TaskController.FLASH, TaskController.CREATED));
 
         ArgumentCaptor<Task> form = ArgumentCaptor.forClass(Task.class);
@@ -498,4 +498,100 @@ class TaskControllerTest {
                 .andExpect(view().name("error/403"));
         verify(taskService, never()).assignEmployees(any(), anyInt(), any());
     }
+
+    // ---------- US7: update (POST) ----------
+
+    private static final String UPDATE_URL = "/tasks/" + PARENT_TASK_ID + "/update";
+
+    /**
+     * Valid panel → the service gets the id from the URL and the values, then back to the project page with a flash.
+     */
+    @Test
+    void update_validInput_callsServiceAndRedirectsToProjectWithFlash() throws Exception {
+        // Act
+        mockMvc.perform(post(UPDATE_URL).sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER)
+                        .param("name", "Nyt navn")
+                        .param("hours", "20")
+                        .param("deadline", TASK_DEADLINE.toString())
+                        .param("status", "IN_PROGRESS"))
+                // Assert
+                .andExpect(redirectedUrl("/projects/" + PROJECT_ID))
+                .andExpect(flash().attribute(TaskController.FLASH, TaskController.UPDATED));
+
+        ArgumentCaptor<Task> form = ArgumentCaptor.forClass(Task.class);
+        verify(taskService).update(eq(Role.MANAGER), eq(PARENT_TASK_ID), form.capture());
+        assertEquals("Nyt navn", form.getValue().getName());
+        assertEquals(20, form.getValue().getHours());
+        assertEquals(SubProjectStatus.IN_PROGRESS, form.getValue().getStatus());
+    }
+
+    /**
+     * A task with subtasks sends no hours → the service gets null hours and decides (it keeps the stored ones).
+     */
+    @Test
+    void update_noHours_passesNullHoursToService() throws Exception {
+        // Act
+        mockMvc.perform(post(UPDATE_URL).sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER)
+                        .param("name", SKETCH_TASK_NAME)
+                        .param("deadline", TASK_DEADLINE.toString()))
+                .andExpect(redirectedUrl("/projects/" + PROJECT_ID));
+
+        // Assert
+        ArgumentCaptor<Task> form = ArgumentCaptor.forClass(Task.class);
+        verify(taskService).update(eq(Role.MANAGER), eq(PARENT_TASK_ID), form.capture());
+        assertEquals(null, form.getValue().getHours());
+    }
+
+    /**
+     * A rule is broken → back to the project page with the task's panel open and the message as an error.
+     */
+    @Test
+    void update_ruleBroken_reopensPanelWithMessage() throws Exception {
+        // Arrange
+        doThrow(new InvalidInputException("Deadline skal ligge inden for delprojektets periode."))
+                .when(taskService).update(eq(Role.MANAGER), eq(PARENT_TASK_ID), any());
+
+        // Act + Assert
+        mockMvc.perform(post(UPDATE_URL).sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER)
+                        .param("name", SKETCH_TASK_NAME)
+                        .param("hours", "16")
+                        .param("deadline", "2028-01-01"))
+                .andExpect(redirectedUrl("/projects/" + PROJECT_ID + "?editTask=" + PARENT_TASK_ID))
+                .andExpect(flash().attribute(TaskController.ERROR, "Deadline skal ligge inden for delprojektets periode."));
+    }
+
+    /**
+     * Hours that aren't a number → the panel opens again with the "couldn't read" message, and nothing is updated.
+     */
+    @Test
+    void update_hoursNotANumber_reopensPanelAndNeverUpdates() throws Exception {
+        // Act + Assert
+        mockMvc.perform(post(UPDATE_URL).sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER)
+                        .param("name", SKETCH_TASK_NAME)
+                        .param("hours", "mange")
+                        .param("deadline", TASK_DEADLINE.toString()))
+                .andExpect(redirectedUrl("/projects/" + PROJECT_ID + "?editTask=" + PARENT_TASK_ID))
+                .andExpect(flash().attribute(TaskController.ERROR, TaskController.UNREADABLE_INPUT));
+        verify(taskService, never()).update(any(), anyInt(), any());
+    }
+
+    /**
+     * An employee posts the panel anyway → the 403 page, and nothing is updated.
+     */
+    @Test
+    void update_employee_shows403PageAndUpdatesNothing() throws Exception {
+        // Arrange
+        doThrow(new ForbiddenException("Du har ikke adgang til denne side."))
+                .when(taskService).requireCanCreate(Role.EMPLOYEE);
+
+        // Act + Assert
+        mockMvc.perform(post(UPDATE_URL).sessionAttr("userId", EMPLOYEE_ID).sessionAttr("userRole", Role.EMPLOYEE)
+                        .param("name", SKETCH_TASK_NAME)
+                        .param("hours", "16")
+                        .param("deadline", TASK_DEADLINE.toString()))
+                .andExpect(status().isForbidden())
+                .andExpect(view().name("error/403"));
+        verify(taskService, never()).update(any(), anyInt(), any());
+    }
+
 }

@@ -24,7 +24,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import java.util.List;
 
 /**
- * Handles the web requests for the project list and for creating a project.
+ * Handles the web requests for the project list, the project page, and for creating and updating a project.
  * The rules live in ProjectService, so this class only connects the web to the service.
  */
 @Controller
@@ -35,6 +35,7 @@ public class ProjectController {
     static final String DETAIL_PATH = "/projects/{id}";
     static final String NEW_PATH = "/projects/new";
     static final String CREATE_PATH = "/projects";
+    static final String UPDATE_PATH = "/projects/{id}/update";
     static final String LIST_VIEW = "projects/list";
     static final String DETAIL_VIEW = "projects/detail";
     static final String FORM_VIEW = "projects/form";
@@ -59,6 +60,7 @@ public class ProjectController {
     static final String FLASH = "flash";
 
     static final String CREATED = "Projektet er oprettet.";
+    static final String UPDATED = "Projektet er opdateret.";
     static final String INVALID_DATE = "Datoen kunne ikke læses. Vælg den i kalenderen.";
     static final String SUB_PROJECT_NOT_ON_PROJECT = "Delprojektet findes ikke på dette projekt.";
     static final String TASK_NOT_ON_PROJECT = "Opgaven findes ikke på dette projekt.";
@@ -228,6 +230,39 @@ public class ProjectController {
         } catch (InvalidInputException e) {
             model.addAttribute(ERROR, e.getMessage());
             return FORM_VIEW;
+        }
+    }
+
+    /**
+     * Receives the edit panel for a project (US7). If the input is valid, the project is updated and the user
+     * goes back to the project page with a confirmation. If not, the panel opens again with the error message.
+     *
+     * @param id            the project's id, from the URL; never taken from the form
+     * @param userRole      the logged-in user's role from the session; only managers may update
+     * @param form          the panel's fields, bound into a Project
+     * @param bindingResult errors from turning the text into a Project, e.g. an unreadable date
+     * @param redirect      carries the confirmation or the error message across the redirect
+     * @return a redirect to the project page, with the panel open again if something is wrong
+     */
+    @PostMapping(UPDATE_PATH)
+    public String update(@PathVariable int id,
+                         @SessionAttribute(name = "userRole", required = false) Role userRole,
+                         @ModelAttribute(PROJECT) Project form,
+                         BindingResult bindingResult,
+                         RedirectAttributes redirect) {
+        projectService.requireCanCreate(userRole);   // first, so an employee never even gets the date message
+        String projectPage = "redirect:/projects/" + id;
+        if (bindingResult.hasErrors()) {
+            redirect.addFlashAttribute(ERROR, INVALID_DATE);
+            return projectPage + "?editProject=true";
+        }
+        try {
+            projectService.update(userRole, id, form);
+            redirect.addFlashAttribute(FLASH, UPDATED);
+            return projectPage;
+        } catch (InvalidInputException e) {
+            redirect.addFlashAttribute(ERROR, e.getMessage());
+            return projectPage + "?editProject=true";
         }
     }
 }

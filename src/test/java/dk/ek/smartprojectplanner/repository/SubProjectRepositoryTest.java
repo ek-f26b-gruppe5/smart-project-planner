@@ -131,6 +131,35 @@ class SubProjectRepositoryTest {
         assertEquals(1, count);
     }
 
+    // ---------- update ----------
+
+    /**
+     * Updates one subproject → its four fields change, its project and the other subproject do not.
+     */
+    @Test
+    void update_existingSubProject_changesOnlyThatSubProject() {
+        // Arrange
+        SubProject subProject = subProjectRepository.findById(DESIGN_SUBPROJECT_ID).orElseThrow();
+        subProject.setName("Nyt navn");
+        subProject.setStatus(SubProjectStatus.DONE);
+        subProject.setStartDate(LocalDate.of(2027, 3, 2));
+        subProject.setDeadline(LocalDate.of(2027, 3, 19));
+
+        // Act
+        subProjectRepository.update(subProject);
+
+        // Assert
+        SubProject updated = subProjectRepository.findById(DESIGN_SUBPROJECT_ID).orElseThrow();
+        assertEquals("Nyt navn", updated.getName());
+        assertEquals(SubProjectStatus.DONE, updated.getStatus());
+        assertEquals(LocalDate.of(2027, 3, 2), updated.getStartDate());
+        assertEquals(LocalDate.of(2027, 3, 19), updated.getDeadline());
+        assertEquals(PROJECT_ID, updated.getProjectId());
+
+        SubProject other = subProjectRepository.findById(2).orElseThrow();
+        assertEquals(CHECKOUT_SUBPROJECT_NAME, other.getName());
+    }
+
     // ---------- status constraint ----------
 
     /**

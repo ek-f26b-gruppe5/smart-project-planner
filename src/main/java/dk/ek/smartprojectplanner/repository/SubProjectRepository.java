@@ -22,6 +22,9 @@ public class SubProjectRepository {
     private static final String INSERT =
             "INSERT INTO sub_project (project_id, name, status, start_date, deadline) VALUES (?, ?, ?, ?, ?)";
 
+    private static final String UPDATE =
+            "UPDATE sub_project SET name = ?, status = ?, start_date = ?, deadline = ? WHERE id = ?";
+
     private static final String SELECT_BY_PROJECT_ID =
             "SELECT id, project_id, name, status, start_date, deadline FROM sub_project "
                     + "WHERE project_id = ? ORDER BY deadline, id";
@@ -72,6 +75,18 @@ public class SubProjectRepository {
 
         return key.intValue();
     }
+
+    /**
+     * Updates a subproject's name, status, start date and deadline.
+     * The project it belongs to is never changed.
+     *
+     * @param subProject the subproject with its new values; its id decides which subproject is updated
+     */
+    public void update(SubProject subProject) {
+        jdbcTemplate.update(UPDATE, subProject.getName(), subProject.getStatus().name(), subProject.getStartDate(),
+                subProject.getDeadline(), subProject.getId());
+    }
+
     /**
      * Finds all subprojects for parent project, earliest deadline first.
      *

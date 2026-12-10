@@ -27,6 +27,7 @@ public class SubProjectController {
 
     static final String NEW_PATH = "/projects/{projectId}/subprojects/new";
     static final String CREATE_PATH = "/projects/{projectId}/subprojects";
+    static final String UPDATE_PATH = "/subprojects/{id}/update";
     static final String FORM_VIEW = "subprojects/form";
 
     // Model and flash names the template reads
@@ -37,6 +38,7 @@ public class SubProjectController {
     static final String FLASH = "flash";
 
     static final String CREATED = "Delprojektet er oprettet.";
+    static final String UPDATED = "Delprojektet er opdateret.";
     static final String INVALID_INPUT = "Datoen kunne ikke læses. Vælg den i kalenderen.";
 
     private final SubProjectService subProjectService;
@@ -113,13 +115,48 @@ public class SubProjectController {
             return FORM_VIEW;
         }
         try {
-            subProjectService.create(form);
+            subProjectService.create(userRole, form);
             redirect.addFlashAttribute(FLASH, CREATED);
             return "redirect:/projects/" + projectId;
         } catch (InvalidInputException e) {
             model.addAttribute(ERROR, e.getMessage());
             addFormData(model, project);
             return FORM_VIEW;
+        }
+    }
+
+    /**
+     * Receives the edit panel for a subproject (US7). If the input is valid, the subproject is updated and the user
+     * goes back to the project page with a confirmation. If not, the panel opens again with the error message.
+     * An unknown id gives the 404 page.
+     *
+     * @param id            the subproject's id, from the URL; never taken from the form
+     * @param userRole      the logged-in user's role from the session; only managers may update
+     * @param form          the panel's fields, bound into a SubProject
+     * @param bindingResult errors from turning the text into a SubProject, e.g. an unreadable date
+     * @param redirect      carries the confirmation or the error message across the redirect
+     * @return a redirect to the project page, with the panel open again if something is wrong
+     */
+    @PostMapping(UPDATE_PATH)
+    public String update(@PathVariable int id,
+                         @SessionAttribute(name = "userRole", required = false) Role userRole,
+                         @ModelAttribute(SUB_PROJECT) SubProject form,
+                         BindingResult bindingResult,
+                         RedirectAttributes redirect) {
+        userService.requireManager(userRole);   // first, so an employee never gets further
+        String projectPage = "redirect:/projects/" + subProjectService.getSubProject(id).getProjectId();
+        String panel = projectPage + "?editSubProject=" + id;
+        if (bindingResult.hasErrors()) {
+            redirect.addFlashAttribute(ERROR, INVALID_INPUT);
+            return panel;
+        }
+        try {
+            subProjectService.update(userRole, id, form);
+            redirect.addFlashAttribute(FLASH, UPDATED);
+            return projectPage;
+        } catch (InvalidInputException e) {
+            redirect.addFlashAttribute(ERROR, e.getMessage());
+            return panel;
         }
     }
 

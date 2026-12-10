@@ -470,7 +470,7 @@ class ProjectControllerTest {
     }
 
     // =====================================================================
-    // US7: edit panels on the project page (UI only, "Gem" is disabled)
+    // US7: edit panels on the project page
     // =====================================================================
 
     /**
@@ -490,7 +490,7 @@ class ProjectControllerTest {
     }
 
     /**
-     * ?editProject=true → the project's panel with its current values, posting to the update route, with "Gem" disabled.
+     * ?editProject=true → the project's panel with its current values, posting to the update route.
      */
     @Test
     void detail_editProject_showsProjectPanelWithValues() throws Exception {
@@ -506,7 +506,7 @@ class ProjectControllerTest {
                 .andExpect(content().string(containsString("Rediger projekt")))
                 .andExpect(content().string(containsString("value=\"" + PROJECT_NAME + "\"")))
                 .andExpect(content().string(containsString("action=\"/projects/" + PROJECT_ID + "/update\"")))
-                .andExpect(content().string(containsString("title=\"Kommer med US7\"")));
+                .andExpect(content().string(not(containsString("disabled"))));
     }
 
     /**
@@ -636,4 +636,100 @@ class ProjectControllerTest {
                 .andExpect(content().string(not(containsString("Rediger"))))
                 .andExpect(content().string(not(containsString("editTask=1"))));
     }
+
+    // ---------- US7: update (POST) ----------
+
+    /**
+     * Valid panel → the service gets the id from the URL and the values, then back to the project page with a flash.
+     */
+    @Test
+    void update_validInput_callsServiceAndRedirectsToProjectWithFlash() throws Exception {
+        // Act
+        mockMvc.perform(post(ProjectController.UPDATE_PATH, PROJECT_ID)
+                        .sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER)
+                        .param("name", "Nyt navn")
+                        .param("startDate", START.toString())
+                        .param("deadline", DEADLINE.toString()))
+                // Assert
+                .andExpect(redirectedUrl("/projects/" + PROJECT_ID))
+                .andExpect(flash().attribute(ProjectController.FLASH, ProjectController.UPDATED));
+
+        ArgumentCaptor<Project> form = ArgumentCaptor.forClass(Project.class);
+        verify(projectService).update(eq(Role.MANAGER), eq(PROJECT_ID), form.capture());
+        assertEquals("Nyt navn", form.getValue().getName());
+        assertEquals(DEADLINE, form.getValue().getDeadline());
+    }
+
+    /**
+     * A rule is broken → back to the project page with the panel open and the service's message as an error.
+     */
+    @Test
+    void update_ruleBroken_reopensPanelWithMessage() throws Exception {
+        // Arrange
+        doThrow(new InvalidInputException("Delprojektet 'Design' ligger uden for den nye periode. Ret det først."))
+                .when(projectService).update(eq(Role.MANAGER), eq(PROJECT_ID), any());
+
+        // Act + Assert
+        mockMvc.perform(post(ProjectController.UPDATE_PATH, PROJECT_ID)
+                        .sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER)
+                        .param("name", PROJECT_NAME)
+                        .param("startDate", START.toString())
+                        .param("deadline", START.toString()))
+                .andExpect(redirectedUrl("/projects/" + PROJECT_ID + "?editProject=true"))
+                .andExpect(flash().attribute(ProjectController.ERROR,
+                        "Delprojektet 'Design' ligger uden for den nye periode. Ret det først."));
+    }
+
+    /**
+     * An unreadable date → the panel opens again with the date message, and the service never updates.
+     */
+    @Test
+    void update_malformedDate_reopensPanelAndNeverUpdates() throws Exception {
+        // Act + Assert
+        mockMvc.perform(post(ProjectController.UPDATE_PATH, PROJECT_ID)
+                        .sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER)
+                        .param("name", PROJECT_NAME)
+                        .param("startDate", "ikke-en-dato")
+                        .param("deadline", DEADLINE.toString()))
+                .andExpect(redirectedUrl("/projects/" + PROJECT_ID + "?editProject=true"))
+                .andExpect(flash().attribute(ProjectController.ERROR, ProjectController.INVALID_DATE));
+        verify(projectService, never()).update(any(), anyInt(), any());
+    }
+
+    /**
+     * An employee posts the panel anyway (e.g. by hand) → the 403 page, and nothing is updated.
+     */
+    @Test
+    void update_employee_shows403PageAndUpdatesNothing() throws Exception {
+        // Arrange
+        doThrow(new ForbiddenException("Du har ikke adgang til denne side."))
+                .when(projectService).requireCanCreate(Role.EMPLOYEE);
+
+        // Act + Assert
+        mockMvc.perform(post(ProjectController.UPDATE_PATH, PROJECT_ID)
+                        .sessionAttr("userId", EMPLOYEE_ID).sessionAttr("userRole", Role.EMPLOYEE)
+                        .param("name", PROJECT_NAME)
+                        .param("startDate", START.toString())
+                        .param("deadline", DEADLINE.toString()))
+                .andExpect(status().isForbidden())
+                .andExpect(view().name("error/403"));
+        verify(projectService, never()).update(any(), anyInt(), any());
+    }
+
+    /**
+     * After a broken rule the project page shows the error message from the flash.
+     */
+    @Test
+    void detail_withErrorFlash_showsErrorMessage() throws Exception {
+        // Arrange
+        givenProjectWithTaskAndSubtask();
+
+        // Act + Assert
+        mockMvc.perform(get(ProjectController.DETAIL_PATH, PROJECT_ID).param("editProject", "true")
+                        .flashAttr(ProjectController.ERROR, "Vælg en deadline.")
+                        .sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Vælg en deadline.")));
+    }
+
 }

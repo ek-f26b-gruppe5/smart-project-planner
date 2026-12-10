@@ -332,6 +332,241 @@ class TaskServiceTest {
         return form;
     }
 
+    // ---------- update ----------
+
+    private static final int EDIT_TASK_ID = 5;
+    private static final int EDIT_SUBTASK_ID = 6;
+
+    /** Task 5 exists in the design subproject: a task (no parent), 8 hours, in progress. */
+    private void givenTaskToEditExists() {
+        Task task = new Task(EDIT_TASK_ID, DESIGN_SUBPROJECT_ID, null, SKETCH_TASK_NAME, null, 8, INSIDE,
+                SubProjectStatus.IN_PROGRESS);
+        when(taskRepository.findById(EDIT_TASK_ID)).thenReturn(Optional.of(task));
+    }
+
+    /** Subtask 6 of task 1 exists, and so does task 1 (deadline 10.03) and the design subproject. */
+    private void givenSubtaskToEditExists() {
+        Task subtask = new Task(EDIT_SUBTASK_ID, DESIGN_SUBPROJECT_ID, PARENT_TASK_ID, NEW_TASK_NAME, null, 4,
+                BEFORE_PARENT_DEADLINE, SubProjectStatus.NOT_STARTED);
+        when(taskRepository.findById(EDIT_SUBTASK_ID)).thenReturn(Optional.of(subtask));
+        givenParentTaskExists();
+    }
+
+    /** Task 5 has one subtask with the given deadline. */
+    private void givenTaskHasSubtaskWithDeadline(LocalDate deadline) {
+        Task subtask = new Task(EDIT_SUBTASK_ID, DESIGN_SUBPROJECT_ID, EDIT_TASK_ID, NEW_TASK_NAME, null, 4,
+                deadline, SubProjectStatus.NOT_STARTED);
+        when(taskRepository.findByParentTaskId(EDIT_TASK_ID)).thenReturn(List.of(subtask));
+    }
+
+    /**
+     * An employee tries to update a task → ForbiddenException, and the repository is never touched.
+     */
+    @Test
+    void update_editorIsEmployee_throwsForbiddenAndUpdatesNothing() {
+        // Arrange
+        doThrow(new ForbiddenException(UserService.ACCESS_DENIED)).when(userService).requireManager(Role.EMPLOYEE);
+
+        // Act + Assert
+        assertThrows(ForbiddenException.class, () -> taskService.update(Role.EMPLOYEE, EDIT_TASK_ID, validForm()));
+        verifyNoInteractions(taskRepository);
+    }
+
+    /**
+     * An id no task has → NotFoundException (the 404 page), and nothing is updated.
+     */
+    @Test
+    void update_unknownId_throwsNotFoundAndUpdatesNothing() {
+        // Arrange
+        when(taskRepository.findById(9999)).thenReturn(Optional.empty());
+
+        // Act + Assert
+        assertThrows(NotFoundException.class, () -> taskService.update(Role.MANAGER, 9999, validForm()));
+        verify(taskRepository, never()).update(any());
+    }
+
+    /**
+     * Valid input → trimmed and updated with the chosen status. Id, subproject and parent are kept,
+     * even if the form holds others.
+     */
+    @Test
+    void update_validTask_trimsAndKeepsIdSubProjectAndParent() {
+        // Arrange
+        givenTaskToEditExists();
+        givenSubProjectExists();
+        Task form = validForm();
+        form.setName("  Nyt navn ");
+        form.setStatus(SubProjectStatus.DONE);
+        form.setId(9999);
+        form.setSubProjectId(9999);
+        form.setParentTaskId(9999);
+
+        // Act
+        taskService.update(Role.MANAGER, EDIT_TASK_ID, form);
+
+        // Assert
+        ArgumentCaptor<Task> captor = ArgumentCaptor.forClass(Task.class);
+        verify(taskRepository).update(captor.capture());
+        Task updated = captor.getValue();
+        assertEquals(EDIT_TASK_ID, updated.getId());
+        assertEquals(DESIGN_SUBPROJECT_ID, updated.getSubProjectId());
+        assertNull(updated.getParentTaskId());
+        assertEquals("Nyt navn", updated.getName());
+        assertEquals(12, updated.getHours());
+        assertEquals(INSIDE, updated.getDeadline());
+        assertEquals(SubProjectStatus.DONE, updated.getStatus());
+    }
+
+    /**
+     * No status in the form → the old status is kept, not reset to NOT_STARTED.
+     */
+    @Test
+    void update_noStatus_keepsOldStatus() {
+        // Arrange
+        givenTaskToEditExists();
+        givenSubProjectExists();
+
+        // Act
+        taskService.update(Role.MANAGER, EDIT_TASK_ID, validForm());
+
+        // Assert
+        ArgumentCaptor<Task> updated = ArgumentCaptor.forClass(Task.class);
+        verify(taskRepository).update(updated.capture());
+        assertEquals(SubProjectStatus.IN_PROGRESS, updated.getValue().getStatus());
+    }
+
+    /**
+     * The rules from create also apply here: a deadline one day after the subproject's → rejected, and nothing updated.
+     */
+    @Test
+    void update_deadlineOneDayAfterSubProject_throwsAndUpdatesNothing() {
+        // Arrange
+        givenTaskToEditExists();
+        givenSubProjectExists();
+        Task form = validForm();
+        form.setDeadline(SUB_DEADLINE.plusDays(1));
+
+        // Act + Assert
+        InvalidInputException e = assertThrows(InvalidInputException.class,
+                () -> taskService.update(Role.MANAGER, EDIT_TASK_ID, form));
+        assertEquals(TaskService.DEADLINE_OUTSIDE_SUB_PROJECT, e.getMessage());
+        verify(taskRepository, never()).update(any());
+    }
+
+    /**
+     * A subtask whose new deadline is one day after its task's → rejected, and nothing updated.
+     */
+    @Test
+    void update_subtaskDeadlineOneDayAfterParent_throwsAndUpdatesNothing() {
+        // Arrange
+        givenSubtaskToEditExists();
+        Task form = validForm();
+        form.setDeadline(PARENT_DEADLINE.plusDays(1));
+
+        // Act + Assert
+        InvalidInputException e = assertThrows(InvalidInputException.class,
+                () -> taskService.update(Role.MANAGER, EDIT_SUBTASK_ID, form));
+        assertEquals(TaskService.DEADLINE_AFTER_PARENT_TASK, e.getMessage());
+        verify(taskRepository, never()).update(any());
+    }
+
+    /**
+     * A subtask with its deadline on its task's deadline → updated, and it stays under its task.
+     */
+    @Test
+    void update_subtaskDeadlineSameDayAsParent_isAccepted() {
+        // Arrange
+        givenSubtaskToEditExists();
+        Task form = validForm();
+        form.setDeadline(PARENT_DEADLINE);
+
+        // Act
+        taskService.update(Role.MANAGER, EDIT_SUBTASK_ID, form);
+
+        // Assert
+        ArgumentCaptor<Task> updated = ArgumentCaptor.forClass(Task.class);
+        verify(taskRepository).update(updated.capture());
+        assertEquals(PARENT_TASK_ID, updated.getValue().getParentTaskId());
+    }
+
+    /**
+     * A task whose new deadline is one day before a subtask's → rejected with the subtask's name, and nothing updated.
+     */
+    @Test
+    void update_taskDeadlineOneDayBeforeSubtask_throwsAndUpdatesNothing() {
+        // Arrange
+        givenTaskToEditExists();
+        givenSubProjectExists();
+        givenTaskHasSubtaskWithDeadline(INSIDE);
+        Task form = validForm();
+        form.setDeadline(INSIDE.minusDays(1));
+
+        // Act + Assert
+        InvalidInputException e = assertThrows(InvalidInputException.class,
+                () -> taskService.update(Role.MANAGER, EDIT_TASK_ID, form));
+        assertEquals(TaskService.SUBTASK_AFTER_NEW_DEADLINE.formatted(NEW_TASK_NAME), e.getMessage());
+        verify(taskRepository, never()).update(any());
+    }
+
+    /**
+     * A task with subtasks sends no hours (they are the subtasks' sum) → its stored hours are kept.
+     */
+    @Test
+    void update_taskWithSubtasksAndNoHours_keepsStoredHours() {
+        // Arrange
+        givenTaskToEditExists();
+        givenSubProjectExists();
+        givenTaskHasSubtaskWithDeadline(INSIDE);
+        Task form = validForm();
+        form.setHours(null);
+
+        // Act
+        taskService.update(Role.MANAGER, EDIT_TASK_ID, form);
+
+        // Assert
+        ArgumentCaptor<Task> updated = ArgumentCaptor.forClass(Task.class);
+        verify(taskRepository).update(updated.capture());
+        assertEquals(8, updated.getValue().getHours());
+    }
+
+    /**
+     * A task with subtasks gets hours anyway (e.g. a hand-made request with 99) → its stored hours are still kept.
+     */
+    @Test
+    void update_taskWithSubtasksAndHandMadeHours_keepsStoredHours() {
+        // Arrange
+        givenTaskToEditExists();
+        givenSubProjectExists();
+        givenTaskHasSubtaskWithDeadline(INSIDE);
+        Task form = validForm();
+        form.setHours(99);
+
+        // Act
+        taskService.update(Role.MANAGER, EDIT_TASK_ID, form);
+
+        // Assert
+        ArgumentCaptor<Task> updated = ArgumentCaptor.forClass(Task.class);
+        verify(taskRepository).update(updated.capture());
+        assertEquals(8, updated.getValue().getHours());
+    }
+
+    /**
+     * A task without subtasks and no hours → "Angiv det estimerede antal timer.", and nothing updated.
+     */
+    @Test
+    void update_taskWithoutSubtasksAndNoHours_throwsAndUpdatesNothing() {
+        // Arrange
+        givenTaskToEditExists();
+        Task form = validForm();
+        form.setHours(null);
+
+        // Act + Assert
+        InvalidInputException e = assertThrows(InvalidInputException.class,
+                () -> taskService.update(Role.MANAGER, EDIT_TASK_ID, form));
+        assertEquals(TaskService.HOURS_REQUIRED, e.getMessage());
+        verify(taskRepository, never()).update(any());
+    }
+
     // ---------- getEffectiveHours ----------
 
     /**
