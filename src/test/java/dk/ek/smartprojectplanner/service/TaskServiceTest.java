@@ -530,6 +530,27 @@ class TaskServiceTest {
     }
 
     /**
+     * A task with subtasks gets hours anyway (e.g. a hand-made request with 99) → its stored hours are still kept.
+     */
+    @Test
+    void update_taskWithSubtasksAndHandMadeHours_keepsStoredHours() {
+        // Arrange
+        givenTaskToEditExists();
+        givenSubProjectExists();
+        givenTaskHasSubtaskWithDeadline(INSIDE);
+        Task form = validForm();
+        form.setHours(99);
+
+        // Act
+        taskService.update(Role.MANAGER, EDIT_TASK_ID, form);
+
+        // Assert
+        ArgumentCaptor<Task> updated = ArgumentCaptor.forClass(Task.class);
+        verify(taskRepository).update(updated.capture());
+        assertEquals(8, updated.getValue().getHours());
+    }
+
+    /**
      * A task without subtasks and no hours → "Angiv det estimerede antal timer.", and nothing updated.
      */
     @Test

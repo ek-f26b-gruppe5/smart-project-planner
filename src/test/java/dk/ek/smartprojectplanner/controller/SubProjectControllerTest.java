@@ -151,7 +151,7 @@ class SubProjectControllerTest {
                 .andExpect(flash().attribute(SubProjectController.FLASH, SubProjectController.CREATED));
 
         ArgumentCaptor<SubProject> saved = ArgumentCaptor.forClass(SubProject.class);
-        verify(subProjectService).create(saved.capture());
+        verify(subProjectService).create(eq(Role.MANAGER), saved.capture());
         assertEquals(PROJECT_ID, saved.getValue().getProjectId());
         assertEquals(NEW_SUBPROJECT_NAME, saved.getValue().getName());
         assertEquals(LocalDate.of(2027, 5, 1), saved.getValue().getStartDate());
@@ -178,7 +178,7 @@ class SubProjectControllerTest {
 
         // Assert
         ArgumentCaptor<SubProject> saved = ArgumentCaptor.forClass(SubProject.class);
-        verify(subProjectService).create(saved.capture());
+        verify(subProjectService).create(eq(Role.MANAGER), saved.capture());
         assertEquals(PROJECT_ID, saved.getValue().getProjectId());
     }
 
@@ -189,7 +189,7 @@ class SubProjectControllerTest {
     @Test
     void create_ruleBroken_showsFormAgainWithMessageAndTypedValues() throws Exception {
         // Arrange
-        when(subProjectService.create(any()))
+        when(subProjectService.create(any(), any()))
                 .thenThrow(new InvalidInputException("Delprojektet kan ikke starte før projektet."));
 
         // Act + Assert
@@ -223,7 +223,7 @@ class SubProjectControllerTest {
                 .andExpect(view().name(SubProjectController.FORM_VIEW))
                 .andExpect(model().attributeHasFieldErrors(SubProjectController.SUB_PROJECT, "startDate"))
                 .andExpect(model().attribute(SubProjectController.ERROR, SubProjectController.INVALID_INPUT));
-        verify(subProjectService, never()).create(any());
+        verify(subProjectService, never()).create(any(), any());
     }
 
     /**
@@ -244,7 +244,7 @@ class SubProjectControllerTest {
                         .param("status", "NOT_STARTED"))
                 .andExpect(status().isForbidden())
                 .andExpect(view().name("error/403"));
-        verify(subProjectService, never()).create(any());
+        verify(subProjectService, never()).create(any(), any());
     }
 
     /**
@@ -264,7 +264,7 @@ class SubProjectControllerTest {
                         .param("status", "NOT_STARTED"))
                 .andExpect(status().isNotFound())
                 .andExpect(view().name("error/404"));
-        verify(subProjectService, never()).create(any());
+        verify(subProjectService, never()).create(any(), any());
     }
 
     // ---------- US7: update (POST) ----------
@@ -296,7 +296,7 @@ class SubProjectControllerTest {
                 .andExpect(flash().attribute(SubProjectController.FLASH, SubProjectController.UPDATED));
 
         ArgumentCaptor<SubProject> form = ArgumentCaptor.forClass(SubProject.class);
-        verify(subProjectService).update(eq(DESIGN_SUBPROJECT_ID), form.capture());
+        verify(subProjectService).update(eq(Role.MANAGER), eq(DESIGN_SUBPROJECT_ID), form.capture());
         assertEquals("Nyt navn", form.getValue().getName());
         assertEquals(SubProjectStatus.DONE, form.getValue().getStatus());
     }
@@ -309,7 +309,7 @@ class SubProjectControllerTest {
         // Arrange
         givenSubProjectExists();
         doThrow(new InvalidInputException("Delprojektet kan ikke slutte efter projektets deadline."))
-                .when(subProjectService).update(eq(DESIGN_SUBPROJECT_ID), any());
+                .when(subProjectService).update(eq(Role.MANAGER), eq(DESIGN_SUBPROJECT_ID), any());
 
         // Act + Assert
         mockMvc.perform(post(UPDATE_URL).sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER)
@@ -335,7 +335,7 @@ class SubProjectControllerTest {
                         .param("deadline", DEADLINE.toString()))
                 .andExpect(status().isForbidden())
                 .andExpect(view().name("error/403"));
-        verify(subProjectService, never()).update(anyInt(), any());
+        verify(subProjectService, never()).update(any(), anyInt(), any());
     }
 
     /**
@@ -352,7 +352,7 @@ class SubProjectControllerTest {
                         .param("startDate", START.toString())
                         .param("deadline", DEADLINE.toString()))
                 .andExpect(status().isNotFound());
-        verify(subProjectService, never()).update(anyInt(), any());
+        verify(subProjectService, never()).update(any(), anyInt(), any());
     }
 
 }

@@ -3,6 +3,7 @@ package dk.ek.smartprojectplanner.service;
 import dk.ek.smartprojectplanner.exception.InvalidInputException;
 import dk.ek.smartprojectplanner.exception.NotFoundException;
 import dk.ek.smartprojectplanner.model.Project;
+import dk.ek.smartprojectplanner.model.Role;
 import dk.ek.smartprojectplanner.model.SubProject;
 import dk.ek.smartprojectplanner.model.SubProjectStatus;
 import dk.ek.smartprojectplanner.model.Task;
@@ -34,6 +35,7 @@ public class SubProjectService {
     private final SubProjectRepository spr;
     private final ProjectRepository projectRepository;
     private final TaskRepository taskRepository;
+    private final UserService userService;
 
     /**
      * Creates the service with what it needs.
@@ -41,23 +43,30 @@ public class SubProjectService {
      * @param spr               the SQL for subprojects
      * @param projectRepository finds the project a subproject belongs to
      * @param taskRepository    finds a subproject's tasks, so they still fit when its dates change
+     * @param userService       owns the "only managers" rule, reused here
      */
     public SubProjectService(SubProjectRepository spr, ProjectRepository projectRepository,
-                             TaskRepository taskRepository) {
+                             TaskRepository taskRepository, UserService userService) {
         this.spr = spr;
         this.projectRepository = projectRepository;
         this.taskRepository = taskRepository;
+        this.userService = userService;
     }
 
     /**
-     * Creates a subproject for a parentproject.
+     * Creates a subproject for a parentproject. Only managers may do this.
      *
-     * @param subProject the SubProject added to MySQL database.
+     * @param creatorRole the logged-in user's role; checked first
+     * @param subProject  the SubProject added to MySQL database.
      * @return the new subproject's id
      * @throws InvalidInputException if a rule is broken; nothing is saved
+     * @throws dk.ek.smartprojectplanner.exception.ForbiddenException if the creator isn't a manager; nothing is checked or saved
      * @throws NotFoundException if the parent project doesn't exist; nothing is saved
      */
-    public int create(SubProject subProject) {
+    public int create(Role creatorRole, SubProject subProject) {
+        // 0. Only managers may create subprojects. Checked first, so nothing else happens if not
+        userService.requireManager(creatorRole);
+
         // 1. clean and validate the input on its own
         SubProject cleaned = cleanAndValidate(subProject);
         if (subProject.getProjectId() == null || subProject.getProjectId() < 1) throw new InvalidInputException(PROJECT_ID_REQUIRED);
@@ -72,14 +81,20 @@ public class SubProjectService {
     }
 
     /**
-     * Updates a subproject. The same rules apply as when creating one. It always stays in the same project.
+     * Updates a subproject. Only managers may do this. The same rules apply as when creating one.
+     * It always stays in the same project.
      *
-     * @param id   the subproject's id, from the URL
-     * @param form the new values from the form
+     * @param editorRole the logged-in user's role; checked first
+     * @param id         the subproject's id, from the URL
+     * @param form       the new values from the form
+     * @throws dk.ek.smartprojectplanner.exception.ForbiddenException if the user isn't a manager; nothing is saved
      * @throws InvalidInputException if a rule is broken; nothing is saved
      * @throws NotFoundException     if no subproject has that id; nothing is saved
      */
-    public void update(int id, SubProject form) {
+    public void update(Role editorRole, int id, SubProject form) {
+        // 0. Only managers may update subprojects. Checked first, so nothing else happens if not
+        userService.requireManager(editorRole);
+
         // 1. the subproject must exist
         SubProject existing = getSubProject(id);
 

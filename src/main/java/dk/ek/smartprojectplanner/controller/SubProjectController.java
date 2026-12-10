@@ -115,7 +115,7 @@ public class SubProjectController {
             return FORM_VIEW;
         }
         try {
-            subProjectService.create(form);
+            subProjectService.create(userRole, form);
             redirect.addFlashAttribute(FLASH, CREATED);
             return "redirect:/projects/" + projectId;
         } catch (InvalidInputException e) {
@@ -151,7 +151,7 @@ public class SubProjectController {
             return panel;
         }
         try {
-            subProjectService.update(id, form);
+            subProjectService.update(userRole, id, form);
             redirect.addFlashAttribute(FLASH, UPDATED);
             return projectPage;
         } catch (InvalidInputException e) {

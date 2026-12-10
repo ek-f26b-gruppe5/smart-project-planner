@@ -1,8 +1,10 @@
 package dk.ek.smartprojectplanner.service;
 
+import dk.ek.smartprojectplanner.exception.ForbiddenException;
 import dk.ek.smartprojectplanner.exception.InvalidInputException;
 import dk.ek.smartprojectplanner.exception.NotFoundException;
 import dk.ek.smartprojectplanner.model.Project;
+import dk.ek.smartprojectplanner.model.Role;
 import dk.ek.smartprojectplanner.model.SubProject;
 import dk.ek.smartprojectplanner.model.SubProjectStatus;
 import dk.ek.smartprojectplanner.model.Task;
@@ -43,6 +45,9 @@ class SubProjectServiceTest {
     @Mock
     private TaskRepository taskRepository;
 
+    @Mock
+    private UserService userService;
+
     @InjectMocks
     private SubProjectService subProjectService;
 
@@ -69,7 +74,7 @@ class SubProjectServiceTest {
         when(subProjectRepository.save(any(SubProject.class))).thenReturn(42);
 
         // Act
-        int createdId = subProjectService.create(subProject);
+        int createdId = subProjectService.create(Role.MANAGER, subProject);
 
         // Assert
         assertEquals(42, createdId);
@@ -94,7 +99,7 @@ class SubProjectServiceTest {
                 START, DEADLINE);
 
         // Act
-        int id = subProjectService.create(subProject);
+        int id = subProjectService.create(Role.MANAGER, subProject);
 
         // Assert
         assertEquals(1, id);
@@ -119,7 +124,7 @@ class SubProjectServiceTest {
         subProject.setDeadline(DEADLINE);
 
         // Act
-        subProjectService.create(subProject);
+        subProjectService.create(Role.MANAGER, subProject);
 
         // Assert
         ArgumentCaptor<SubProject> saved = ArgumentCaptor.forClass(SubProject.class);
@@ -138,7 +143,7 @@ class SubProjectServiceTest {
         SubProject subProject = new SubProject(null, PROJECT_ID, name, null, START, DEADLINE);
 
         // Act
-        subProjectService.create(subProject);
+        subProjectService.create(Role.MANAGER, subProject);
 
         // Assert
         verify(subProjectRepository).save(any());
@@ -159,7 +164,7 @@ class SubProjectServiceTest {
         subProject.setName(name);
 
         // Act + Assert
-        assertThrows(InvalidInputException.class, () -> subProjectService.create(subProject));
+        assertThrows(InvalidInputException.class, () -> subProjectService.create(Role.MANAGER, subProject));
         verify(subProjectRepository, never()).save(any());
     }
 
@@ -175,7 +180,7 @@ class SubProjectServiceTest {
 
         // Act + Assert
         InvalidInputException e = assertThrows(InvalidInputException.class,
-                () -> subProjectService.create(subProject));
+                () -> subProjectService.create(Role.MANAGER, subProject));
         assertEquals(SubProjectService.PROJECT_ID_REQUIRED, e.getMessage());
         verify(subProjectRepository, never()).save(any());
     }
@@ -191,7 +196,7 @@ class SubProjectServiceTest {
 
         // Act + Assert
         InvalidInputException e = assertThrows(InvalidInputException.class,
-                () -> subProjectService.create(subProject));
+                () -> subProjectService.create(Role.MANAGER, subProject));
         assertEquals(SubProjectService.NAME_TOO_LONG, e.getMessage());
         verify(subProjectRepository, never()).save(any());
     }
@@ -209,7 +214,7 @@ class SubProjectServiceTest {
 
         // Act + Assert
         NotFoundException e = assertThrows(NotFoundException.class,
-                () -> subProjectService.create(subProject));
+                () -> subProjectService.create(Role.MANAGER, subProject));
         assertEquals(SubProjectService.PROJECT_NOT_FOUND, e.getMessage());
         verify(subProjectRepository, never()).save(any());
     }
@@ -224,7 +229,7 @@ class SubProjectServiceTest {
         SubProject subProject = new SubProject(null, PROJECT_ID, NEW_SUBPROJECT_NAME, null, START, DEADLINE);
 
         // Act
-        subProjectService.create(subProject);
+        subProjectService.create(Role.MANAGER, subProject);
 
         // Assert
         verify(subProjectRepository).save(any());
@@ -242,7 +247,7 @@ class SubProjectServiceTest {
 
         // Act + Assert
         InvalidInputException e = assertThrows(InvalidInputException.class,
-                () -> subProjectService.create(subProject));
+                () -> subProjectService.create(Role.MANAGER, subProject));
         assertEquals(SubProjectService.START_BEFORE_PROJECT, e.getMessage());
         verify(subProjectRepository, never()).save(any());
     }
@@ -259,7 +264,7 @@ class SubProjectServiceTest {
 
         // Act + Assert
         InvalidInputException e = assertThrows(InvalidInputException.class,
-                () -> subProjectService.create(subProject));
+                () -> subProjectService.create(Role.MANAGER, subProject));
         assertEquals(SubProjectService.DEADLINE_AFTER_PROJECT, e.getMessage());
         verify(subProjectRepository, never()).save(any());
     }
@@ -295,7 +300,7 @@ class SubProjectServiceTest {
         SubProject form = form(NEW_SUBPROJECT_NAME, SubProjectStatus.DONE, START, DEADLINE);
 
         // Act + Assert
-        assertThrows(NotFoundException.class, () -> subProjectService.update(9999, form));
+        assertThrows(NotFoundException.class, () -> subProjectService.update(Role.MANAGER, 9999, form));
         verify(subProjectRepository, never()).update(any());
     }
 
@@ -312,7 +317,7 @@ class SubProjectServiceTest {
         form.setProjectId(9999);
 
         // Act
-        subProjectService.update(DESIGN_SUBPROJECT_ID, form);
+        subProjectService.update(Role.MANAGER, DESIGN_SUBPROJECT_ID, form);
 
         // Assert
         ArgumentCaptor<SubProject> captor = ArgumentCaptor.forClass(SubProject.class);
@@ -336,7 +341,7 @@ class SubProjectServiceTest {
         givenSubProjectExists();
 
         // Act
-        subProjectService.update(DESIGN_SUBPROJECT_ID, form(NEW_SUBPROJECT_NAME, null, START, DEADLINE));
+        subProjectService.update(Role.MANAGER, DESIGN_SUBPROJECT_ID, form(NEW_SUBPROJECT_NAME, null, START, DEADLINE));
 
         // Assert
         ArgumentCaptor<SubProject> updated = ArgumentCaptor.forClass(SubProject.class);
@@ -355,7 +360,7 @@ class SubProjectServiceTest {
 
         // Act + Assert
         InvalidInputException e = assertThrows(InvalidInputException.class,
-                () -> subProjectService.update(DESIGN_SUBPROJECT_ID, form));
+                () -> subProjectService.update(Role.MANAGER, DESIGN_SUBPROJECT_ID, form));
         assertEquals(SubProjectService.DEADLINE_BEFORE_START, e.getMessage());
         verify(subProjectRepository, never()).update(any());
     }
@@ -372,7 +377,7 @@ class SubProjectServiceTest {
 
         // Act + Assert
         InvalidInputException e = assertThrows(InvalidInputException.class,
-                () -> subProjectService.update(DESIGN_SUBPROJECT_ID, form));
+                () -> subProjectService.update(Role.MANAGER, DESIGN_SUBPROJECT_ID, form));
         assertEquals(SubProjectService.DEADLINE_AFTER_PROJECT, e.getMessage());
         verify(subProjectRepository, never()).update(any());
     }
@@ -390,7 +395,7 @@ class SubProjectServiceTest {
 
         // Act + Assert
         InvalidInputException e = assertThrows(InvalidInputException.class,
-                () -> subProjectService.update(DESIGN_SUBPROJECT_ID, form));
+                () -> subProjectService.update(Role.MANAGER, DESIGN_SUBPROJECT_ID, form));
         assertEquals(SubProjectService.TASK_OUTSIDE.formatted(SKETCH_TASK_NAME), e.getMessage());
         verify(subProjectRepository, never()).update(any());
     }
@@ -408,7 +413,7 @@ class SubProjectServiceTest {
 
         // Act + Assert
         InvalidInputException e = assertThrows(InvalidInputException.class,
-                () -> subProjectService.update(DESIGN_SUBPROJECT_ID, form));
+                () -> subProjectService.update(Role.MANAGER, DESIGN_SUBPROJECT_ID, form));
         assertEquals(SubProjectService.TASK_OUTSIDE.formatted(SKETCH_TASK_NAME), e.getMessage());
         verify(subProjectRepository, never()).update(any());
     }
@@ -424,11 +429,43 @@ class SubProjectServiceTest {
         givenTaskWithDeadline(DEADLINE.minusDays(1));
 
         // Act
-        subProjectService.update(DESIGN_SUBPROJECT_ID,
+        subProjectService.update(Role.MANAGER, DESIGN_SUBPROJECT_ID,
                 form(NEW_SUBPROJECT_NAME, SubProjectStatus.DONE, START, DEADLINE.minusDays(1)));
 
         // Assert
         verify(subProjectRepository).update(any());
+    }
+
+    // ---------- role ----------
+
+    /**
+     * An employee tries to create a subproject → ForbiddenException, and no repository is touched.
+     */
+    @Test
+    void create_creatorIsEmployee_throwsForbiddenAndSavesNothing() {
+        // Arrange
+        doThrow(new ForbiddenException(UserService.ACCESS_DENIED)).when(userService).requireManager(Role.EMPLOYEE);
+        SubProject subProject = form(NEW_SUBPROJECT_NAME, null, START, DEADLINE);
+        subProject.setProjectId(PROJECT_ID);
+
+        // Act + Assert
+        assertThrows(ForbiddenException.class, () -> subProjectService.create(Role.EMPLOYEE, subProject));
+        verifyNoInteractions(subProjectRepository, projectRepository);
+    }
+
+    /**
+     * An employee tries to update a subproject → ForbiddenException, and no repository is touched.
+     */
+    @Test
+    void update_editorIsEmployee_throwsForbiddenAndUpdatesNothing() {
+        // Arrange
+        doThrow(new ForbiddenException(UserService.ACCESS_DENIED)).when(userService).requireManager(Role.EMPLOYEE);
+        SubProject form = form(NEW_SUBPROJECT_NAME, SubProjectStatus.DONE, START, DEADLINE);
+
+        // Act + Assert
+        assertThrows(ForbiddenException.class,
+                () -> subProjectService.update(Role.EMPLOYEE, DESIGN_SUBPROJECT_ID, form));
+        verifyNoInteractions(subProjectRepository, projectRepository, taskRepository);
     }
 
     // ---------- getSubProjects ----------

@@ -124,7 +124,7 @@ public class TaskService {
 
     /**
      * Updates a task or subtask. Only managers may do this. The same rules apply as when creating one.
-     * A task with subtasks sends no hours, because its hours are their sum: then its stored hours are kept.
+     * A task with subtasks always keeps its stored hours, because its hours are their sum.
      *
      * @param editorRole the logged-in user's role; checked first
      * @param id         the task's id, from the URL
@@ -141,8 +141,9 @@ public class TaskService {
         Task existing = getTask(id);
         List<Task> subtasks = taskRepository.findByParentTaskId(id);
 
-        // 2. a task with subtasks sends no hours (they are the subtasks' sum), so its stored hours are kept
-        if (form.getHours() == null && !subtasks.isEmpty()) {
+        // 2. a task with subtasks always keeps its stored hours (they are the subtasks' sum),
+        //    whatever the form sends; e.g. a hand-made request with hours=99
+        if (!subtasks.isEmpty()) {
             form.setHours(existing.getHours());
         }
 
