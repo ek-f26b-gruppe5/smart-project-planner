@@ -59,7 +59,7 @@ public class ProjectController {
     static final String EDIT_TASK_SUM_HOURS = "editTaskSumHours";       // the subtasks' sum; null unless the task has subtasks
     static final String STATUSES = "statuses";
 
-    // US8 delete dialog (UI only): what disappears if the manager confirms
+    // US8 delete dialog: what disappears if the manager confirms
     static final String TO_DELETE = "toDelete";
     static final String ERROR = "error";
     static final String FLASH = "flash";
@@ -102,7 +102,7 @@ public class ProjectController {
      * Shows one project's page: its name, period and description, and its subprojects.
      * An unknown id gives the 404 page, because the service throws NotFoundException.
      * A manager can open an edit panel (US7) with one of the edit parameters,
-     * and a delete dialog (US8, UI only) with one of the delete parameters.
+     * and a delete dialog (US8) with one of the delete parameters.
      *
      * @param id               the project's id, from the URL
      * @param editProject      true opens the panel for the project
@@ -137,7 +137,7 @@ public class ProjectController {
     }
 
     /**
-     * US8 (UI only): puts what the delete dialog shows in the model: the item and everything that goes with it.
+     * US8: puts what the delete dialog shows in the model: the item and everything that goes with it.
      * Nothing is deleted here. Only managers may open the dialog; the project wins over a subproject, and a
      * subproject over a task. The item is looked up in the overviews already loaded, so it must belong to this project,
      * and the counts need no extra queries.
@@ -350,7 +350,6 @@ public class ProjectController {
             return projectPage + "?editProject=true";
         }
     }
-
 
     /**
      * Receives the confirmed delete dialog for a project (US8). The project and everything below it are deleted,

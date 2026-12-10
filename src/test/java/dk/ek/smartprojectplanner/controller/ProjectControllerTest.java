@@ -733,11 +733,11 @@ class ProjectControllerTest {
     }
 
     // =====================================================================
-    // US8: the delete dialog on the project page (UI only, "Slet" is disabled)
+    // US8: the delete dialog on the project page
     // =====================================================================
 
     /**
-     * ?deleteProject=true → a dialog with the project's name and everything below it, and a disabled delete button.
+     * ?deleteProject=true → a dialog with the project's name and everything below it, and a delete button that works.
      */
     @Test
     void detail_deleteProject_showsDialogWithWhatGoesWithIt() throws Exception {
@@ -753,7 +753,7 @@ class ProjectControllerTest {
                 .andExpect(content().string(containsString("Slet projekt " + PROJECT_NAME + "?")))
                 .andExpect(content().string(containsString("Projektet og dets 1 delprojekt, 1 opgave og 1 delopgave")))
                 .andExpect(content().string(containsString("action=\"/projects/" + PROJECT_ID + "/delete\"")))
-                .andExpect(content().string(containsString("title=\"Kommer med US8\"")));
+                .andExpect(content().string(not(containsString("Kommer med US8"))));
     }
 
     /**

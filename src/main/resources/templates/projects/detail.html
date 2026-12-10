@@ -10,11 +10,11 @@
   "Gem" posts to /projects/{id}/update, /subprojects/{id}/update or /tasks/{id}/update. Invalid input
   opens the panel again with the error message at the top of the page.
 
-  US8 (delete), UI only: "Slet …" at the bottom of each edit panel opens a confirmation dialog with
+  US8 (delete): "Slet …" at the bottom of each edit panel opens a confirmation dialog with
       ?deleteProject=true, ?deleteSubProject=<id> or ?deleteTask=<id>.
-  The dialog says what disappears with the item, but the delete endpoints don't exist yet, so its button
-  is disabled. What's missing sits between
-      <!- - PLACEHOLDER: what · Connect: how - -> ... <!- - /PLACEHOLDER - ->
+  The dialog says what disappears with the item. Its button posts to /projects/{id}/delete,
+  /subprojects/{id}/delete or /tasks/{id}/delete (tasks and subtasks alike); the database deletes
+  everything below (ON DELETE CASCADE).
 -->
 <div class="app" th:with="isManager=${session.userRole != null and session.userRole.name() == 'MANAGER'}">
     <aside th:replace="~{fragments/page :: sidebar('projects')}"></aside>
@@ -318,13 +318,8 @@
                     <p class="alert alert--warning">Tildelte medarbejdere fjernes fra det, der slettes. Det kan ikke fortrydes.</p>
                     <div class="dialog__actions">
                         <a class="btn" th:href="@{${toDelete.cancelUrl}}">Annuller</a>
-                        <!-- PLACEHOLDER: delete endpoint (US8) · Connect: POST /projects/{id}/delete, /subprojects/{id}/delete
-                             or /tasks/{id}/delete (tasks and subtasks alike). Only managers; the database deletes everything
-                             below (ON DELETE CASCADE). Redirect to /projects after deleting a project, otherwise to the
-                             project page, with a flash. Remove disabled -->
-                        <button class="btn btn--danger" type="submit" disabled title="Kommer med US8"
+                        <button class="btn btn--danger" type="submit"
                                 th:text="|Slet ${toDelete.kind}|">Slet delprojekt</button>
-                        <!-- /PLACEHOLDER -->
                     </div>
                 </form>
             </div>
