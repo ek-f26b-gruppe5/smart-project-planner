@@ -37,6 +37,7 @@ public class ProjectController {
     static final String NEW_PATH = "/projects/new";
     static final String CREATE_PATH = "/projects";
     static final String UPDATE_PATH = "/projects/{id}/update";
+    static final String DELETE_PATH = "/projects/{id}/delete";
     static final String LIST_VIEW = "projects/list";
     static final String DETAIL_VIEW = "projects/detail";
     static final String FORM_VIEW = "projects/form";
@@ -65,6 +66,7 @@ public class ProjectController {
 
     static final String CREATED = "Projektet er oprettet.";
     static final String UPDATED = "Projektet er opdateret.";
+    static final String DELETED = "Projektet er slettet.";
     static final String INVALID_DATE = "Datoen kunne ikke læses. Vælg den i kalenderen.";
     static final String SUB_PROJECT_NOT_ON_PROJECT = "Delprojektet findes ikke på dette projekt.";
     static final String TASK_NOT_ON_PROJECT = "Opgaven findes ikke på dette projekt.";
@@ -348,4 +350,25 @@ public class ProjectController {
             return projectPage + "?editProject=true";
         }
     }
+
+
+    /**
+     * Receives the confirmed delete dialog for a project (US8). The project and everything below it are deleted,
+     * and the user lands on the project list with a confirmation. A user who isn't a manager gets the 403 page,
+     * and an unknown id the 404 page (GlobalExceptionHandler).
+     *
+     * @param id       the project's id, from the URL
+     * @param userRole the logged-in user's role from the session; only managers may delete
+     * @param redirect carries the confirmation across the redirect
+     * @return a redirect to the project list
+     */
+    @PostMapping(DELETE_PATH)
+    public String delete(@PathVariable int id,
+                         @SessionAttribute(name = "userRole", required = false) Role userRole,
+                         RedirectAttributes redirect) {
+        projectService.delete(userRole, id);
+        redirect.addFlashAttribute(FLASH, DELETED);
+        return "redirect:" + LIST_PATH;
+    }
+
 }

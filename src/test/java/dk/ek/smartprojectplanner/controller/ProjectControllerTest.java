@@ -858,4 +858,54 @@ class ProjectControllerTest {
                 .andExpect(status().isForbidden())
                 .andExpect(view().name("error/403"));
     }
+
+
+    // ---------- US8: delete (POST) ----------
+
+    /**
+     * A manager confirms the dialog → the service deletes the project, and the user lands on the list with a flash.
+     */
+    @Test
+    void delete_manager_callsServiceAndRedirectsToListWithFlash() throws Exception {
+        // Act
+        mockMvc.perform(post(ProjectController.DELETE_PATH, PROJECT_ID)
+                        .sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER))
+                // Assert
+                .andExpect(redirectedUrl(ProjectController.LIST_PATH))
+                .andExpect(flash().attribute(ProjectController.FLASH, ProjectController.DELETED));
+        verify(projectService).delete(Role.MANAGER, PROJECT_ID);
+    }
+
+    /**
+     * An employee posts to the delete path → the 403 page, because the service throws ForbiddenException.
+     */
+    @Test
+    void delete_employee_shows403Page() throws Exception {
+        // Arrange
+        doThrow(new ForbiddenException("Du har ikke adgang til denne side."))
+                .when(projectService).delete(Role.EMPLOYEE, PROJECT_ID);
+
+        // Act + Assert
+        mockMvc.perform(post(ProjectController.DELETE_PATH, PROJECT_ID)
+                        .sessionAttr("userId", EMPLOYEE_ID).sessionAttr("userRole", Role.EMPLOYEE))
+                .andExpect(status().isForbidden())
+                .andExpect(view().name("error/403"));
+    }
+
+    /**
+     * An id no project has → the 404 page, because the service throws NotFoundException.
+     */
+    @Test
+    void delete_unknownId_shows404Page() throws Exception {
+        // Arrange
+        doThrow(new NotFoundException("Projektet findes ikke."))
+                .when(projectService).delete(Role.MANAGER, 9999);
+
+        // Act + Assert
+        mockMvc.perform(post(ProjectController.DELETE_PATH, 9999)
+                        .sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER))
+                .andExpect(status().isNotFound())
+                .andExpect(view().name("error/404"));
+    }
+
 }
