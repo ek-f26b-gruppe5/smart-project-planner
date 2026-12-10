@@ -106,7 +106,9 @@
                                         <td class="table__cell" th:if="${isManager}">
                                             <span class="table__actions">
                                                 <a class="btn btn--small" th:href="@{/tasks/{id}/assignees(id=${t.task.id})}">Tildel</a>
-                                                <a class="btn btn--small" th:href="@{/tasks/{id}/subtasks/new(id=${t.task.id})}">+ Delopgave</a>
+                                                <!-- No new subtask under a finished task (decision log) -->
+                                                <a class="btn btn--small" th:unless="${t.task.status.name() == 'DONE'}"
+                                                   th:href="@{/tasks/{id}/subtasks/new(id=${t.task.id})}">+ Delopgave</a>
                                             </span>
                                         </td>
                                     </tr>
@@ -281,6 +283,10 @@
                                     <option th:each="s : ${statuses}" th:value="${s}" th:text="${s.label}"
                                             th:selected="${s == editTask.status}">Ikke startet</option>
                                 </select>
+                                <!-- "Færdig" goes bottom-up (decision log): the service rejects it while subtasks are open -->
+                                <p class="form__hint" th:if="${editTaskOpenSubtasks > 0}"
+                                   th:text="|Kan først sættes til Færdig, når alle delopgaver er færdige (${editTaskOpenSubtasks} mangler).|">
+                                    Kan først sættes til Færdig, når alle delopgaver er færdige (1 mangler).</p>
                             </div>
                             <div class="form__field">
                                 <label class="form__label" for="edit-task-description">Beskrivelse</label>

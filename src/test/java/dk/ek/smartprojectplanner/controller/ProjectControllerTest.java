@@ -732,4 +732,46 @@ class ProjectControllerTest {
                 .andExpect(content().string(containsString("Vælg en deadline.")));
     }
 
+    // =====================================================================
+    // "Færdig" goes bottom-up (decision log): hints on the project page
+    // =====================================================================
+
+    /**
+     * A task's edit panel with an open subtask → a hint that it can't be set to Færdig yet.
+     */
+    @Test
+    void detail_editTaskWithOpenSubtask_showsDoneHint() throws Exception {
+        // Arrange: task 1's subtask 101 is not started
+        givenProjectWithTaskAndSubtask();
+
+        // Act
+        mockMvc.perform(get(ProjectController.DETAIL_PATH, PROJECT_ID).param("editTask", "1")
+                        .sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER))
+                // Assert
+                .andExpect(status().isOk())
+                .andExpect(model().attribute(ProjectController.EDIT_TASK_OPEN_SUBTASKS, 1))
+                .andExpect(content().string(containsString("når alle delopgaver er færdige (1 mangler)")));
+    }
+
+    /**
+     * A task that is "Færdig" → no "+ Delopgave" button on its row.
+     */
+    @Test
+    void detail_doneTask_hidesAddSubtaskButton() throws Exception {
+        // Arrange: one subproject with a finished task and no subtasks
+        SubProject subProject = new SubProject(DESIGN_SUBPROJECT_ID, PROJECT_ID, DESIGN_SUBPROJECT_NAME,
+                SubProjectStatus.IN_PROGRESS, START, DEADLINE);
+        Task done = new Task(1, DESIGN_SUBPROJECT_ID, null, SKETCH_TASK_NAME, null, 16, DEADLINE, SubProjectStatus.DONE);
+        when(projectService.getProject(PROJECT_ID))
+                .thenReturn(new Project(PROJECT_ID, MANAGER_ID, PROJECT_NAME, PROJECT_DESCRIPTION, START, DEADLINE));
+        when(taskService.getSubProjectOverviews(PROJECT_ID))
+                .thenReturn(List.of(new SubProjectOverview(subProject, List.of(new TaskOverview(done, List.of(), 16)), 16)));
+
+        // Act
+        mockMvc.perform(get(ProjectController.DETAIL_PATH, PROJECT_ID)
+                        .sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER))
+                // Assert
+                .andExpect(status().isOk())
+                .andExpect(content().string(not(containsString("/tasks/1/subtasks/new"))));
+    }
 }

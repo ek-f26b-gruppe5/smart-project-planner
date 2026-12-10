@@ -47,6 +47,10 @@ public class TaskService {
     static final String PARENT_IS_SUBTASK = "En delopgave kan ikke have sine egne delopgaver.";
     static final String DEADLINE_AFTER_PARENT_TASK = "Deadline må ikke ligge efter opgavens deadline.";
     static final String SUBTASK_AFTER_NEW_DEADLINE = "Delopgaven '%s' har en senere deadline. Ret den først.";
+    // "Færdig" goes bottom-up: a task is only done when all its subtasks are
+    static final String SUBTASKS_NOT_DONE = "Alle delopgaver skal være færdige, før opgaven kan sættes til Færdig.";
+    static final String PARENT_DONE_NEW_SUBTASK = "Opgaven er færdig. Sæt den tilbage til I gang, før du tilføjer en delopgave.";
+    static final String PARENT_DONE_REOPEN_SUBTASK = "Opgaven er færdig. Sæt den tilbage til I gang, før delopgaven kan åbnes igen.";
     static final String ASSIGNEE_NOT_EMPLOYEE = "Vælg kun medarbejdere fra listen.";
 
     private final TaskRepository taskRepository;
@@ -125,6 +129,8 @@ public class TaskService {
     /**
      * Updates a task or subtask. Only managers may do this. The same rules apply as when creating one.
      * A task with subtasks always keeps its stored hours, because its hours are their sum.
+     * "Færdig" goes bottom-up: a task can only be set to Færdig when all its subtasks are,
+     * and a finished subtask can't be reopened while its task is Færdig.
      *
      * @param editorRole the logged-in user's role; checked first
      * @param id         the task's id, from the URL
@@ -165,15 +171,28 @@ public class TaskService {
             if (cleaned.getDeadline().isAfter(parent.getDeadline())) {
                 throw new InvalidInputException(DEADLINE_AFTER_PARENT_TASK);
             }
+            // 7a. a finished subtask can't be reopened while its task is "Færdig" (decision log: Færdig bottom-up)
+            if (existing.getStatus() == SubProjectStatus.DONE && cleaned.getStatus() != SubProjectStatus.DONE
+                    && parent.getStatus() == SubProjectStatus.DONE) {
+                throw new InvalidInputException(PARENT_DONE_REOPEN_SUBTASK);
+            }
         } else {
             for (Task subtask : subtasks) {
                 if (subtask.getDeadline().isAfter(cleaned.getDeadline())) {
                     throw new InvalidInputException(SUBTASK_AFTER_NEW_DEADLINE.formatted(subtask.getName()));
                 }
             }
+            // 7b. a task can only become "Færdig" when all its subtasks are
+            if (existing.getStatus() != SubProjectStatus.DONE && cleaned.getStatus() == SubProjectStatus.DONE) {
+                for (Task subtask : subtasks) {
+                    if (subtask.getStatus() != SubProjectStatus.DONE) {
+                        throw new InvalidInputException(SUBTASKS_NOT_DONE);
+                    }
+                }
+            }
         }
 
-        // 7. save
+        // 8. save
         taskRepository.update(cleaned);
     }
 
@@ -440,6 +459,11 @@ public class TaskService {
         // 2. the parent must exist and be a task: only one level of subtasks (decision in .github#23)
         Task parent = getTask(parentTaskId);
         requireCanHaveSubtasks(parent);
+
+        // 2b. no new subtask under a task that is "Færdig": it would be done with unfinished work under it
+        if (parent.getStatus() == SubProjectStatus.DONE) {
+            throw new InvalidInputException(PARENT_DONE_NEW_SUBTASK);
+        }
 
         // 3. the deadline must lie inside the subproject's period and not after the parent's deadline
         SubProject subProject = getSubProject(parent.getSubProjectId());

@@ -567,6 +567,99 @@ class TaskServiceTest {
         verify(taskRepository, never()).update(any());
     }
 
+    // ---------- update: "Færdig" goes bottom-up (decision log) ----------
+
+    /** Task 5 has one subtask with the given status. */
+    private void givenTaskHasSubtaskWithStatus(SubProjectStatus status) {
+        Task subtask = new Task(EDIT_SUBTASK_ID, DESIGN_SUBPROJECT_ID, EDIT_TASK_ID, NEW_TASK_NAME, null, 4,
+                INSIDE, status);
+        when(taskRepository.findByParentTaskId(EDIT_TASK_ID)).thenReturn(List.of(subtask));
+    }
+
+    /**
+     * A task set to "Færdig" while a subtask isn't → rejected, and nothing updated.
+     */
+    @Test
+    void update_taskToDoneWithOpenSubtask_throwsAndUpdatesNothing() {
+        // Arrange
+        givenTaskToEditExists();
+        givenSubProjectExists();
+        givenTaskHasSubtaskWithStatus(SubProjectStatus.IN_PROGRESS);
+        Task form = validForm();
+        form.setStatus(SubProjectStatus.DONE);
+
+        // Act + Assert
+        InvalidInputException e = assertThrows(InvalidInputException.class,
+                () -> taskService.update(Role.MANAGER, EDIT_TASK_ID, form));
+        assertEquals(TaskService.SUBTASKS_NOT_DONE, e.getMessage());
+        verify(taskRepository, never()).update(any());
+    }
+
+    /**
+     * A task set to "Færdig" when all its subtasks are → accepted.
+     */
+    @Test
+    void update_taskToDoneWithAllSubtasksDone_isAccepted() {
+        // Arrange
+        givenTaskToEditExists();
+        givenSubProjectExists();
+        givenTaskHasSubtaskWithStatus(SubProjectStatus.DONE);
+        Task form = validForm();
+        form.setStatus(SubProjectStatus.DONE);
+
+        // Act
+        taskService.update(Role.MANAGER, EDIT_TASK_ID, form);
+
+        // Assert
+        ArgumentCaptor<Task> updated = ArgumentCaptor.forClass(Task.class);
+        verify(taskRepository).update(updated.capture());
+        assertEquals(SubProjectStatus.DONE, updated.getValue().getStatus());
+    }
+
+    /**
+     * A finished subtask set back to "I gang" while its task is "Færdig" → rejected, and nothing updated.
+     */
+    @Test
+    void update_subtaskReopenedUnderDoneTask_throwsAndUpdatesNothing() {
+        // Arrange: subtask 6 is done, and so is its task 1
+        Task doneSubtask = new Task(EDIT_SUBTASK_ID, DESIGN_SUBPROJECT_ID, PARENT_TASK_ID, NEW_TASK_NAME, null, 4,
+                BEFORE_PARENT_DEADLINE, SubProjectStatus.DONE);
+        Task doneParent = parentTask();
+        doneParent.setStatus(SubProjectStatus.DONE);
+        when(taskRepository.findById(EDIT_SUBTASK_ID)).thenReturn(Optional.of(doneSubtask));
+        when(taskRepository.findById(PARENT_TASK_ID)).thenReturn(Optional.of(doneParent));
+        givenSubProjectExists();
+        Task form = validSubtaskForm();
+        form.setStatus(SubProjectStatus.IN_PROGRESS);
+
+        // Act + Assert
+        InvalidInputException e = assertThrows(InvalidInputException.class,
+                () -> taskService.update(Role.MANAGER, EDIT_SUBTASK_ID, form));
+        assertEquals(TaskService.PARENT_DONE_REOPEN_SUBTASK, e.getMessage());
+        verify(taskRepository, never()).update(any());
+    }
+
+    /**
+     * A finished subtask set back to "I gang" while its task isn't "Færdig" → accepted.
+     */
+    @Test
+    void update_subtaskReopenedUnderOpenTask_isAccepted() {
+        // Arrange: subtask 6 is done; its task 1 is not started
+        Task doneSubtask = new Task(EDIT_SUBTASK_ID, DESIGN_SUBPROJECT_ID, PARENT_TASK_ID, NEW_TASK_NAME, null, 4,
+                BEFORE_PARENT_DEADLINE, SubProjectStatus.DONE);
+        when(taskRepository.findById(EDIT_SUBTASK_ID)).thenReturn(Optional.of(doneSubtask));
+        givenParentTaskExists();
+        Task form = validSubtaskForm();
+        form.setStatus(SubProjectStatus.IN_PROGRESS);
+
+        // Act
+        taskService.update(Role.MANAGER, EDIT_SUBTASK_ID, form);
+
+        // Assert
+        ArgumentCaptor<Task> updated = ArgumentCaptor.forClass(Task.class);
+        verify(taskRepository).update(updated.capture());
+        assertEquals(SubProjectStatus.IN_PROGRESS, updated.getValue().getStatus());
+    }
     // ---------- getEffectiveHours ----------
 
     /**
@@ -757,6 +850,23 @@ class TaskServiceTest {
         NotFoundException e = assertThrows(NotFoundException.class,
                 () -> taskService.createSubtask(Role.MANAGER, 101, validSubtaskForm()));
         assertEquals(TaskService.PARENT_IS_SUBTASK, e.getMessage());
+        verify(taskRepository, never()).save(any());
+    }
+
+    /**
+     * The parent task is "Færdig" → no new subtask under it, and nothing saved.
+     */
+    @Test
+    void createSubtask_parentIsDone_throwsAndSavesNothing() {
+        // Arrange: task 1 is done
+        Task doneParent = parentTask();
+        doneParent.setStatus(SubProjectStatus.DONE);
+        when(taskRepository.findById(PARENT_TASK_ID)).thenReturn(Optional.of(doneParent));
+
+        // Act + Assert
+        InvalidInputException e = assertThrows(InvalidInputException.class,
+                () -> taskService.createSubtask(Role.MANAGER, PARENT_TASK_ID, validSubtaskForm()));
+        assertEquals(TaskService.PARENT_DONE_NEW_SUBTASK, e.getMessage());
         verify(taskRepository, never()).save(any());
     }
 

@@ -55,6 +55,7 @@ public class ProjectController {
     static final String EDIT_TASK_SUB_PROJECT = "editTaskSubProject";   // for the deadline's period
     static final String EDIT_TASK_PARENT = "editTaskParent";            // null unless the task is a subtask
     static final String EDIT_TASK_SUM_HOURS = "editTaskSumHours";       // the subtasks' sum; null unless the task has subtasks
+    static final String EDIT_TASK_OPEN_SUBTASKS = "editTaskOpenSubtasks"; // subtasks not "Færdig" yet; 0 for a subtask
     static final String STATUSES = "statuses";
     static final String ERROR = "error";
     static final String FLASH = "flash";
@@ -158,17 +159,30 @@ public class ProjectController {
                     // A task with subtasks counts as their sum (US9), so its own hours can't be edited
                     Integer sumHours = task.getSubtasks().isEmpty() ? null : task.getHours();
                     addEditTask(task.getTask(), subProject, null, sumHours, model);
+                    model.addAttribute(EDIT_TASK_OPEN_SUBTASKS, countOpenSubtasks(task));
                     return;
                 }
                 for (Task subtask : task.getSubtasks()) {
                     if (editTask.equals(subtask.getId())) {
                         addEditTask(subtask, subProject, task.getTask(), null, model);
+                        model.addAttribute(EDIT_TASK_OPEN_SUBTASKS, 0);
                         return;
                     }
                 }
             }
         }
         throw new NotFoundException(TASK_NOT_ON_PROJECT);
+    }
+
+    /** Counts a task's subtasks that aren't "Færdig", for the hint under the status field. */
+    private int countOpenSubtasks(TaskOverview task) {
+        int open = 0;
+        for (Task subtask : task.getSubtasks()) {
+            if (subtask.getStatus() != SubProjectStatus.DONE) {
+                open++;
+            }
+        }
+        return open;
     }
 
     /**
