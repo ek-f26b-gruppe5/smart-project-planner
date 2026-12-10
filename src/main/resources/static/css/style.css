@@ -973,6 +973,17 @@ a {
     color: var(--color-text-muted);
 }
 
+/* A subproject's numbers side by side in its card head: total hours and hours per day (US10) */
+.section__numbers {
+    display: flex;
+    gap: var(--space-lg);
+}
+
+/* A deadline that has passed with work left (US10) */
+.text-danger {
+    color: var(--color-danger);
+}
+
 .visually-hidden {
     position: absolute;
     width: 1px;

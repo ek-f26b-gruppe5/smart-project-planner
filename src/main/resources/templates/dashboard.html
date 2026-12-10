@@ -44,7 +44,7 @@
 
             <p class="text-muted" th:if="${projects.isEmpty()}">Du har ingen projekter endnu.</p>
 
-            <!-- One row per project. "Dagligt behov" (US10) shows "–" until it exists -->
+            <!-- One row per project: total hours (US9) and hours per working day until the deadline (US10) -->
             <ul class="item-list" th:unless="${projects.isEmpty()}">
                 <li class="item" th:each="p : ${projects}">
                     <div>
@@ -52,16 +52,20 @@
                         <p class="item__meta"
                            th:text="|${#temporals.format(p.startDate, 'dd.MM.yyyy')} – ${#temporals.format(p.deadline, 'dd.MM.yyyy')}|">01.03.2027 – 28.05.2027</p>
                     </div>
-                    <div class="item__hours">
-                        <!-- get() instead of [..]: a project without an id or hours shows "–" instead of failing -->
-                        <span class="item__hours-value"
-                              th:text="${projectHours?.get(p.id) != null} ? ${projectHours.get(p.id) + ' t'} : '–'">18 t</span>
-                        <span class="item__hours-rate">Samlet tid</span>
-                    </div>
-                    <div class="item__hours">
-                        <span class="item__hours-value">–</span>
-                        <span class="item__hours-rate">Dagligt behov</span>
-                    </div>
+                    <!-- get() instead of [..]: a project without a summary shows "–" instead of failing -->
+                    <th:block th:with="summary=${projectSummaries?.get(p.id)}">
+                        <div class="item__hours">
+                            <span class="item__hours-value"
+                                  th:text="${summary != null} ? ${summary.hours + ' t'} : '–'">18 t</span>
+                            <span class="item__hours-rate">Samlet tid</span>
+                        </div>
+                        <div class="item__hours">
+                            <span class="item__hours-value"
+                                  th:classappend="${summary != null and summary.dailyNeed.overdue} ? 'text-danger'"
+                                  th:text="${summary != null} ? ${summary.dailyNeed.label} : '–'">3,5 t/dag</span>
+                            <span class="item__hours-rate">Dagligt behov</span>
+                        </div>
+                    </th:block>
                 </li>
             </ul>
         </main>

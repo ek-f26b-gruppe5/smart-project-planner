@@ -1,6 +1,7 @@
 package dk.ek.smartprojectplanner.controller;
 
 import dk.ek.smartprojectplanner.exception.ForbiddenException;
+import dk.ek.smartprojectplanner.model.DailyNeed;
 import dk.ek.smartprojectplanner.model.EmployeeSummary;
 import dk.ek.smartprojectplanner.exception.InvalidInputException;
 import dk.ek.smartprojectplanner.exception.NotFoundException;
@@ -134,10 +135,10 @@ class ProjectControllerTest {
         Task userTest = new Task(2, DESIGN_SUBPROJECT_ID, null, USER_TEST_TASK_NAME, null, 6, START, SubProjectStatus.NOT_STARTED);
 
         List<TaskOverview> tasks = new ArrayList<>();
-        tasks.add(new TaskOverview(sketch, List.of(subtask1, subtask2), 4));
-        tasks.add(new TaskOverview(userTest, new ArrayList<>(), 6));
+        tasks.add(new TaskOverview(sketch, List.of(subtask1, subtask2), 4, 4));
+        tasks.add(new TaskOverview(userTest, new ArrayList<>(), 6, 6));
         List<SubProjectOverview> subProjects = new ArrayList<>();
-        subProjects.add(new SubProjectOverview(subProject, tasks, 10));
+        subProjects.add(new SubProjectOverview(subProject, tasks, 10, 10));
 
         when(projectService.getProject(PROJECT_ID)).thenReturn(project);
         when(taskService.getSubProjectOverviews(PROJECT_ID)).thenReturn(subProjects);
@@ -164,8 +165,8 @@ class ProjectControllerTest {
                 SubProjectStatus.NOT_STARTED, START, DEADLINE);
         Task sketch = new Task(1, DESIGN_SUBPROJECT_ID, null, SKETCH_TASK_NAME, null, 16, START, SubProjectStatus.NOT_STARTED);
         Task userTest = new Task(2, DESIGN_SUBPROJECT_ID, null, USER_TEST_TASK_NAME, null, 6, START, SubProjectStatus.NOT_STARTED);
-        List<TaskOverview> tasks = List.of(new TaskOverview(sketch, List.of(), 16), new TaskOverview(userTest, List.of(), 6));
-        List<SubProjectOverview> subProjects = List.of(new SubProjectOverview(subProject, tasks, 22));
+        List<TaskOverview> tasks = List.of(new TaskOverview(sketch, List.of(), 16, 16), new TaskOverview(userTest, List.of(), 6, 6));
+        List<SubProjectOverview> subProjects = List.of(new SubProjectOverview(subProject, tasks, 22, 22));
         EmployeeSummary mads = new EmployeeSummary(EMPLOYEE_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, Role.EMPLOYEE);
 
         when(projectService.getProject(PROJECT_ID))
@@ -191,7 +192,7 @@ class ProjectControllerTest {
         SubProject subProject = new SubProject(DESIGN_SUBPROJECT_ID, PROJECT_ID, DESIGN_SUBPROJECT_NAME,
                 SubProjectStatus.NOT_STARTED, START, DEADLINE);
         List<SubProjectOverview> subProjects = new ArrayList<>();
-        subProjects.add(new SubProjectOverview(subProject, new ArrayList<>(), 0));
+        subProjects.add(new SubProjectOverview(subProject, new ArrayList<>(), 0, 0));
         when(projectService.getProject(PROJECT_ID))
                 .thenReturn(new Project(PROJECT_ID, MANAGER_ID, PROJECT_NAME, null, START, DEADLINE));
         when(taskService.getSubProjectOverviews(PROJECT_ID)).thenReturn(subProjects);
@@ -211,7 +212,7 @@ class ProjectControllerTest {
         SubProject subProject = new SubProject(DESIGN_SUBPROJECT_ID, PROJECT_ID, DESIGN_SUBPROJECT_NAME,
                 SubProjectStatus.NOT_STARTED, START, DEADLINE);
         List<SubProjectOverview> subProjects = new ArrayList<>();
-        subProjects.add(new SubProjectOverview(subProject, new ArrayList<>(), 0));
+        subProjects.add(new SubProjectOverview(subProject, new ArrayList<>(), 0, 0));
         when(projectService.getProject(PROJECT_ID))
                 .thenReturn(new Project(PROJECT_ID, MANAGER_ID, PROJECT_NAME, null, START, DEADLINE));
         when(taskService.getSubProjectOverviews(PROJECT_ID)).thenReturn(subProjects);
@@ -383,7 +384,7 @@ class ProjectControllerTest {
         Project project = new Project(PROJECT_ID, MANAGER_ID, PROJECT_NAME, PROJECT_DESCRIPTION, START, DEADLINE);
         List<SubProjectOverview> subProjects = new ArrayList<>();
         subProjects.add(new SubProjectOverview(new SubProject(10, PROJECT_ID, DESIGN_SUBPROJECT_NAME,
-                SubProjectStatus.IN_PROGRESS, START, START.plusDays(14)), new ArrayList<>(), 0));
+                SubProjectStatus.IN_PROGRESS, START, START.plusDays(14)), new ArrayList<>(), 0, 0));
         when(projectService.getProject(PROJECT_ID)).thenReturn(project);
         when(taskService.getSubProjectOverviews(PROJECT_ID)).thenReturn(subProjects);
 
@@ -482,7 +483,7 @@ class ProjectControllerTest {
         Task sketch = new Task(1, DESIGN_SUBPROJECT_ID, null, SKETCH_TASK_NAME, null, 16, DEADLINE, SubProjectStatus.NOT_STARTED);
         Task subtask = new Task(101, DESIGN_SUBPROJECT_ID, 1, "Skitse af kurven", null, 6, START, SubProjectStatus.NOT_STARTED);
         List<SubProjectOverview> subProjects =
-                List.of(new SubProjectOverview(subProject, List.of(new TaskOverview(sketch, List.of(subtask), 6)), 6));
+                List.of(new SubProjectOverview(subProject, List.of(new TaskOverview(sketch, List.of(subtask), 6, 6)), 6, 6));
         when(projectService.getProject(PROJECT_ID))
                 .thenReturn(new Project(PROJECT_ID, MANAGER_ID, PROJECT_NAME, PROJECT_DESCRIPTION, START, DEADLINE));
         when(taskService.getSubProjectOverviews(PROJECT_ID)).thenReturn(subProjects);
@@ -733,6 +734,118 @@ class ProjectControllerTest {
     }
 
     // =====================================================================
+    // "Færdig" goes bottom-up (decision log): hints on the project page
+    // =====================================================================
+
+    /**
+     * A task's edit panel with an open subtask → a hint that it can't be set to Færdig yet.
+     */
+    @Test
+    void detail_editTaskWithOpenSubtask_showsDoneHint() throws Exception {
+        // Arrange: task 1's subtask 101 is not started
+        givenProjectWithTaskAndSubtask();
+        when(taskService.countOpenSubtasks(any())).thenReturn(1);
+
+        // Act
+        mockMvc.perform(get(ProjectController.DETAIL_PATH, PROJECT_ID).param("editTask", "1")
+                        .sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER))
+                // Assert
+                .andExpect(status().isOk())
+                .andExpect(model().attribute(ProjectController.EDIT_TASK_OPEN_SUBTASKS, 1))
+                .andExpect(content().string(containsString("når alle delopgaver er færdige (1 mangler)")));
+    }
+
+    /**
+     * A task that is "Færdig" → no "+ Delopgave" button on its row.
+     */
+    @Test
+    void detail_doneTask_hidesAddSubtaskButton() throws Exception {
+        // Arrange: one subproject with a finished task and no subtasks
+        SubProject subProject = new SubProject(DESIGN_SUBPROJECT_ID, PROJECT_ID, DESIGN_SUBPROJECT_NAME,
+                SubProjectStatus.IN_PROGRESS, START, DEADLINE);
+        Task done = new Task(1, DESIGN_SUBPROJECT_ID, null, SKETCH_TASK_NAME, null, 16, DEADLINE, SubProjectStatus.DONE);
+        when(projectService.getProject(PROJECT_ID))
+                .thenReturn(new Project(PROJECT_ID, MANAGER_ID, PROJECT_NAME, PROJECT_DESCRIPTION, START, DEADLINE));
+        when(taskService.getSubProjectOverviews(PROJECT_ID))
+                .thenReturn(List.of(new SubProjectOverview(subProject, List.of(new TaskOverview(done, List.of(), 16, 0)), 16, 0)));   // Færdig: nothing left
+
+        // Act
+        mockMvc.perform(get(ProjectController.DETAIL_PATH, PROJECT_ID)
+                        .sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER))
+                // Assert
+                .andExpect(status().isOk())
+                .andExpect(content().string(not(containsString("/tasks/1/subtasks/new"))));
+    }
+
+    // =====================================================================
+    // US10: hours per day on the project page
+    // =====================================================================
+
+    /**
+     * The project page gets the hours per day for the project, each subproject, and each task and subtask.
+     */
+    @Test
+    void detail_putsDailyNeedsInModel() throws Exception {
+        // Arrange
+        List<SubProjectOverview> subProjects = givenProjectWithTaskAndSubtask();
+        DailyNeed projectNeed = DailyNeed.perDay(2.0);
+        Map<Integer, DailyNeed> subProjectNeeds = Map.of(DESIGN_SUBPROJECT_ID, DailyNeed.perDay(3.0));
+        Map<Integer, DailyNeed> taskNeeds = Map.of(1, DailyNeed.perDay(4.0));
+        when(taskService.getProjectDailyNeed(any(Project.class), eq(subProjects))).thenReturn(projectNeed);
+        when(taskService.getSubProjectDailyNeeds(subProjects)).thenReturn(subProjectNeeds);
+        when(taskService.getTaskDailyNeeds(subProjects)).thenReturn(taskNeeds);
+
+        // Act
+        mockMvc.perform(get(ProjectController.DETAIL_PATH, PROJECT_ID).sessionAttr("userId", MANAGER_ID))
+                // Assert
+                .andExpect(status().isOk())
+                .andExpect(model().attribute(ProjectController.PROJECT_DAILY_NEED, projectNeed))
+                .andExpect(model().attribute(ProjectController.SUB_PROJECT_DAILY_NEEDS, subProjectNeeds))
+                .andExpect(model().attribute(ProjectController.TASK_DAILY_NEEDS, taskNeeds));
+    }
+
+    /**
+     * The project page shows the hours per day on every level: the project's card, the subproject's head,
+     * and a "Pr. dag" column for the task and its subtask.
+     */
+    @Test
+    void detail_showsDailyNeedOnEveryLevel() throws Exception {
+        // Arrange
+        List<SubProjectOverview> subProjects = givenProjectWithTaskAndSubtask();
+        when(taskService.getProjectDailyNeed(any(Project.class), eq(subProjects))).thenReturn(DailyNeed.perDay(2.0));
+        when(taskService.getSubProjectDailyNeeds(subProjects)).thenReturn(Map.of(DESIGN_SUBPROJECT_ID, DailyNeed.perDay(3.0)));
+        when(taskService.getTaskDailyNeeds(subProjects))
+                .thenReturn(Map.of(1, DailyNeed.perDay(4.0), 101, DailyNeed.perDay(1.5)));
+
+        // Act
+        mockMvc.perform(get(ProjectController.DETAIL_PATH, PROJECT_ID).sessionAttr("userId", MANAGER_ID))
+                // Assert
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Dagligt behov")))
+                .andExpect(content().string(containsString("Pr. dag")))
+                .andExpect(content().string(containsString("2,0 t/dag")))   // project
+                .andExpect(content().string(containsString("3,0 t/dag")))   // subproject
+                .andExpect(content().string(containsString("4,0 t/dag")))   // task 1
+                .andExpect(content().string(containsString("1,5 t/dag")));  // subtask 101
+    }
+
+    /**
+     * A task past its deadline with work left shows "Overskredet" in red; a subtask with nothing left shows "–".
+     */
+    @Test
+    void detail_overdueTask_showsOverdueInRedAndDoneSubtaskDash() throws Exception {
+        // Arrange
+        List<SubProjectOverview> subProjects = givenProjectWithTaskAndSubtask();
+        when(taskService.getTaskDailyNeeds(subProjects))
+                .thenReturn(Map.of(1, DailyNeed.overdue(), 101, DailyNeed.nothingLeft()));
+
+        // Act
+        mockMvc.perform(get(ProjectController.DETAIL_PATH, PROJECT_ID).sessionAttr("userId", MANAGER_ID))
+                // Assert
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("<span class=\"text-danger\">Overskredet</span>")))
+                .andExpect(content().string(containsString("<span>–</span>")));
+    }
     // US8: the delete dialog on the project page
     // =====================================================================
 

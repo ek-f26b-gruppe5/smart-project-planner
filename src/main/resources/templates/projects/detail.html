@@ -55,6 +55,12 @@
                             <span class="stat__value" th:text="|${totalHours} timer|">18 timer</span>
                             <span class="stat__hint">Summen af alle opgaver</span>
                         </div>
+                        <!-- US10: the hours not "Færdig" yet, spread over the working days left until the deadline -->
+                        <div class="stat">
+                            <span class="stat__label">Dagligt behov</span>
+                            <span class="stat__value" th:insert="~{fragments/page :: dailyNeed(${projectDailyNeed})}">3,5 t/dag</span>
+                            <span class="stat__hint">Hverdage fra i dag til deadline</span>
+                        </div>
                     </div>
 
                     <h2>Delprojekter</h2>
@@ -72,9 +78,17 @@
                                         · <span class="tag" th:text="${sp.subProject.status.label}">Ikke startet</span>
                                     </p>
                                 </div>
-                                <div class="item__hours">
-                                    <span class="item__hours-value" th:text="|${sp.hours} timer|">10 timer</span>
-                                    <span class="item__hours-rate">Samlet tid</span>
+                                <!-- US9 and US10, side by side as on the dashboard -->
+                                <div class="section__numbers">
+                                    <div class="item__hours">
+                                        <span class="item__hours-value" th:text="|${sp.hours} timer|">10 timer</span>
+                                        <span class="item__hours-rate">Samlet tid</span>
+                                    </div>
+                                    <div class="item__hours">
+                                        <span class="item__hours-value"
+                                              th:insert="~{fragments/page :: dailyNeed(${subProjectDailyNeeds?.get(sp.subProject.id)})}">3,0 t/dag</span>
+                                        <span class="item__hours-rate">Dagligt behov</span>
+                                    </div>
                                 </div>
                             </div>
 
@@ -88,6 +102,7 @@
                                     <th class="table__head">Status</th>
                                     <th class="table__head">Tildelt</th>
                                     <th class="table__head">Timer</th>
+                                    <th class="table__head">Pr. dag</th>
                                     <th class="table__head" th:if="${isManager}"><span class="visually-hidden">Handlinger</span></th>
                                 </tr>
                                 </thead>
@@ -109,10 +124,13 @@
                                             <strong th:text="${t.hours}">6</strong>
                                             <span class="text-muted" th:unless="${t.subtasks.isEmpty()}">(sum af delopgaver)</span>
                                         </td>
+                                        <td class="table__cell" th:insert="~{fragments/page :: dailyNeed(${taskDailyNeeds?.get(t.task.id)})}"></td>
                                         <td class="table__cell" th:if="${isManager}">
                                             <span class="table__actions">
                                                 <a class="btn btn--small" th:href="@{/tasks/{id}/assignees(id=${t.task.id})}">Tildel</a>
-                                                <a class="btn btn--small" th:href="@{/tasks/{id}/subtasks/new(id=${t.task.id})}">+ Delopgave</a>
+                                                <!-- No new subtask under a finished task (decision log) -->
+                                                <a class="btn btn--small" th:unless="${t.task.status.name() == 'DONE'}"
+                                                   th:href="@{/tasks/{id}/subtasks/new(id=${t.task.id})}">+ Delopgave</a>
                                             </span>
                                         </td>
                                     </tr>
@@ -127,6 +145,7 @@
                                         <td class="table__cell" th:text="${st.status.label}">Ikke startet</td>
                                         <td class="table__cell" th:insert="~{fragments/page :: assignees(${assignees.get(st.id)})}"></td>
                                         <td class="table__cell" th:text="${st.hours}">2</td>
+                                        <td class="table__cell" th:insert="~{fragments/page :: dailyNeed(${taskDailyNeeds?.get(st.id)})}"></td>
                                         <td class="table__cell" th:if="${isManager}">
                                             <span class="table__actions">
                                                 <a class="btn btn--small" th:href="@{/tasks/{id}/assignees(id=${st.id})}">Tildel</a>
@@ -289,6 +308,10 @@
                                     <option th:each="s : ${statuses}" th:value="${s}" th:text="${s.label}"
                                             th:selected="${s == editTask.status}">Ikke startet</option>
                                 </select>
+                                <!-- "Færdig" goes bottom-up (decision log): the service rejects it while subtasks are open -->
+                                <p class="form__hint" th:if="${editTaskOpenSubtasks > 0}"
+                                   th:text="|Kan først sættes til Færdig, når alle delopgaver er færdige (${editTaskOpenSubtasks} mangler).|">
+                                    Kan først sættes til Færdig, når alle delopgaver er færdige (1 mangler).</p>
                             </div>
                             <div class="form__field">
                                 <label class="form__label" for="edit-task-description">Beskrivelse</label>
