@@ -39,6 +39,7 @@ public class TaskController {
     static final String ASSIGN_VIEW = "tasks/assign-form";
 
     static final String UPDATE_PATH = "/tasks/{taskId}/update";   // tasks and subtasks alike
+    static final String DELETE_PATH = "/tasks/{taskId}/delete";   // tasks and subtasks alike
 
     // Model and flash names the template reads. "error" and "flash" match the other forms
     static final String TASK = "task";
@@ -54,6 +55,7 @@ public class TaskController {
     static final String SUBTASK_CREATED = "Delopgaven er oprettet.";
     static final String ASSIGNED = "Medarbejdere er tildelt.";
     static final String UPDATED = "Opgaven er opdateret.";
+    static final String DELETED = "Opgaven er slettet.";
     static final String UNREADABLE_INPUT = "Timer eller deadline kunne ikke læses. Skriv et helt tal og vælg datoen i kalenderen.";
 
     private final TaskService taskService;
@@ -289,5 +291,26 @@ public class TaskController {
             redirect.addFlashAttribute(ERROR, e.getMessage());
             return panel;
         }
+    }
+
+    /**
+     * Receives the confirmed delete dialog for a task or subtask (US8). It is deleted with its subtasks and
+     * assignments, and the user goes back to the project page with a confirmation. A user who isn't a manager
+     * gets the 403 page, and an unknown id the 404 page (GlobalExceptionHandler).
+     *
+     * @param taskId   the task's id, from the URL
+     * @param userRole the logged-in user's role from the session; only managers may delete
+     * @param redirect carries the confirmation across the redirect
+     * @return a redirect to the project page the task belonged to
+     */
+    @PostMapping(DELETE_PATH)
+    public String delete(@PathVariable int taskId,
+                         @SessionAttribute(name = "userRole", required = false) Role userRole,
+                         RedirectAttributes redirect) {
+        taskService.requireCanCreate(userRole);   // first, so an employee can't learn which ids exist
+        int projectId = taskService.getProjectIdForTask(taskId);   // before deleting; afterwards it's gone
+        taskService.delete(userRole, taskId);
+        redirect.addFlashAttribute(FLASH, DELETED);
+        return "redirect:/projects/" + projectId;
     }
 }
