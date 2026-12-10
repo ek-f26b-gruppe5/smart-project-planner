@@ -753,7 +753,7 @@ class ProjectControllerTest {
                 .andExpect(content().string(containsString("Slet projekt " + PROJECT_NAME + "?")))
                 .andExpect(content().string(containsString("Projektet og dets 1 delprojekt, 1 opgave og 1 delopgave")))
                 .andExpect(content().string(containsString("action=\"/projects/" + PROJECT_ID + "/delete\"")))
-.andExpect(content().string(containsString("<button class=\"btn btn--danger\" type=\"submit\">Slet projekt</button>")))
+.andExpect(content().string(containsString("<button class=\"btn btn--danger\" type=\"submit\">Slet projekt</button>")));
     }
 
     /**
