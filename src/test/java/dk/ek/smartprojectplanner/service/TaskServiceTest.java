@@ -633,6 +633,50 @@ class TaskServiceTest {
         assertEquals(subtasks, result);
     }
 
+    // ---------- delete ----------
+
+    /**
+     * An employee tries to delete a task → ForbiddenException, and no repository is touched.
+     */
+    @Test
+    void delete_editorIsEmployee_throwsForbiddenAndDeletesNothing() {
+        // Arrange
+        doThrow(new ForbiddenException(UserService.ACCESS_DENIED)).when(userService).requireManager(Role.EMPLOYEE);
+
+        // Act + Assert
+        assertThrows(ForbiddenException.class, () -> taskService.delete(Role.EMPLOYEE, PARENT_TASK_ID));
+        verifyNoInteractions(taskRepository, subProjectRepository, taskAssignmentRepository);
+    }
+
+    /**
+     * An id no task has → NotFoundException (the 404 page), and nothing is deleted.
+     */
+    @Test
+    void delete_unknownId_throwsNotFoundAndDeletesNothing() {
+        // Arrange
+        when(taskRepository.findById(9999)).thenReturn(Optional.empty());
+
+        // Act + Assert
+        assertThrows(NotFoundException.class, () -> taskService.delete(Role.MANAGER, 9999));
+        verify(taskRepository, never()).deleteById(anyInt());
+    }
+
+    /**
+     * A manager deletes an existing task → the role is checked and the task with that id is deleted.
+     */
+    @Test
+    void delete_existingTask_deletesIt() {
+        // Arrange
+        when(taskRepository.findById(PARENT_TASK_ID)).thenReturn(Optional.of(parentTask()));
+
+        // Act
+        taskService.delete(Role.MANAGER, PARENT_TASK_ID);
+
+        // Assert
+        verify(userService).requireManager(Role.MANAGER);
+        verify(taskRepository).deleteById(PARENT_TASK_ID);
+    }
+
     // ---------- getTask and getProjectIdForTask ----------
 
     /**

@@ -9,6 +9,12 @@
       ?editProject=true, ?editSubProject=<id> or ?editTask=<id> (tasks and subtasks alike).
   "Gem" posts to /projects/{id}/update, /subprojects/{id}/update or /tasks/{id}/update. Invalid input
   opens the panel again with the error message at the top of the page.
+
+  US8 (delete): "Slet …" at the bottom of each edit panel opens a confirmation dialog with
+      ?deleteProject=true, ?deleteSubProject=<id> or ?deleteTask=<id>.
+  The dialog says what disappears with the item. Its button posts to /projects/{id}/delete,
+  /subprojects/{id}/delete or /tasks/{id}/delete (tasks and subtasks alike); the database deletes
+  everything below (ON DELETE CASCADE).
 -->
 <div class="app" th:with="isManager=${session.userRole != null and session.userRole.name() == 'MANAGER'}">
     <aside th:replace="~{fragments/page :: sidebar('projects')}"></aside>
@@ -174,6 +180,7 @@
                         </div>
 
                         <div class="form__actions panel__actions">
+                            <a class="btn btn--danger" th:href="@{/projects/{id}(id=${project.id},deleteProject=true)}">Slet projekt</a>
                             <span class="panel__buttons">
                                 <a class="btn" th:href="@{/projects/{id}(id=${project.id})}">Annuller</a>
                                 <button class="btn btn--primary" type="submit">Gem</button>
@@ -223,6 +230,7 @@
                         </div>
 
                         <div class="form__actions panel__actions">
+                            <a class="btn btn--danger" th:href="@{/projects/{id}(id=${project.id},deleteSubProject=${editSubProject.id})}">Slet delprojekt</a>
                             <span class="panel__buttons">
                                 <a class="btn" th:href="@{/projects/{id}(id=${project.id})}">Annuller</a>
                                 <button class="btn btn--primary" type="submit">Gem</button>
@@ -290,6 +298,8 @@
                         </div>
 
                         <div class="form__actions panel__actions">
+                            <a class="btn btn--danger" th:href="@{/projects/{id}(id=${project.id},deleteTask=${editTask.id})}"
+                               th:text="${editTaskParent != null} ? 'Slet delopgave' : 'Slet opgave'">Slet opgave</a>
                             <span class="panel__buttons">
                                 <a class="btn" th:href="@{/projects/{id}(id=${project.id})}">Annuller</a>
                                 <button class="btn btn--primary" type="submit">Gem</button>
@@ -297,6 +307,21 @@
                         </div>
                     </form>
                 </aside>
+            </div>
+
+            <!-- US8 delete dialog: open with ?deleteProject=true, ?deleteSubProject=<id> or ?deleteTask=<id> -->
+            <div class="dialog" th:if="${toDelete != null}">
+                <form class="dialog__box" role="dialog" aria-modal="true" aria-labelledby="delete-title"
+                      method="post" th:action="@{${toDelete.action}}">
+                    <h2 id="delete-title" th:text="|Slet ${toDelete.kind} ${toDelete.name}?|">Slet delprojekt Design og prototype?</h2>
+                    <p th:text="${toDelete.consequence}">Delprojektet og dets 2 opgaver og 2 delopgaver (24 timer) slettes.</p>
+                    <p class="alert alert--warning">Tildelte medarbejdere fjernes fra det, der slettes. Det kan ikke fortrydes.</p>
+                    <div class="dialog__actions">
+                        <a class="btn" th:href="@{${toDelete.cancelUrl}}">Annuller</a>
+                        <button class="btn btn--danger" type="submit"
+                                th:text="|Slet ${toDelete.kind}|">Slet delprojekt</button>
+                    </div>
+                </form>
             </div>
         </main>
         <footer th:replace="~{fragments/layout :: footer}"></footer>

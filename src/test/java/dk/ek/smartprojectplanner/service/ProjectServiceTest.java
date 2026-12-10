@@ -414,6 +414,51 @@ class ProjectServiceTest {
         verify(projectRepository).update(any());
     }
 
+    // ---------- delete ----------
+
+    /**
+     * An employee tries to delete a project → ForbiddenException, and the repository is never touched.
+     */
+    @Test
+    void delete_editorIsEmployee_throwsForbiddenAndDeletesNothing() {
+        // Arrange
+        doThrow(new ForbiddenException(UserService.ACCESS_DENIED)).when(userService).requireManager(Role.EMPLOYEE);
+
+        // Act + Assert
+        assertThrows(ForbiddenException.class, () -> service.delete(Role.EMPLOYEE, PROJECT_ID));
+        verifyNoInteractions(projectRepository);
+    }
+
+    /**
+     * An id no project has → NotFoundException (the 404 page), and nothing is deleted.
+     */
+    @Test
+    void delete_unknownId_throwsNotFoundAndDeletesNothing() {
+        // Arrange
+        when(projectRepository.findById(9999)).thenReturn(Optional.empty());
+
+        // Act + Assert
+        assertThrows(NotFoundException.class, () -> service.delete(Role.MANAGER, 9999));
+        verify(projectRepository, never()).deleteById(anyInt());
+    }
+
+    /**
+     * A manager deletes an existing project → the role is checked and the project with that id is deleted.
+     */
+    @Test
+    void delete_existingProject_deletesIt() {
+        // Arrange
+        Project project = new Project(PROJECT_ID, MANAGER_ID, PROJECT_NAME, null, START, DEADLINE);
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
+
+        // Act
+        service.delete(Role.MANAGER, PROJECT_ID);
+
+        // Assert
+        verify(userService).requireManager(Role.MANAGER);
+        verify(projectRepository).deleteById(PROJECT_ID);
+    }
+
     // ---------- getProject ----------
 
     /**

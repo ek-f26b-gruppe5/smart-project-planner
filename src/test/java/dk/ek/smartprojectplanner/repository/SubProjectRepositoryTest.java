@@ -160,6 +160,47 @@ class SubProjectRepositoryTest {
         assertEquals(CHECKOUT_SUBPROJECT_NAME, other.getName());
     }
 
+    // ---------- deleteById ----------
+
+    /** Counts rows straight in the database, so the delete tests don't depend on the other repositories. */
+    private int count(String sql, Object... args) {
+        return jdbcTemplate.queryForObject(sql, Integer.class, args);
+    }
+
+    /**
+     * Deletes the design subproject → its tasks, subtasks and assignments are gone too (US8),
+     * while the project and the other subproject stay.
+     */
+    @Test
+    void deleteById_existingSubProject_deletesEverythingBelowItOnly() {
+        // Arrange: h2init.sql has tasks 1 and 2 in the design subproject and Mads on task 1; add a subtask under task 1
+        jdbcTemplate.update("INSERT INTO task (sub_project_id, parent_task_id, name, hours, deadline) VALUES (?, ?, ?, ?, ?)",
+                DESIGN_SUBPROJECT_ID, 1, "Delopgave til skitser", 4, START.plusDays(4));
+        // the rows are there before; otherwise the test could pass without anything being deleted
+        assertEquals(3, count("SELECT COUNT(*) FROM task WHERE sub_project_id = ?", DESIGN_SUBPROJECT_ID));
+        assertEquals(1, count("SELECT COUNT(*) FROM task_user WHERE task_id = ?", 1));
+
+        // Act
+        subProjectRepository.deleteById(DESIGN_SUBPROJECT_ID);
+
+        // Assert
+        assertTrue(subProjectRepository.findById(DESIGN_SUBPROJECT_ID).isEmpty());
+        assertEquals(0, count("SELECT COUNT(*) FROM task WHERE sub_project_id = ?", DESIGN_SUBPROJECT_ID));
+        assertEquals(0, count("SELECT COUNT(*) FROM task_user WHERE task_id = ?", 1));
+        assertEquals(1, count("SELECT COUNT(*) FROM project WHERE id = ?", PROJECT_ID));
+        assertTrue(subProjectRepository.findById(2).isPresent());
+    }
+
+    /**
+     * An id no subproject has → nothing is deleted and no exception; that is why the service checks first.
+     */
+    @Test
+    void deleteById_unknownId_deletesNothing() {
+        // Act + Assert
+        assertDoesNotThrow(() -> subProjectRepository.deleteById(9999));
+        assertEquals(2, subProjectRepository.findSubProjectByProjectId(PROJECT_ID).size());
+    }
+
     // ---------- status constraint ----------
 
     /**

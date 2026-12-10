@@ -355,4 +355,53 @@ class SubProjectControllerTest {
         verify(subProjectService, never()).update(any(), anyInt(), any());
     }
 
+    // ---------- US8: delete (POST) ----------
+
+    private static final String DELETE_URL = "/subprojects/" + DESIGN_SUBPROJECT_ID + "/delete";
+
+    /**
+     * A manager confirms the dialog → the service deletes the subproject, then back to its project page with a flash.
+     */
+    @Test
+    void delete_manager_callsServiceAndRedirectsToProjectWithFlash() throws Exception {
+        // Arrange
+        givenSubProjectExists();
+
+        // Act
+        mockMvc.perform(post(DELETE_URL).sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER))
+                // Assert
+                .andExpect(redirectedUrl("/projects/" + PROJECT_ID))
+                .andExpect(flash().attribute(SubProjectController.FLASH, SubProjectController.DELETED));
+        verify(subProjectService).delete(Role.MANAGER, DESIGN_SUBPROJECT_ID);
+    }
+
+    /**
+     * An employee posts to the delete path → the 403 page, and nothing is deleted.
+     */
+    @Test
+    void delete_employee_shows403PageAndDeletesNothing() throws Exception {
+        // Arrange
+        doThrow(new ForbiddenException("Du har ikke adgang til denne side.")).when(userService).requireManager(Role.EMPLOYEE);
+
+        // Act + Assert
+        mockMvc.perform(post(DELETE_URL).sessionAttr("userId", EMPLOYEE_ID).sessionAttr("userRole", Role.EMPLOYEE))
+                .andExpect(status().isForbidden())
+                .andExpect(view().name("error/403"));
+        verify(subProjectService, never()).delete(any(), anyInt());
+    }
+
+    /**
+     * An id no subproject has → the 404 page, and nothing is deleted.
+     */
+    @Test
+    void delete_unknownId_shows404PageAndDeletesNothing() throws Exception {
+        // Arrange
+        when(subProjectService.getSubProject(9999)).thenThrow(new NotFoundException("Delprojektet findes ikke."));
+
+        // Act + Assert
+        mockMvc.perform(post("/subprojects/9999/delete").sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER))
+                .andExpect(status().isNotFound())
+                .andExpect(view().name("error/404"));
+        verify(subProjectService, never()).delete(any(), anyInt());
+    }
 }

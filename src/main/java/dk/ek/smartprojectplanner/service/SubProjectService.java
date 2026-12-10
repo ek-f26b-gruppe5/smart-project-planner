@@ -117,6 +117,26 @@ public class SubProjectService {
     }
 
     /**
+     * Deletes a subproject. Only managers may do this. Its tasks, subtasks and assignments
+     * are deleted with it by the database (ON DELETE CASCADE).
+     *
+     * @param editorRole the logged-in user's role; checked first
+     * @param id         the subproject's id, from the URL
+     * @throws dk.ek.smartprojectplanner.exception.ForbiddenException if the user isn't a manager; nothing is deleted
+     * @throws NotFoundException if no subproject has that id; nothing is deleted
+     */
+    public void delete(Role editorRole, int id) {
+        // 0. Only managers may delete subprojects. Checked first, so nothing else happens if not
+        userService.requireManager(editorRole);
+
+        // 1. the subproject must exist
+        getSubProject(id);
+
+        // 2. delete; the database deletes everything below it (ON DELETE CASCADE)
+        spr.deleteById(id);
+    }
+
+    /**
      * Finds one subproject by its id.
      *
      * @param id the subproject's id
