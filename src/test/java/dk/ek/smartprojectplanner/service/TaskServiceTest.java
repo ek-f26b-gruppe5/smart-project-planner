@@ -1214,4 +1214,75 @@ class TaskServiceTest {
         assertThrows(ForbiddenException.class, () -> taskService.getAssignableEmployees(Role.EMPLOYEE));
         verify(userService, never()).getAssignableEmployees();
     }
+
+    // =====================================================================
+    // US10: remaining hours (what isn't "Færdig" yet)
+    // =====================================================================
+
+    /**
+     * A task without subtasks that is "Færdig" → 0 remaining hours.
+     */
+    @Test
+    void getRemainingHours_doneTaskWithoutSubtasks_isZero() {
+        // Arrange
+        Task task = parentTask();
+        task.setStatus(SubProjectStatus.DONE);
+
+        // Act
+        int remaining = taskService.getRemainingHours(task, List.of());
+
+        // Assert
+        assertEquals(0, remaining);
+    }
+
+    /**
+     * A task without subtasks that isn't "Færdig" → all its hours remain.
+     */
+    @Test
+    void getRemainingHours_openTaskWithoutSubtasks_isItsHours() {
+        // Act
+        int remaining = taskService.getRemainingHours(parentTask(), List.of());
+
+        // Assert
+        assertEquals(16, remaining);
+    }
+
+    /**
+     * A task with subtasks → only the subtasks that aren't "Færdig" count, not the task's own hours.
+     */
+    @Test
+    void getRemainingHours_taskWithSubtasks_countsOnlyOpenSubtasks() {
+        // Arrange: 4 hours done, 2 + 3 hours open
+        Task done = subtask(101, 4);
+        done.setStatus(SubProjectStatus.DONE);
+
+        // Act
+        int remaining = taskService.getRemainingHours(parentTask(), List.of(done, subtask(102, 2), subtask(103, 3)));
+
+        // Assert
+        assertEquals(5, remaining);
+    }
+
+    /**
+     * A subproject's overview → its remaining hours are the sum of its tasks' remaining hours.
+     */
+    @Test
+    void getSubProjectOverviews_sumsRemainingHours() {
+        // Arrange: task 1 with one done and one open subtask, and a done task 2 without subtasks
+        SubProject subProject = designSubProject();
+        Task task2 = userTestTask();
+        task2.setStatus(SubProjectStatus.DONE);
+        Task doneSubtask = subtask(101, 4);
+        doneSubtask.setStatus(SubProjectStatus.DONE);
+        when(subProjectRepository.findSubProjectByProjectId(PROJECT_ID)).thenReturn(List.of(subProject));
+        when(taskRepository.findBySubProjectId(DESIGN_SUBPROJECT_ID))
+                .thenReturn(List.of(parentTask(), task2, doneSubtask, subtask(102, 2)));
+        when(taskRepository.findByParentTaskId(PARENT_TASK_ID)).thenReturn(List.of(doneSubtask, subtask(102, 2)));
+
+        // Act
+        List<SubProjectOverview> overviews = taskService.getSubProjectOverviews(PROJECT_ID);
+
+        // Assert: only subtask 102's 2 hours remain
+        assertEquals(2, overviews.get(0).getRemainingHours());
+    }
 }

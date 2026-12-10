@@ -298,7 +298,29 @@ public class TaskService {
      */
     public TaskOverview getTaskOverview(Task task) {
         List<Task> subtasks = getSubtasks(task);
-        return new TaskOverview(task, subtasks, getEffectiveHours(task, subtasks));
+        return new TaskOverview(task, subtasks, getEffectiveHours(task, subtasks), getRemainingHours(task, subtasks));
+    }
+
+    /**
+     * The hours a task still needs (US10): like {@link #getEffectiveHours(Task, List)}, but "Færdig" work counts as 0.
+     * A task with subtasks counts as its subtasks that aren't "Færdig"; its own status doesn't matter,
+     * because it can only be "Færdig" when all its subtasks are (decision log).
+     *
+     * @param task     the task
+     * @param subtasks the task's subtasks; an empty list if it has none
+     * @return the remaining hours; 0 if everything is "Færdig"
+     */
+    public int getRemainingHours(Task task, List<Task> subtasks) {
+        if (subtasks.isEmpty()) {
+            return task.getStatus() == SubProjectStatus.DONE ? 0 : task.getHours();
+        }
+        int remaining = 0;
+        for (Task subtask : subtasks) {
+            if (subtask.getStatus() != SubProjectStatus.DONE) {
+                remaining = remaining + subtask.getHours();
+            }
+        }
+        return remaining;
     }
 
     /**
@@ -313,12 +335,14 @@ public class TaskService {
         for (SubProject subProject : subProjectRepository.findSubProjectByProjectId(projectId)) {
             List<TaskOverview> tasks = new ArrayList<>();
             int hours = 0;
+            int remainingHours = 0;
             for (Task task : getTasks(subProject.getId())) {
                 TaskOverview taskOverview = getTaskOverview(task);
                 tasks.add(taskOverview);
                 hours = hours + taskOverview.getHours();
+                remainingHours = remainingHours + taskOverview.getRemainingHours();
             }
-            overviews.add(new SubProjectOverview(subProject, tasks, hours));
+            overviews.add(new SubProjectOverview(subProject, tasks, hours, remainingHours));
         }
         return overviews;
     }
@@ -335,6 +359,20 @@ public class TaskService {
             total = total + subProject.getHours();
         }
         return total;
+    }
+
+    /**
+     * The project's remaining hours (US10): the sum of its subprojects' hours that aren't "Færdig".
+     *
+     * @param subProjects the project's subprojects, from {@link #getSubProjectOverviews(int)}
+     * @return the remaining hours; 0 if there are none
+     */
+    public int getRemainingHours(List<SubProjectOverview> subProjects) {
+        int remaining = 0;
+        for (SubProjectOverview subProject : subProjects) {
+            remaining = remaining + subProject.getRemainingHours();
+        }
+        return remaining;
     }
 
     /**
