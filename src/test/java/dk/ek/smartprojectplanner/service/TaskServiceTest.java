@@ -3,8 +3,10 @@ package dk.ek.smartprojectplanner.service;
 import dk.ek.smartprojectplanner.exception.ForbiddenException;
 import dk.ek.smartprojectplanner.exception.InvalidInputException;
 import dk.ek.smartprojectplanner.exception.NotFoundException;
+import dk.ek.smartprojectplanner.model.DailyNeed;
 import dk.ek.smartprojectplanner.model.EmployeeSummary;
 import dk.ek.smartprojectplanner.model.Project;
+import dk.ek.smartprojectplanner.model.ProjectSummary;
 import dk.ek.smartprojectplanner.model.Role;
 import dk.ek.smartprojectplanner.model.SubProject;
 import dk.ek.smartprojectplanner.model.SubProjectOverview;
@@ -34,6 +36,7 @@ import java.util.Optional;
 import static dk.ek.smartprojectplanner.TestData.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.*;
 
 /** Unit tests for TaskService: the repositories and UserService are mocked. */
@@ -61,6 +64,9 @@ class TaskServiceTest {
 
     @Mock
     private TaskAssignmentRepository taskAssignmentRepository;
+
+    @Mock
+    private DailyNeedCalculator dailyNeedCalculator;   // returns null unless a test stubs it
 
     @InjectMocks
     private TaskService taskService;
@@ -1041,21 +1047,26 @@ class TaskServiceTest {
     }
 
     /**
-     * One project whose only task is 8 hours → the dashboard map says 8 for that project.
+     * One project whose only task is 8 hours → the dashboard gets 8 hours, and the hours per day
+     * worked out from 8 remaining hours and the project's own dates.
      */
     @Test
-    void getHoursPerProject_returnsTotalPerProject() {
+    void getProjectSummaries_returnsHoursAndDailyNeedPerProject() {
         // Arrange
         Project project = new Project(PROJECT_ID, MANAGER_ID, PROJECT_NAME, null, SUB_START, SUB_DEADLINE);
         when(subProjectRepository.findSubProjectByProjectId(PROJECT_ID)).thenReturn(List.of(designSubProject()));
         when(taskRepository.findBySubProjectId(DESIGN_SUBPROJECT_ID)).thenReturn(List.of(userTestTask()));
         when(taskRepository.findByParentTaskId(2)).thenReturn(List.of());
+        DailyNeed need = DailyNeed.perDay(2.0);
+        when(dailyNeedCalculator.calculate(8, SUB_START, SUB_DEADLINE)).thenReturn(need);
 
         // Act
-        Map<Integer, Integer> hours = taskService.getHoursPerProject(List.of(project));
+        Map<Integer, ProjectSummary> summaries = taskService.getProjectSummaries(List.of(project));
 
         // Assert
-        assertEquals(8, hours.get(PROJECT_ID));
+        assertEquals(8, summaries.get(PROJECT_ID).getHours());
+        assertSame(need, summaries.get(PROJECT_ID).getDailyNeed());
+        verify(subProjectRepository, times(1)).findSubProjectByProjectId(PROJECT_ID);   // overviews built once
     }
 
     // =====================================================================
@@ -1284,5 +1295,78 @@ class TaskServiceTest {
 
         // Assert: only subtask 102's 2 hours remain
         assertEquals(2, overviews.get(0).getRemainingHours());
+    }
+
+    // =====================================================================
+    // US10: hours per day on the project page (the calculator is mocked; its own tests check the arithmetic)
+    // =====================================================================
+
+    private static final LocalDate PROJECT_START = LocalDate.of(2027, 2, 1);
+    private static final LocalDate PROJECT_DEADLINE = LocalDate.of(2027, 6, 30);
+    private static final LocalDate SUBTASK_DEADLINE = LocalDate.of(2027, 3, 5);
+
+    /**
+     * The project page's overviews: task 1 (6 of 10 hours left) with an open subtask 101 (6 hours)
+     * and a finished subtask 102 (4 hours), in the design subproject (6 hours left).
+     */
+    private List<SubProjectOverview> overviewsWithTaskAndSubtasks() {
+        Task open = new Task(101, DESIGN_SUBPROJECT_ID, PARENT_TASK_ID, "Åben", null, 6, SUBTASK_DEADLINE,
+                SubProjectStatus.IN_PROGRESS);
+        Task done = new Task(102, DESIGN_SUBPROJECT_ID, PARENT_TASK_ID, "Færdig", null, 4, SUBTASK_DEADLINE,
+                SubProjectStatus.DONE);
+        TaskOverview task = new TaskOverview(parentTask(), List.of(open, done), 10, 6);
+        return List.of(new SubProjectOverview(designSubProject(), List.of(task), 10, 6));
+    }
+
+    /**
+     * The project's number → its remaining hours (the subprojects' sum) and its own start date and deadline.
+     */
+    @Test
+    void getProjectDailyNeed_usesRemainingHoursAndProjectDates() {
+        // Arrange
+        Project project = new Project(PROJECT_ID, MANAGER_ID, PROJECT_NAME, null, PROJECT_START, PROJECT_DEADLINE);
+        DailyNeed need = DailyNeed.perDay(1.0);
+        when(dailyNeedCalculator.calculate(6, PROJECT_START, PROJECT_DEADLINE)).thenReturn(need);
+
+        // Act
+        DailyNeed result = taskService.getProjectDailyNeed(project, overviewsWithTaskAndSubtasks());
+
+        // Assert
+        assertSame(need, result);
+    }
+
+    /**
+     * Each subproject's number → its remaining hours and its own start date and deadline, by subproject id.
+     */
+    @Test
+    void getSubProjectDailyNeeds_usesEachSubProjectsHoursAndDates() {
+        // Arrange
+        DailyNeed need = DailyNeed.perDay(1.0);
+        when(dailyNeedCalculator.calculate(6, SUB_START, SUB_DEADLINE)).thenReturn(need);
+
+        // Act
+        Map<Integer, DailyNeed> needs = taskService.getSubProjectDailyNeeds(overviewsWithTaskAndSubtasks());
+
+        // Assert
+        assertSame(need, needs.get(DESIGN_SUBPROJECT_ID));
+    }
+
+    /**
+     * Tasks and subtasks get their own number with the subproject's start date and their own deadline;
+     * an open subtask counts its hours, a finished one 0.
+     */
+    @Test
+    void getTaskDailyNeeds_tasksAndSubtasks_useSubProjectStartAndOwnDeadline() {
+        // Arrange
+        when(dailyNeedCalculator.calculate(anyInt(), any(), any())).thenReturn(DailyNeed.perDay(1.0));
+
+        // Act
+        Map<Integer, DailyNeed> needs = taskService.getTaskDailyNeeds(overviewsWithTaskAndSubtasks());
+
+        // Assert
+        verify(dailyNeedCalculator).calculate(6, SUB_START, PARENT_DEADLINE);    // task 1: its subtasks' open hours
+        verify(dailyNeedCalculator).calculate(6, SUB_START, SUBTASK_DEADLINE);   // subtask 101, open
+        verify(dailyNeedCalculator).calculate(0, SUB_START, SUBTASK_DEADLINE);   // subtask 102, Færdig
+        assertEquals(3, needs.size());
     }
 }

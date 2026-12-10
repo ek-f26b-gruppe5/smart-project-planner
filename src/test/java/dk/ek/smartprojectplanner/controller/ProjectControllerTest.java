@@ -1,6 +1,7 @@
 package dk.ek.smartprojectplanner.controller;
 
 import dk.ek.smartprojectplanner.exception.ForbiddenException;
+import dk.ek.smartprojectplanner.model.DailyNeed;
 import dk.ek.smartprojectplanner.model.EmployeeSummary;
 import dk.ek.smartprojectplanner.exception.InvalidInputException;
 import dk.ek.smartprojectplanner.exception.NotFoundException;
@@ -773,5 +774,32 @@ class ProjectControllerTest {
                 // Assert
                 .andExpect(status().isOk())
                 .andExpect(content().string(not(containsString("/tasks/1/subtasks/new"))));
+    }
+
+    // =====================================================================
+    // US10: hours per day on the project page
+    // =====================================================================
+
+    /**
+     * The project page gets the hours per day for the project, each subproject, and each task and subtask.
+     */
+    @Test
+    void detail_putsDailyNeedsInModel() throws Exception {
+        // Arrange
+        List<SubProjectOverview> subProjects = givenProjectWithTaskAndSubtask();
+        DailyNeed projectNeed = DailyNeed.perDay(2.0);
+        Map<Integer, DailyNeed> subProjectNeeds = Map.of(DESIGN_SUBPROJECT_ID, DailyNeed.perDay(3.0));
+        Map<Integer, DailyNeed> taskNeeds = Map.of(1, DailyNeed.perDay(4.0));
+        when(taskService.getProjectDailyNeed(any(Project.class), eq(subProjects))).thenReturn(projectNeed);
+        when(taskService.getSubProjectDailyNeeds(subProjects)).thenReturn(subProjectNeeds);
+        when(taskService.getTaskDailyNeeds(subProjects)).thenReturn(taskNeeds);
+
+        // Act
+        mockMvc.perform(get(ProjectController.DETAIL_PATH, PROJECT_ID).sessionAttr("userId", MANAGER_ID))
+                // Assert
+                .andExpect(status().isOk())
+                .andExpect(model().attribute(ProjectController.PROJECT_DAILY_NEED, projectNeed))
+                .andExpect(model().attribute(ProjectController.SUB_PROJECT_DAILY_NEEDS, subProjectNeeds))
+                .andExpect(model().attribute(ProjectController.TASK_DAILY_NEEDS, taskNeeds));
     }
 }

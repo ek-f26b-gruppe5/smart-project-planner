@@ -2,8 +2,10 @@ package dk.ek.smartprojectplanner.service;
 
 import dk.ek.smartprojectplanner.exception.InvalidInputException;
 import dk.ek.smartprojectplanner.exception.NotFoundException;
+import dk.ek.smartprojectplanner.model.DailyNeed;
 import dk.ek.smartprojectplanner.model.EmployeeSummary;
 import dk.ek.smartprojectplanner.model.Project;
+import dk.ek.smartprojectplanner.model.ProjectSummary;
 import dk.ek.smartprojectplanner.model.Role;
 import dk.ek.smartprojectplanner.model.SubProject;
 import dk.ek.smartprojectplanner.model.SubProjectOverview;
@@ -57,6 +59,7 @@ public class TaskService {
     private final SubProjectRepository subProjectRepository;
     private final UserService userService;
     private final TaskAssignmentRepository taskAssignmentRepository;
+    private final DailyNeedCalculator dailyNeedCalculator;
 
     /**
      * Creates the service with what it needs.
@@ -65,13 +68,16 @@ public class TaskService {
      * @param subProjectRepository finds the subproject a task belongs to
      * @param userService              owns the "only managers" rule and the list of employees, reused here
      * @param taskAssignmentRepository the SQL for which employees are assigned to which tasks
+     * @param dailyNeedCalculator      works out the hours per day until a deadline (US10)
      */
     public TaskService(TaskRepository taskRepository, SubProjectRepository subProjectRepository,
-                       UserService userService, TaskAssignmentRepository taskAssignmentRepository) {
+                       UserService userService, TaskAssignmentRepository taskAssignmentRepository,
+                       DailyNeedCalculator dailyNeedCalculator) {
         this.taskRepository = taskRepository;
         this.subProjectRepository = subProjectRepository;
         this.userService = userService;
         this.taskAssignmentRepository = taskAssignmentRepository;
+        this.dailyNeedCalculator = dailyNeedCalculator;
     }
 
     /**
@@ -376,17 +382,73 @@ public class TaskService {
     }
 
     /**
-     * The total hours of each project, for the dashboard.
+     * Each project's numbers for the dashboard: its total hours (US9) and hours per day (US10).
+     * Each project's overviews are built once and used for both.
      *
      * @param projects the projects
-     * @return a map from project id to its total hours
+     * @return a map from project id to its summary
      */
-    public Map<Integer, Integer> getHoursPerProject(List<Project> projects) {
-        Map<Integer, Integer> hoursPerProject = new HashMap<>();
+    public Map<Integer, ProjectSummary> getProjectSummaries(List<Project> projects) {
+        Map<Integer, ProjectSummary> summaries = new HashMap<>();
         for (Project project : projects) {
-            hoursPerProject.put(project.getId(), getTotalHours(getSubProjectOverviews(project.getId())));
+            List<SubProjectOverview> subProjects = getSubProjectOverviews(project.getId());
+            DailyNeed dailyNeed = dailyNeedCalculator.calculate(getRemainingHours(subProjects),
+                    project.getStartDate(), project.getDeadline());
+            summaries.put(project.getId(), new ProjectSummary(getTotalHours(subProjects), dailyNeed));
         }
-        return hoursPerProject;
+        return summaries;
+    }
+
+    // ---------- US10: hours per day on the project page, from the overviews already built (no extra queries) ----------
+    // Each level counts its remaining hours from today (or its start date, if later) to its own deadline.
+
+    /**
+     * The project's hours per working day until its deadline.
+     *
+     * @param project     the project
+     * @param subProjects its subprojects, from {@link #getSubProjectOverviews(int)}
+     * @return the hours per day, "Overskredet" or "–"
+     */
+    public DailyNeed getProjectDailyNeed(Project project, List<SubProjectOverview> subProjects) {
+        return dailyNeedCalculator.calculate(getRemainingHours(subProjects), project.getStartDate(), project.getDeadline());
+    }
+
+    /**
+     * Each subproject's hours per working day until its deadline.
+     *
+     * @param subProjects the project's subprojects, from {@link #getSubProjectOverviews(int)}
+     * @return the hours per day by subproject id
+     */
+    public Map<Integer, DailyNeed> getSubProjectDailyNeeds(List<SubProjectOverview> subProjects) {
+        Map<Integer, DailyNeed> needs = new HashMap<>();
+        for (SubProjectOverview subProject : subProjects) {
+            SubProject sp = subProject.getSubProject();
+            needs.put(sp.getId(), dailyNeedCalculator.calculate(subProject.getRemainingHours(), sp.getStartDate(), sp.getDeadline()));
+        }
+        return needs;
+    }
+
+    /**
+     * Each task's and subtask's hours per working day until its own deadline. They have no start date,
+     * so they use their subproject's; a subtask that is "Færdig" has no hours left.
+     *
+     * @param subProjects the project's subprojects, from {@link #getSubProjectOverviews(int)}
+     * @return the hours per day by task id, for tasks and subtasks alike
+     */
+    public Map<Integer, DailyNeed> getTaskDailyNeeds(List<SubProjectOverview> subProjects) {
+        Map<Integer, DailyNeed> needs = new HashMap<>();
+        for (SubProjectOverview subProject : subProjects) {
+            LocalDate start = subProject.getSubProject().getStartDate();
+            for (TaskOverview task : subProject.getTasks()) {
+                needs.put(task.getTask().getId(),
+                        dailyNeedCalculator.calculate(task.getRemainingHours(), start, task.getTask().getDeadline()));
+                for (Task subtask : task.getSubtasks()) {
+                    int remaining = subtask.getStatus() == SubProjectStatus.DONE ? 0 : subtask.getHours();
+                    needs.put(subtask.getId(), dailyNeedCalculator.calculate(remaining, start, subtask.getDeadline()));
+                }
+            }
+        }
+        return needs;
     }
 
     // ---------- US13: assign employees to tasks ----------

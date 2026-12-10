@@ -47,6 +47,10 @@ public class ProjectController {
     static final String SUB_PROJECTS = "subProjects";
     static final String TOTAL_HOURS = "totalHours";
     static final String ASSIGNEES = "assignees";   // task id → assigned employees, for every task and subtask
+    // US10: hours per working day until each deadline
+    static final String PROJECT_DAILY_NEED = "projectDailyNeed";
+    static final String SUB_PROJECT_DAILY_NEEDS = "subProjectDailyNeeds";   // subproject id → hours per day
+    static final String TASK_DAILY_NEEDS = "taskDailyNeeds";                // task id → hours per day, tasks and subtasks
 
     // US7 edit panels (UI only): what the open panel shows. At most one is in the model
     static final String EDIT_PROJECT = "editProject";
@@ -119,6 +123,9 @@ public class ProjectController {
         model.addAttribute(SUB_PROJECTS, subProjects);
         model.addAttribute(TOTAL_HOURS, taskService.getTotalHours(subProjects));
         model.addAttribute(ASSIGNEES, taskService.getAssigneesByTaskId(subProjects));
+        model.addAttribute(PROJECT_DAILY_NEED, taskService.getProjectDailyNeed(project, subProjects));
+        model.addAttribute(SUB_PROJECT_DAILY_NEEDS, taskService.getSubProjectDailyNeeds(subProjects));
+        model.addAttribute(TASK_DAILY_NEEDS, taskService.getTaskDailyNeeds(subProjects));
         addEditPanel(project, subProjects, editProject, editSubProject, editTask, userRole, model);
         return DETAIL_VIEW;
     }

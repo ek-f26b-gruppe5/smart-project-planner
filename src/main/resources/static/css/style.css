@@ -973,6 +973,11 @@ a {
     color: var(--color-text-muted);
 }
 
+/* A deadline that has passed with work left (US10) */
+.text-danger {
+    color: var(--color-danger);
+}
+
 .visually-hidden {
     position: absolute;
     width: 1px;

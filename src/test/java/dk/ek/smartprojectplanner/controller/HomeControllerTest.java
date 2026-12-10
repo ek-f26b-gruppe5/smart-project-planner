@@ -1,6 +1,8 @@
 package dk.ek.smartprojectplanner.controller;
 
+import dk.ek.smartprojectplanner.model.DailyNeed;
 import dk.ek.smartprojectplanner.model.Project;
+import dk.ek.smartprojectplanner.model.ProjectSummary;
 import dk.ek.smartprojectplanner.service.HealthService;
 import dk.ek.smartprojectplanner.service.ProjectService;
 import dk.ek.smartprojectplanner.service.TaskService;
@@ -59,23 +61,46 @@ class HomeControllerTest {
     }
 
     /**
-     * US9: each project on the dashboard shows its total estimated hours.
+     * US9 and US10: each project on the dashboard shows its total estimated hours and its hours per day.
      */
     @Test
-    void index_projectWithHours_showsTotalHours() throws Exception {
-        // Arrange: one project of 18 hours
+    void index_projectWithHours_showsTotalHoursAndDailyNeed() throws Exception {
+        // Arrange: one project of 18 hours, 3,5 hours per day
         Project project = new Project(PROJECT_ID, MANAGER_ID, PROJECT_NAME, null, START, DEADLINE);
         List<Project> projects = new ArrayList<>();
         projects.add(project);
-        Map<Integer, Integer> hours = new HashMap<>();
-        hours.put(PROJECT_ID, 18);
+        Map<Integer, ProjectSummary> summaries = new HashMap<>();
+        summaries.put(PROJECT_ID, new ProjectSummary(18, DailyNeed.perDay(3.5)));
         when(projectService.getProjects(MANAGER_ID)).thenReturn(projects);
-        when(taskService.getHoursPerProject(projects)).thenReturn(hours);
+        when(taskService.getProjectSummaries(projects)).thenReturn(summaries);
 
-        // Act + Assert
+        // Act
         mockMvc.perform(get("/").sessionAttr("userId", MANAGER_ID))
-                .andExpect(model().attribute(HomeController.PROJECT_HOURS, hours))
-                .andExpect(content().string(containsString("18 t")));
+                // Assert
+                .andExpect(model().attribute(HomeController.PROJECT_SUMMARIES, summaries))
+                .andExpect(content().string(containsString("18 t")))
+                .andExpect(content().string(containsString("3,5 t/dag")));
+    }
+
+    /**
+     * US10: a project whose deadline has passed with work left shows "Overskredet" in red.
+     */
+    @Test
+    void index_overdueProject_showsOverdueInRed() throws Exception {
+        // Arrange
+        Project project = new Project(PROJECT_ID, MANAGER_ID, PROJECT_NAME, null, START, DEADLINE);
+        List<Project> projects = new ArrayList<>();
+        projects.add(project);
+        Map<Integer, ProjectSummary> summaries = new HashMap<>();
+        summaries.put(PROJECT_ID, new ProjectSummary(18, DailyNeed.overdue()));
+        when(projectService.getProjects(MANAGER_ID)).thenReturn(projects);
+        when(taskService.getProjectSummaries(projects)).thenReturn(summaries);
+
+        // Act
+        mockMvc.perform(get("/").sessionAttr("userId", MANAGER_ID))
+                // Assert
+                .andExpect(content().string(containsString("text-danger")))
+                .andExpect(content().string(containsString("Overskredet")));
     }
 
     /**
