@@ -29,6 +29,9 @@ public class TaskRepository {
     private static final String UPDATE =
             "UPDATE task SET name = ?, description = ?, hours = ?, deadline = ?, status = ? WHERE id = ?";
 
+    private static final String DELETE =
+            "DELETE FROM task WHERE id = ?";
+
     private static final String SELECT_BY_SUB_PROJECT_ID =
             "SELECT id, sub_project_id, parent_task_id, name, description, hours, deadline, status FROM task "
                     + "WHERE sub_project_id = ? ORDER BY deadline, id";
@@ -123,6 +126,17 @@ public class TaskRepository {
         return jdbcTemplate.query(SELECT_BY_ID, TASK_MAPPER, id)
                 .stream()
                 .findFirst();
+    }
+
+    /**
+     * Deletes a task or subtask. A task's subtasks and the assignments of both are deleted with it,
+     * because the foreign keys in schema.sql use ON DELETE CASCADE.
+     * An id no task has deletes nothing and throws no exception, so the service checks that it exists first.
+     *
+     * @param id the id of the task or subtask to delete
+     */
+    public void deleteById(int id) {
+        jdbcTemplate.update(DELETE, id);
     }
 
     /**
