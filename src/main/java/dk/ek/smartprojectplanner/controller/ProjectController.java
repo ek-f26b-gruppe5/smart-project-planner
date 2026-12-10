@@ -2,6 +2,7 @@ package dk.ek.smartprojectplanner.controller;
 
 import dk.ek.smartprojectplanner.exception.InvalidInputException;
 import dk.ek.smartprojectplanner.exception.NotFoundException;
+import dk.ek.smartprojectplanner.model.DeletePreview;
 import dk.ek.smartprojectplanner.model.Project;
 import dk.ek.smartprojectplanner.model.Role;
 import dk.ek.smartprojectplanner.model.SubProjectOverview;
@@ -56,6 +57,9 @@ public class ProjectController {
     static final String EDIT_TASK_PARENT = "editTaskParent";            // null unless the task is a subtask
     static final String EDIT_TASK_SUM_HOURS = "editTaskSumHours";       // the subtasks' sum; null unless the task has subtasks
     static final String STATUSES = "statuses";
+
+    // US8 delete dialog (UI only): what disappears if the manager confirms
+    static final String TO_DELETE = "toDelete";
     static final String ERROR = "error";
     static final String FLASH = "flash";
 
@@ -95,14 +99,18 @@ public class ProjectController {
     /**
      * Shows one project's page: its name, period and description, and its subprojects.
      * An unknown id gives the 404 page, because the service throws NotFoundException.
-     * A manager can open an edit panel (US7, UI only) with one of the edit parameters.
+     * A manager can open an edit panel (US7) with one of the edit parameters,
+     * and a delete dialog (US8, UI only) with one of the delete parameters.
      *
-     * @param id             the project's id, from the URL
-     * @param editProject    true opens the panel for the project
-     * @param editSubProject the id of a subproject on this project to open the panel for, or null
-     * @param editTask       the id of a task or subtask on this project to open the panel for, or null
-     * @param userRole       the logged-in user's role from the session; only managers may open a panel
-     * @param model          gets the project, its subprojects with tasks, hours and assignees, and the open panel
+     * @param id               the project's id, from the URL
+     * @param editProject      true opens the panel for the project
+     * @param editSubProject   the id of a subproject on this project to open the panel for, or null
+     * @param editTask         the id of a task or subtask on this project to open the panel for, or null
+     * @param deleteProject    true opens the delete dialog for the project
+     * @param deleteSubProject the id of a subproject on this project to open the delete dialog for, or null
+     * @param deleteTask       the id of a task or subtask on this project to open the delete dialog for, or null
+     * @param userRole         the logged-in user's role from the session; only managers may open a panel or dialog
+     * @param model            gets the project, its subprojects with tasks, hours and assignees, and what is open
      * @return the project page template
      */
     @GetMapping(DETAIL_PATH)
@@ -110,6 +118,9 @@ public class ProjectController {
                          @RequestParam(required = false) Boolean editProject,
                          @RequestParam(required = false) Integer editSubProject,
                          @RequestParam(required = false) Integer editTask,
+                         @RequestParam(required = false) Boolean deleteProject,
+                         @RequestParam(required = false) Integer deleteSubProject,
+                         @RequestParam(required = false) Integer deleteTask,
                          @SessionAttribute(name = "userRole", required = false) Role userRole,
                          Model model) {
         Project project = projectService.getProject(id);   // first, so an unknown id gives 404
@@ -119,11 +130,83 @@ public class ProjectController {
         model.addAttribute(TOTAL_HOURS, taskService.getTotalHours(subProjects));
         model.addAttribute(ASSIGNEES, taskService.getAssigneesByTaskId(subProjects));
         addEditPanel(project, subProjects, editProject, editSubProject, editTask, userRole, model);
+        addDeleteDialog(project, subProjects, deleteProject, deleteSubProject, deleteTask, userRole, model);
         return DETAIL_VIEW;
     }
 
     /**
-     * US7 (UI only): puts what the open edit panel shows in the model. Nothing is saved here.
+     * US8 (UI only): puts what the delete dialog shows in the model: the item and everything that goes with it.
+     * Nothing is deleted here. Only managers may open the dialog; the project wins over a subproject, and a
+     * subproject over a task. The item is looked up in the overviews already loaded, so it must belong to this project,
+     * and the counts need no extra queries.
+     *
+     * @throws dk.ek.smartprojectplanner.exception.ForbiddenException if a dialog is asked for and the role isn't MANAGER
+     * @throws NotFoundException if the subproject or task isn't on this project
+     */
+    private void addDeleteDialog(Project project, List<SubProjectOverview> subProjects, Boolean deleteProject,
+                                 Integer deleteSubProject, Integer deleteTask, Role userRole, Model model) {
+        boolean wantsProject = Boolean.TRUE.equals(deleteProject);
+        if (!wantsProject && deleteSubProject == null && deleteTask == null) {
+            return;   // no dialog asked for
+        }
+        taskService.requireCanCreate(userRole);
+        String projectPage = "/projects/" + project.getId();
+
+        if (wantsProject) {
+            int tasks = 0;
+            int subtasks = 0;
+            for (SubProjectOverview subProject : subProjects) {
+                tasks += subProject.getTasks().size();
+                subtasks += countSubtasks(subProject);
+            }
+            model.addAttribute(TO_DELETE, new DeletePreview("projekt", project.getName(), projectPage + "/delete",
+                    projectPage + "?editProject=true", subProjects.size(), tasks, subtasks,
+                    taskService.getTotalHours(subProjects)));
+            return;
+        }
+        if (deleteSubProject != null) {
+            for (SubProjectOverview subProject : subProjects) {
+                if (deleteSubProject.equals(subProject.getSubProject().getId())) {
+                    model.addAttribute(TO_DELETE, new DeletePreview("delprojekt", subProject.getSubProject().getName(),
+                            "/subprojects/" + deleteSubProject + "/delete", projectPage + "?editSubProject=" + deleteSubProject,
+                            0, subProject.getTasks().size(), countSubtasks(subProject), subProject.getHours()));
+                    return;
+                }
+            }
+            throw new NotFoundException(SUB_PROJECT_NOT_ON_PROJECT);
+        }
+        String cancelUrl = projectPage + "?editTask=" + deleteTask;
+        for (SubProjectOverview subProject : subProjects) {
+            for (TaskOverview task : subProject.getTasks()) {
+                if (deleteTask.equals(task.getTask().getId())) {
+                    model.addAttribute(TO_DELETE, new DeletePreview("opgave", task.getTask().getName(),
+                            "/tasks/" + deleteTask + "/delete", cancelUrl,
+                            0, 0, task.getSubtasks().size(), task.getHours()));
+                    return;
+                }
+                for (Task subtask : task.getSubtasks()) {
+                    if (deleteTask.equals(subtask.getId())) {
+                        model.addAttribute(TO_DELETE, new DeletePreview("delopgave", subtask.getName(),
+                                "/tasks/" + deleteTask + "/delete", cancelUrl, 0, 0, 0, subtask.getHours()));
+                        return;
+                    }
+                }
+            }
+        }
+        throw new NotFoundException(TASK_NOT_ON_PROJECT);
+    }
+
+    /** Counts the subtasks under all of a subproject's tasks. */
+    private int countSubtasks(SubProjectOverview subProject) {
+        int subtasks = 0;
+        for (TaskOverview task : subProject.getTasks()) {
+            subtasks += task.getSubtasks().size();
+        }
+        return subtasks;
+    }
+
+    /**
+     * US7: puts what the open edit panel shows in the model. Nothing is saved here.
      * Only managers may open a panel; the project wins over a subproject, and a subproject over a task.
      * The subproject or task is looked up in the overviews already loaded, so it must belong to this project.
      *

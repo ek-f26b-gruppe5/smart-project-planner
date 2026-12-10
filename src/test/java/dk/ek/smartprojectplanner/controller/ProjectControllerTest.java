@@ -506,7 +506,7 @@ class ProjectControllerTest {
                 .andExpect(content().string(containsString("Rediger projekt")))
                 .andExpect(content().string(containsString("value=\"" + PROJECT_NAME + "\"")))
                 .andExpect(content().string(containsString("action=\"/projects/" + PROJECT_ID + "/update\"")))
-                .andExpect(content().string(not(containsString("disabled"))));
+                .andExpect(content().string(containsString("<button class=\"btn btn--primary\" type=\"submit\">Gem</button>")));
     }
 
     /**
@@ -732,4 +732,130 @@ class ProjectControllerTest {
                 .andExpect(content().string(containsString("Vælg en deadline.")));
     }
 
+    // =====================================================================
+    // US8: the delete dialog on the project page (UI only, "Slet" is disabled)
+    // =====================================================================
+
+    /**
+     * ?deleteProject=true → a dialog with the project's name and everything below it, and a disabled delete button.
+     */
+    @Test
+    void detail_deleteProject_showsDialogWithWhatGoesWithIt() throws Exception {
+        // Arrange: one subproject with task 1 and its subtask 101
+        givenProjectWithTaskAndSubtask();
+
+        // Act
+        mockMvc.perform(get(ProjectController.DETAIL_PATH, PROJECT_ID).param("deleteProject", "true")
+                        .sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER))
+                // Assert
+                .andExpect(status().isOk())
+                .andExpect(model().attributeExists(ProjectController.TO_DELETE))
+                .andExpect(content().string(containsString("Slet projekt " + PROJECT_NAME + "?")))
+                .andExpect(content().string(containsString("Projektet og dets 1 delprojekt, 1 opgave og 1 delopgave")))
+                .andExpect(content().string(containsString("action=\"/projects/" + PROJECT_ID + "/delete\"")))
+                .andExpect(content().string(containsString("title=\"Kommer med US8\"")));
+    }
+
+    /**
+     * ?deleteSubProject=<id> → a dialog with the subproject's tasks, subtasks and hours.
+     */
+    @Test
+    void detail_deleteSubProject_showsDialogWithTasksAndHours() throws Exception {
+        // Arrange
+        givenProjectWithTaskAndSubtask();
+
+        // Act
+        mockMvc.perform(get(ProjectController.DETAIL_PATH, PROJECT_ID).param("deleteSubProject", String.valueOf(DESIGN_SUBPROJECT_ID))
+                        .sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER))
+                // Assert
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Delprojektet og dets 1 opgave og 1 delopgave (6 timer) slettes.")))
+                .andExpect(content().string(containsString("action=\"/subprojects/" + DESIGN_SUBPROJECT_ID + "/delete\"")));
+    }
+
+    /**
+     * ?deleteTask=<a task with a subtask> → a dialog saying the subtask goes too.
+     */
+    @Test
+    void detail_deleteTask_showsDialogWithSubtasks() throws Exception {
+        // Arrange
+        givenProjectWithTaskAndSubtask();
+
+        // Act
+        mockMvc.perform(get(ProjectController.DETAIL_PATH, PROJECT_ID).param("deleteTask", "1")
+                        .sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER))
+                // Assert
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Opgaven og dens 1 delopgave (6 timer) slettes.")))
+                .andExpect(content().string(containsString("action=\"/tasks/1/delete\"")));
+    }
+
+    /**
+     * ?deleteTask=<a subtask> → a dialog for just the subtask, and "Annuller" goes back to its edit panel.
+     */
+    @Test
+    void detail_deleteSubtask_showsDialogAndCancelGoesBackToPanel() throws Exception {
+        // Arrange
+        givenProjectWithTaskAndSubtask();
+
+        // Act
+        mockMvc.perform(get(ProjectController.DETAIL_PATH, PROJECT_ID).param("deleteTask", "101")
+                        .sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER))
+                // Assert
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Slet delopgave Skitse af kurven?")))
+                .andExpect(content().string(containsString("Delopgaven (6 timer) slettes.")))
+                .andExpect(content().string(containsString("href=\"/projects/" + PROJECT_ID + "?editTask=101\"")));
+    }
+
+    /**
+     * A subtask's edit panel → a "Slet delopgave" link that opens its delete dialog.
+     */
+    @Test
+    void detail_editSubtask_showsDeleteLink() throws Exception {
+        // Arrange
+        givenProjectWithTaskAndSubtask();
+
+        // Act
+        mockMvc.perform(get(ProjectController.DETAIL_PATH, PROJECT_ID).param("editTask", "101")
+                        .sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER))
+                // Assert
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Slet delopgave")))
+                .andExpect(content().string(containsString("deleteTask=101")));
+    }
+
+    /**
+     * ?deleteTask=<an id not on this project> → the 404 page.
+     */
+    @Test
+    void detail_deleteTaskNotOnProject_shows404Page() throws Exception {
+        // Arrange
+        givenProjectWithTaskAndSubtask();
+
+        // Act
+        mockMvc.perform(get(ProjectController.DETAIL_PATH, PROJECT_ID).param("deleteTask", "9999")
+                        .sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER))
+                // Assert
+                .andExpect(status().isNotFound())
+                .andExpect(view().name("error/404"));
+    }
+
+    /**
+     * An employee asks for a delete dialog → the 403 page.
+     */
+    @Test
+    void detail_deleteProject_employee_shows403Page() throws Exception {
+        // Arrange
+        givenProjectWithTaskAndSubtask();
+        doThrow(new ForbiddenException("Du har ikke adgang til denne side."))
+                .when(taskService).requireCanCreate(Role.EMPLOYEE);
+
+        // Act
+        mockMvc.perform(get(ProjectController.DETAIL_PATH, PROJECT_ID).param("deleteProject", "true")
+                        .sessionAttr("userId", EMPLOYEE_ID).sessionAttr("userRole", Role.EMPLOYEE))
+                // Assert
+                .andExpect(status().isForbidden())
+                .andExpect(view().name("error/403"));
+    }
 }
