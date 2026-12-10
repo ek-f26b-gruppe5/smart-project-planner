@@ -1024,8 +1024,8 @@ class TaskServiceTest {
     void getTotalHours_sumsSubProjects() {
         // Arrange
         List<SubProjectOverview> subProjects = new ArrayList<>();
-        subProjects.add(new SubProjectOverview(designSubProject(), new ArrayList<>(), 10));
-        subProjects.add(new SubProjectOverview(designSubProject(), new ArrayList<>(), 8));
+        subProjects.add(new SubProjectOverview(designSubProject(), new ArrayList<>(), 10, 10));
+        subProjects.add(new SubProjectOverview(designSubProject(), new ArrayList<>(), 8, 8));
 
         // Act
         int total = taskService.getTotalHours(subProjects);
@@ -1198,10 +1198,10 @@ class TaskServiceTest {
     @Test
     void getAssigneesByTaskId_includesSubtasks_inOneCall() {
         // Arrange: task 1 with subtask 101 in the design subproject
-        TaskOverview task = new TaskOverview(parentTask(), List.of(subtask(101, 4)), 4);
+        TaskOverview task = new TaskOverview(parentTask(), List.of(subtask(101, 4)), 4, 4);
         SubProject subProject = new SubProject(DESIGN_SUBPROJECT_ID, PROJECT_ID, DESIGN_SUBPROJECT_NAME,
                 SubProjectStatus.NOT_STARTED, SUB_START, SUB_DEADLINE);
-        List<SubProjectOverview> subProjects = List.of(new SubProjectOverview(subProject, List.of(task), 4));
+        List<SubProjectOverview> subProjects = List.of(new SubProjectOverview(subProject, List.of(task), 4, 4));
         Map<Integer, List<EmployeeSummary>> found = Map.of(101, List.of(mads()));
         when(taskAssignmentRepository.findAssignees(List.of(PARENT_TASK_ID, 101))).thenReturn(found);
 
@@ -1229,6 +1229,22 @@ class TaskServiceTest {
     // =====================================================================
     // US10: remaining hours (what isn't "Færdig" yet)
     // =====================================================================
+
+    /**
+     * Two open subtasks and a finished one → 2 open; the edit panel's hint and the "Færdig" rule use this count.
+     */
+    @Test
+    void countOpenSubtasks_mixedStatuses_countsOnlyOpen() {
+        // Arrange
+        Task done = subtask(101, 4);
+        done.setStatus(SubProjectStatus.DONE);
+
+        // Act
+        int open = taskService.countOpenSubtasks(List.of(done, subtask(102, 2), subtask(103, 3)));
+
+        // Assert
+        assertEquals(2, open);
+    }
 
     /**
      * A task without subtasks that is "Færdig" → 0 remaining hours.

@@ -135,10 +135,10 @@ class ProjectControllerTest {
         Task userTest = new Task(2, DESIGN_SUBPROJECT_ID, null, USER_TEST_TASK_NAME, null, 6, START, SubProjectStatus.NOT_STARTED);
 
         List<TaskOverview> tasks = new ArrayList<>();
-        tasks.add(new TaskOverview(sketch, List.of(subtask1, subtask2), 4));
-        tasks.add(new TaskOverview(userTest, new ArrayList<>(), 6));
+        tasks.add(new TaskOverview(sketch, List.of(subtask1, subtask2), 4, 4));
+        tasks.add(new TaskOverview(userTest, new ArrayList<>(), 6, 6));
         List<SubProjectOverview> subProjects = new ArrayList<>();
-        subProjects.add(new SubProjectOverview(subProject, tasks, 10));
+        subProjects.add(new SubProjectOverview(subProject, tasks, 10, 10));
 
         when(projectService.getProject(PROJECT_ID)).thenReturn(project);
         when(taskService.getSubProjectOverviews(PROJECT_ID)).thenReturn(subProjects);
@@ -165,8 +165,8 @@ class ProjectControllerTest {
                 SubProjectStatus.NOT_STARTED, START, DEADLINE);
         Task sketch = new Task(1, DESIGN_SUBPROJECT_ID, null, SKETCH_TASK_NAME, null, 16, START, SubProjectStatus.NOT_STARTED);
         Task userTest = new Task(2, DESIGN_SUBPROJECT_ID, null, USER_TEST_TASK_NAME, null, 6, START, SubProjectStatus.NOT_STARTED);
-        List<TaskOverview> tasks = List.of(new TaskOverview(sketch, List.of(), 16), new TaskOverview(userTest, List.of(), 6));
-        List<SubProjectOverview> subProjects = List.of(new SubProjectOverview(subProject, tasks, 22));
+        List<TaskOverview> tasks = List.of(new TaskOverview(sketch, List.of(), 16, 16), new TaskOverview(userTest, List.of(), 6, 6));
+        List<SubProjectOverview> subProjects = List.of(new SubProjectOverview(subProject, tasks, 22, 22));
         EmployeeSummary mads = new EmployeeSummary(EMPLOYEE_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, Role.EMPLOYEE);
 
         when(projectService.getProject(PROJECT_ID))
@@ -192,7 +192,7 @@ class ProjectControllerTest {
         SubProject subProject = new SubProject(DESIGN_SUBPROJECT_ID, PROJECT_ID, DESIGN_SUBPROJECT_NAME,
                 SubProjectStatus.NOT_STARTED, START, DEADLINE);
         List<SubProjectOverview> subProjects = new ArrayList<>();
-        subProjects.add(new SubProjectOverview(subProject, new ArrayList<>(), 0));
+        subProjects.add(new SubProjectOverview(subProject, new ArrayList<>(), 0, 0));
         when(projectService.getProject(PROJECT_ID))
                 .thenReturn(new Project(PROJECT_ID, MANAGER_ID, PROJECT_NAME, null, START, DEADLINE));
         when(taskService.getSubProjectOverviews(PROJECT_ID)).thenReturn(subProjects);
@@ -212,7 +212,7 @@ class ProjectControllerTest {
         SubProject subProject = new SubProject(DESIGN_SUBPROJECT_ID, PROJECT_ID, DESIGN_SUBPROJECT_NAME,
                 SubProjectStatus.NOT_STARTED, START, DEADLINE);
         List<SubProjectOverview> subProjects = new ArrayList<>();
-        subProjects.add(new SubProjectOverview(subProject, new ArrayList<>(), 0));
+        subProjects.add(new SubProjectOverview(subProject, new ArrayList<>(), 0, 0));
         when(projectService.getProject(PROJECT_ID))
                 .thenReturn(new Project(PROJECT_ID, MANAGER_ID, PROJECT_NAME, null, START, DEADLINE));
         when(taskService.getSubProjectOverviews(PROJECT_ID)).thenReturn(subProjects);
@@ -384,7 +384,7 @@ class ProjectControllerTest {
         Project project = new Project(PROJECT_ID, MANAGER_ID, PROJECT_NAME, PROJECT_DESCRIPTION, START, DEADLINE);
         List<SubProjectOverview> subProjects = new ArrayList<>();
         subProjects.add(new SubProjectOverview(new SubProject(10, PROJECT_ID, DESIGN_SUBPROJECT_NAME,
-                SubProjectStatus.IN_PROGRESS, START, START.plusDays(14)), new ArrayList<>(), 0));
+                SubProjectStatus.IN_PROGRESS, START, START.plusDays(14)), new ArrayList<>(), 0, 0));
         when(projectService.getProject(PROJECT_ID)).thenReturn(project);
         when(taskService.getSubProjectOverviews(PROJECT_ID)).thenReturn(subProjects);
 
@@ -483,7 +483,7 @@ class ProjectControllerTest {
         Task sketch = new Task(1, DESIGN_SUBPROJECT_ID, null, SKETCH_TASK_NAME, null, 16, DEADLINE, SubProjectStatus.NOT_STARTED);
         Task subtask = new Task(101, DESIGN_SUBPROJECT_ID, 1, "Skitse af kurven", null, 6, START, SubProjectStatus.NOT_STARTED);
         List<SubProjectOverview> subProjects =
-                List.of(new SubProjectOverview(subProject, List.of(new TaskOverview(sketch, List.of(subtask), 6)), 6));
+                List.of(new SubProjectOverview(subProject, List.of(new TaskOverview(sketch, List.of(subtask), 6, 6)), 6, 6));
         when(projectService.getProject(PROJECT_ID))
                 .thenReturn(new Project(PROJECT_ID, MANAGER_ID, PROJECT_NAME, PROJECT_DESCRIPTION, START, DEADLINE));
         when(taskService.getSubProjectOverviews(PROJECT_ID)).thenReturn(subProjects);
@@ -744,6 +744,7 @@ class ProjectControllerTest {
     void detail_editTaskWithOpenSubtask_showsDoneHint() throws Exception {
         // Arrange: task 1's subtask 101 is not started
         givenProjectWithTaskAndSubtask();
+        when(taskService.countOpenSubtasks(any())).thenReturn(1);
 
         // Act
         mockMvc.perform(get(ProjectController.DETAIL_PATH, PROJECT_ID).param("editTask", "1")
@@ -766,7 +767,7 @@ class ProjectControllerTest {
         when(projectService.getProject(PROJECT_ID))
                 .thenReturn(new Project(PROJECT_ID, MANAGER_ID, PROJECT_NAME, PROJECT_DESCRIPTION, START, DEADLINE));
         when(taskService.getSubProjectOverviews(PROJECT_ID))
-                .thenReturn(List.of(new SubProjectOverview(subProject, List.of(new TaskOverview(done, List.of(), 16)), 16)));
+                .thenReturn(List.of(new SubProjectOverview(subProject, List.of(new TaskOverview(done, List.of(), 16, 0)), 16, 0)));   // Færdig: nothing left
 
         // Act
         mockMvc.perform(get(ProjectController.DETAIL_PATH, PROJECT_ID)

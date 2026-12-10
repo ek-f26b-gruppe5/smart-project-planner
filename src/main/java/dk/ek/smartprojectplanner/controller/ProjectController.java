@@ -166,7 +166,7 @@ public class ProjectController {
                     // A task with subtasks counts as their sum (US9), so its own hours can't be edited
                     Integer sumHours = task.getSubtasks().isEmpty() ? null : task.getHours();
                     addEditTask(task.getTask(), subProject, null, sumHours, model);
-                    model.addAttribute(EDIT_TASK_OPEN_SUBTASKS, countOpenSubtasks(task));
+                    model.addAttribute(EDIT_TASK_OPEN_SUBTASKS, taskService.countOpenSubtasks(task.getSubtasks()));
                     return;
                 }
                 for (Task subtask : task.getSubtasks()) {
@@ -179,17 +179,6 @@ public class ProjectController {
             }
         }
         throw new NotFoundException(TASK_NOT_ON_PROJECT);
-    }
-
-    /** Counts a task's subtasks that aren't "Færdig", for the hint under the status field. */
-    private int countOpenSubtasks(TaskOverview task) {
-        int open = 0;
-        for (Task subtask : task.getSubtasks()) {
-            if (subtask.getStatus() != SubProjectStatus.DONE) {
-                open++;
-            }
-        }
-        return open;
     }
 
     /**

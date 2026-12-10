@@ -27,11 +27,6 @@ public class SubProjectOverview {
         this.remainingHours = remainingHours;
     }
 
-    /** As above, with nothing "Færdig" yet: all the hours remain. */
-    public SubProjectOverview(SubProject subProject, List<TaskOverview> tasks, int hours) {
-        this(subProject, tasks, hours, hours);
-    }
-
     public SubProject getSubProject() { return subProject; }
     public List<TaskOverview> getTasks() { return tasks; }
     public int getHours() { return hours; }

@@ -189,12 +189,9 @@ public class TaskService {
                 }
             }
             // 7b. a task can only become "Færdig" when all its subtasks are
-            if (existing.getStatus() != SubProjectStatus.DONE && cleaned.getStatus() == SubProjectStatus.DONE) {
-                for (Task subtask : subtasks) {
-                    if (subtask.getStatus() != SubProjectStatus.DONE) {
-                        throw new InvalidInputException(SUBTASKS_NOT_DONE);
-                    }
-                }
+            if (existing.getStatus() != SubProjectStatus.DONE && cleaned.getStatus() == SubProjectStatus.DONE
+                    && countOpenSubtasks(subtasks) > 0) {
+                throw new InvalidInputException(SUBTASKS_NOT_DONE);
             }
         }
 
@@ -368,6 +365,23 @@ public class TaskService {
     }
 
     /**
+     * Counts the subtasks that aren't "Færdig" yet. A task can only be set to Færdig when this is 0 (decision log),
+     * so the edit panel shows the number as a hint.
+     *
+     * @param subtasks a task's subtasks
+     * @return how many aren't "Færdig"; 0 if there are none
+     */
+    public int countOpenSubtasks(List<Task> subtasks) {
+        int open = 0;
+        for (Task subtask : subtasks) {
+            if (subtask.getStatus() != SubProjectStatus.DONE) {
+                open++;
+            }
+        }
+        return open;
+    }
+
+    /**
      * The project's remaining hours (US10): the sum of its subprojects' hours that aren't "Færdig".
      *
      * @param subProjects the project's subprojects, from {@link #getSubProjectOverviews(int)}
@@ -443,7 +457,8 @@ public class TaskService {
                 needs.put(task.getTask().getId(),
                         dailyNeedCalculator.calculate(task.getRemainingHours(), start, task.getTask().getDeadline()));
                 for (Task subtask : task.getSubtasks()) {
-                    int remaining = subtask.getStatus() == SubProjectStatus.DONE ? 0 : subtask.getHours();
+                    // a subtask has no subtasks of its own, so the same rule as for a task without subtasks applies
+                    int remaining = getRemainingHours(subtask, List.of());
                     needs.put(subtask.getId(), dailyNeedCalculator.calculate(remaining, start, subtask.getDeadline()));
                 }
             }
