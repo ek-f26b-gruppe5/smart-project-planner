@@ -60,5 +60,13 @@
     </span>
 </th:block>
 
+
+<!-- Hours per working day until a deadline (US10): "3,5 t/dag", "Overskredet" in red, or "–".
+     need: a DailyNeed, or null if there is none, which also shows a dash -->
+<th:block th:fragment="dailyNeed(need)">
+    <span th:classappend="${need != null and need.overdue} ? 'text-danger'"
+          th:text="${need != null} ? ${need.label} : '–'">3,5 t/dag</span>
+</th:block>
+
 </body>
 </html>

@@ -802,4 +802,47 @@ class ProjectControllerTest {
                 .andExpect(model().attribute(ProjectController.SUB_PROJECT_DAILY_NEEDS, subProjectNeeds))
                 .andExpect(model().attribute(ProjectController.TASK_DAILY_NEEDS, taskNeeds));
     }
+
+    /**
+     * The project page shows the hours per day on every level: the project's card, the subproject's head,
+     * and a "Pr. dag" column for the task and its subtask.
+     */
+    @Test
+    void detail_showsDailyNeedOnEveryLevel() throws Exception {
+        // Arrange
+        List<SubProjectOverview> subProjects = givenProjectWithTaskAndSubtask();
+        when(taskService.getProjectDailyNeed(any(Project.class), eq(subProjects))).thenReturn(DailyNeed.perDay(2.0));
+        when(taskService.getSubProjectDailyNeeds(subProjects)).thenReturn(Map.of(DESIGN_SUBPROJECT_ID, DailyNeed.perDay(3.0)));
+        when(taskService.getTaskDailyNeeds(subProjects))
+                .thenReturn(Map.of(1, DailyNeed.perDay(4.0), 101, DailyNeed.perDay(1.5)));
+
+        // Act
+        mockMvc.perform(get(ProjectController.DETAIL_PATH, PROJECT_ID).sessionAttr("userId", MANAGER_ID))
+                // Assert
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Dagligt behov")))
+                .andExpect(content().string(containsString("Pr. dag")))
+                .andExpect(content().string(containsString("2,0 t/dag")))   // project
+                .andExpect(content().string(containsString("3,0 t/dag")))   // subproject
+                .andExpect(content().string(containsString("4,0 t/dag")))   // task 1
+                .andExpect(content().string(containsString("1,5 t/dag")));  // subtask 101
+    }
+
+    /**
+     * A task past its deadline with work left shows "Overskredet" in red; a subtask with nothing left shows "–".
+     */
+    @Test
+    void detail_overdueTask_showsOverdueInRedAndDoneSubtaskDash() throws Exception {
+        // Arrange
+        List<SubProjectOverview> subProjects = givenProjectWithTaskAndSubtask();
+        when(taskService.getTaskDailyNeeds(subProjects))
+                .thenReturn(Map.of(1, DailyNeed.overdue(), 101, DailyNeed.nothingLeft()));
+
+        // Act
+        mockMvc.perform(get(ProjectController.DETAIL_PATH, PROJECT_ID).sessionAttr("userId", MANAGER_ID))
+                // Assert
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("<span class=\"text-danger\">Overskredet</span>")))
+                .andExpect(content().string(containsString("<span>–</span>")));
+    }
 }
