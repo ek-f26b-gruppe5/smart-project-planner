@@ -28,6 +28,7 @@ public class SubProjectController {
     static final String NEW_PATH = "/projects/{projectId}/subprojects/new";
     static final String CREATE_PATH = "/projects/{projectId}/subprojects";
     static final String UPDATE_PATH = "/subprojects/{id}/update";
+    static final String DELETE_PATH = "/subprojects/{id}/delete";
     static final String FORM_VIEW = "subprojects/form";
 
     // Model and flash names the template reads
@@ -39,6 +40,7 @@ public class SubProjectController {
 
     static final String CREATED = "Delprojektet er oprettet.";
     static final String UPDATED = "Delprojektet er opdateret.";
+    static final String DELETED = "Delprojektet er slettet.";
     static final String INVALID_INPUT = "Datoen kunne ikke læses. Vælg den i kalenderen.";
 
     private final SubProjectService subProjectService;
@@ -158,6 +160,27 @@ public class SubProjectController {
             redirect.addFlashAttribute(ERROR, e.getMessage());
             return panel;
         }
+    }
+
+    /**
+     * Receives the confirmed delete dialog for a subproject (US8). The subproject and everything below it are deleted,
+     * and the user goes back to the project page with a confirmation. A user who isn't a manager gets the 403 page,
+     * and an unknown id the 404 page (GlobalExceptionHandler).
+     *
+     * @param id       the subproject's id, from the URL
+     * @param userRole the logged-in user's role from the session; only managers may delete
+     * @param redirect carries the confirmation across the redirect
+     * @return a redirect to the project page the subproject belonged to
+     */
+    @PostMapping(DELETE_PATH)
+    public String delete(@PathVariable int id,
+                         @SessionAttribute(name = "userRole", required = false) Role userRole,
+                         RedirectAttributes redirect) {
+        userService.requireManager(userRole);   // first, so an employee can't learn which ids exist
+        int projectId = subProjectService.getSubProject(id).getProjectId();   // before deleting; afterwards it's gone
+        subProjectService.delete(userRole, id);
+        redirect.addFlashAttribute(FLASH, DELETED);
+        return "redirect:/projects/" + projectId;
     }
 
     /**

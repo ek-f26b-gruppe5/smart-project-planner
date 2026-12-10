@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.jdbc.Sql;
 
@@ -20,8 +21,20 @@ import static org.junit.jupiter.api.Assertions.*;
 @Sql("/h2init.sql")
 class ProjectRepositoryTest {
 
+    // The rows below project 1 in h2init.sql: subproject 1 and 2, task 1 and 2 (in subproject 1), Mads on task 1
+    private static final int CHECKOUT_SUBPROJECT_ID = 2;
+    private static final int SKETCH_TASK_ID = 1;
+
     @Autowired
     private ProjectRepository projectRepository;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    /** Counts rows straight in the database, so the delete tests don't depend on the other repositories. */
+    private int count(String sql, Object... args) {
+        return jdbcTemplate.queryForObject(sql, Integer.class, args);
+    }
 
     // ---------- findByManagerId ----------
 
@@ -145,6 +158,58 @@ class ProjectRepositoryTest {
 
         Project other = projectRepository.findById(otherId).orElseThrow();
         assertEquals("Andet projekt", other.getName());
+    }
+
+    // ---------- deleteById ----------
+
+    /**
+     * Deletes the project from h2init.sql → its subprojects, tasks, subtasks and assignments are gone too (US8).
+     */
+    @Test
+    void deleteById_existingProject_deletesEverythingBelowIt() {
+        // Arrange: h2init.sql has no subtasks, so add one under task 1
+        jdbcTemplate.update("INSERT INTO task (sub_project_id, parent_task_id, name, hours, deadline) VALUES (?, ?, ?, ?, ?)",
+                DESIGN_SUBPROJECT_ID, SKETCH_TASK_ID, "Delopgave til skitser", 4, START.plusDays(4));
+        // the rows are there before; otherwise the test could pass without anything being deleted
+        assertEquals(2, count("SELECT COUNT(*) FROM sub_project WHERE project_id = ?", PROJECT_ID));
+        assertEquals(3, count("SELECT COUNT(*) FROM task WHERE sub_project_id IN (?, ?)",
+                DESIGN_SUBPROJECT_ID, CHECKOUT_SUBPROJECT_ID));
+        assertEquals(1, count("SELECT COUNT(*) FROM task_user WHERE task_id = ?", SKETCH_TASK_ID));
+
+        // Act
+        projectRepository.deleteById(PROJECT_ID);
+
+        // Assert
+        assertTrue(projectRepository.findById(PROJECT_ID).isEmpty());
+        assertEquals(0, count("SELECT COUNT(*) FROM sub_project WHERE project_id = ?", PROJECT_ID));
+        assertEquals(0, count("SELECT COUNT(*) FROM task WHERE sub_project_id IN (?, ?)",
+                DESIGN_SUBPROJECT_ID, CHECKOUT_SUBPROJECT_ID));
+        assertEquals(0, count("SELECT COUNT(*) FROM task_user WHERE task_id = ?", SKETCH_TASK_ID));
+    }
+
+    /**
+     * Deletes one project → the other project is still there.
+     */
+    @Test
+    void deleteById_existingProject_leavesOtherProjects() {
+        // Arrange
+        int otherId = projectRepository.save(new Project(null, MANAGER_ID, "Andet projekt", null, START, DEADLINE));
+
+        // Act
+        projectRepository.deleteById(PROJECT_ID);
+
+        // Assert
+        assertTrue(projectRepository.findById(otherId).isPresent());
+    }
+
+    /**
+     * An id no project has → nothing is deleted and no exception; that is why the service checks first.
+     */
+    @Test
+    void deleteById_unknownId_deletesNothing() {
+        // Act + Assert
+        assertDoesNotThrow(() -> projectRepository.deleteById(9999));
+        assertTrue(projectRepository.findById(PROJECT_ID).isPresent());
     }
 
     // ---------- database rules ----------

@@ -200,6 +200,26 @@ public class TaskService {
     }
 
     /**
+     * Deletes a task or subtask. Only managers may do this. A task's subtasks and all their assignments
+     * are deleted with it by the database (ON DELETE CASCADE).
+     *
+     * @param editorRole the logged-in user's role; checked first
+     * @param id         the task's id, from the URL
+     * @throws dk.ek.smartprojectplanner.exception.ForbiddenException if the user isn't a manager; nothing is deleted
+     * @throws NotFoundException if no task has that id; nothing is deleted
+     */
+    public void delete(Role editorRole, int id) {
+        // 0. Only managers may delete tasks. Checked first, so nothing else happens if not
+        requireCanCreate(editorRole);
+
+        // 1. the task must exist
+        getTask(id);
+
+        // 2. delete; the database deletes its subtasks and assignments (ON DELETE CASCADE)
+        taskRepository.deleteById(id);
+    }
+
+    /**
      * Finds a task or subtask, e.g. the parent a new subtask will belong to.
      *
      * @param taskId the task's id

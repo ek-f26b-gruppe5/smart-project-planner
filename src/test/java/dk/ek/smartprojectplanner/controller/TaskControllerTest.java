@@ -594,4 +594,51 @@ class TaskControllerTest {
         verify(taskService, never()).update(any(), anyInt(), any());
     }
 
+    // ---------- US8: delete (POST) ----------
+
+    private static final String DELETE_URL = "/tasks/" + PARENT_TASK_ID + "/delete";
+
+    /**
+     * A manager confirms the dialog → the service deletes the task, then back to its project page with a flash.
+     */
+    @Test
+    void delete_manager_callsServiceAndRedirectsToProjectWithFlash() throws Exception {
+        // Act: the task's project id comes from setUp
+        mockMvc.perform(post(DELETE_URL).sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER))
+                // Assert
+                .andExpect(redirectedUrl(PROJECT_URL))
+                .andExpect(flash().attribute(TaskController.FLASH, TaskController.DELETED));
+        verify(taskService).delete(Role.MANAGER, PARENT_TASK_ID);
+    }
+
+    /**
+     * An employee posts to the delete path → the 403 page, and nothing is deleted.
+     */
+    @Test
+    void delete_employee_shows403PageAndDeletesNothing() throws Exception {
+        // Arrange
+        doThrow(new ForbiddenException("Du har ikke adgang til denne side."))
+                .when(taskService).requireCanCreate(Role.EMPLOYEE);
+
+        // Act + Assert
+        mockMvc.perform(post(DELETE_URL).sessionAttr("userId", EMPLOYEE_ID).sessionAttr("userRole", Role.EMPLOYEE))
+                .andExpect(status().isForbidden())
+                .andExpect(view().name("error/403"));
+        verify(taskService, never()).delete(any(), anyInt());
+    }
+
+    /**
+     * An id no task has → the 404 page, and nothing is deleted.
+     */
+    @Test
+    void delete_unknownId_shows404PageAndDeletesNothing() throws Exception {
+        // Arrange
+        when(taskService.getProjectIdForTask(9999)).thenThrow(new NotFoundException("Opgaven findes ikke."));
+
+        // Act + Assert
+        mockMvc.perform(post("/tasks/9999/delete").sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER))
+                .andExpect(status().isNotFound())
+                .andExpect(view().name("error/404"));
+        verify(taskService, never()).delete(any(), anyInt());
+    }
 }

@@ -468,6 +468,50 @@ class SubProjectServiceTest {
         verifyNoInteractions(subProjectRepository, projectRepository, taskRepository);
     }
 
+    // ---------- delete ----------
+
+    /**
+     * An employee tries to delete a subproject → ForbiddenException, and no repository is touched.
+     */
+    @Test
+    void delete_editorIsEmployee_throwsForbiddenAndDeletesNothing() {
+        // Arrange
+        doThrow(new ForbiddenException(UserService.ACCESS_DENIED)).when(userService).requireManager(Role.EMPLOYEE);
+
+        // Act + Assert
+        assertThrows(ForbiddenException.class, () -> subProjectService.delete(Role.EMPLOYEE, DESIGN_SUBPROJECT_ID));
+        verifyNoInteractions(subProjectRepository, projectRepository, taskRepository);
+    }
+
+    /**
+     * An id no subproject has → NotFoundException (the 404 page), and nothing is deleted.
+     */
+    @Test
+    void delete_unknownId_throwsNotFoundAndDeletesNothing() {
+        // Arrange
+        when(subProjectRepository.findById(9999)).thenReturn(Optional.empty());
+
+        // Act + Assert
+        assertThrows(NotFoundException.class, () -> subProjectService.delete(Role.MANAGER, 9999));
+        verify(subProjectRepository, never()).deleteById(anyInt());
+    }
+
+    /**
+     * A manager deletes an existing subproject → the role is checked and the subproject with that id is deleted.
+     */
+    @Test
+    void delete_existingSubProject_deletesIt() {
+        // Arrange
+        givenSubProjectExists();
+
+        // Act
+        subProjectService.delete(Role.MANAGER, DESIGN_SUBPROJECT_ID);
+
+        // Assert
+        verify(userService).requireManager(Role.MANAGER);
+        verify(subProjectRepository).deleteById(DESIGN_SUBPROJECT_ID);
+    }
+
     // ---------- getSubProjects ----------
 
     /**

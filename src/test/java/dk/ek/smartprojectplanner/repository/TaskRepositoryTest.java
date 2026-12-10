@@ -297,4 +297,56 @@ class TaskRepositoryTest {
                 "SELECT COUNT(*) FROM task WHERE id = ?", Integer.class, subtaskId);
         assertEquals(0, count);
     }
+
+    // ---------- deleteById ----------
+
+    /** Counts rows straight in the database, so the delete tests don't depend on the other repositories. */
+    private int count(String sql, Object... args) {
+        return jdbcTemplate.queryForObject(sql, Integer.class, args);
+    }
+
+    /**
+     * Deletes task 1 → its subtask and its assignment are gone too (US8), task 2 in the same subproject stays.
+     */
+    @Test
+    void deleteById_task_deletesItsSubtasksAndAssignments() {
+        // Arrange: h2init.sql has Mads on task 1; give task 1 a subtask
+        int subtaskId = taskRepository.save(newTask(1, 4));
+        assertEquals(1, count("SELECT COUNT(*) FROM task_user WHERE task_id = ?", 1));
+
+        // Act
+        taskRepository.deleteById(1);
+
+        // Assert
+        assertTrue(taskRepository.findById(1).isEmpty());
+        assertTrue(taskRepository.findById(subtaskId).isEmpty());
+        assertEquals(0, count("SELECT COUNT(*) FROM task_user WHERE task_id = ?", 1));
+        assertTrue(taskRepository.findById(2).isPresent());
+    }
+
+    /**
+     * Deletes a subtask → only the subtask goes; its parent task stays.
+     */
+    @Test
+    void deleteById_subtask_leavesItsParent() {
+        // Arrange
+        int subtaskId = taskRepository.save(newTask(1, 4));
+
+        // Act
+        taskRepository.deleteById(subtaskId);
+
+        // Assert
+        assertTrue(taskRepository.findById(subtaskId).isEmpty());
+        assertTrue(taskRepository.findById(1).isPresent());
+    }
+
+    /**
+     * An id no task has → nothing is deleted and no exception; that is why the service checks first.
+     */
+    @Test
+    void deleteById_unknownId_deletesNothing() {
+        // Act + Assert
+        assertDoesNotThrow(() -> taskRepository.deleteById(9999));
+        assertEquals(2, taskRepository.findBySubProjectId(DESIGN_SUBPROJECT_ID).size());
+    }
 }
