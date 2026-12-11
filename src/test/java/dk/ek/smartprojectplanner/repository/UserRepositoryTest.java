@@ -5,6 +5,7 @@ import dk.ek.smartprojectplanner.model.Role;
 import dk.ek.smartprojectplanner.model.User;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.jdbc.Sql;
@@ -14,6 +15,7 @@ import java.util.Optional;
 
 import static dk.ek.smartprojectplanner.TestData.*;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Integration tests for UserRepository against H2; h2init.sql resets the data before each test. */
@@ -128,6 +130,33 @@ class UserRepositoryTest {
 
         // Assert
         assertTrue(user.isEmpty());
+    }
+
+    // ---------- updateNameAndEmail (US18) ----------
+
+    /**
+     * Changes the name and e-mail; the role stays the same.
+     */
+    @Test
+    void updateNameAndEmail_changesNameAndEmailButNotRole() {
+        // Act
+        userRepository.updateNameAndEmail(EMPLOYEE_ID, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL);
+
+        // Assert
+        EmployeeSummary user = userRepository.findSummaryById(EMPLOYEE_ID).orElseThrow();
+        assertEquals(NEW_EMPLOYEE_NAME, user.getName());
+        assertEquals(NEW_EMPLOYEE_EMAIL, user.getEmail());
+        assertEquals(Role.EMPLOYEE, user.getRole());
+    }
+
+    /**
+     * Another user's e-mail → the database's UNIQUE rule rejects it.
+     */
+    @Test
+    void updateNameAndEmail_emailOfAnotherUser_throwsDataIntegrityViolation() {
+        // Act + Assert
+        assertThrows(DataIntegrityViolationException.class,
+                () -> userRepository.updateNameAndEmail(EMPLOYEE_ID, EMPLOYEE_NAME, MANAGER_EMAIL));
     }
 
     /**

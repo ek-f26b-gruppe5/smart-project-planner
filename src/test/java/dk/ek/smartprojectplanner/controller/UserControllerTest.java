@@ -503,4 +503,115 @@ class UserControllerTest {
                 .andExpect(content().string(not(containsString("value=\"5\" checked=\"checked\""))))
                 .andExpect(content().string(not(containsString("Gem kompetencer"))));
     }
+
+    // =====================================================================
+    // US18: editing an employee
+    // =====================================================================
+
+    /** The address the edit panel posts to, for one user. */
+    private static String updatePath(int id) {
+        return UserController.UPDATE_EMPLOYEE_PATH.replace("{id}", String.valueOf(id));
+    }
+
+    /**
+     * A manager saves valid input → the service gets the role, the id from the URL, the typed fields
+     * and the ticked competences; then redirect to the list with a confirmation (AC2).
+     */
+    @Test
+    void updateEmployee_validInput_redirectsToListWithFlash() throws Exception {
+        // Act + Assert
+        mockMvc.perform(post(updatePath(EMPLOYEE_ID))
+                        .sessionAttr("userId", MANAGER_ID)
+                        .sessionAttr("userRole", Role.MANAGER)
+                        .param("name", NEW_EMPLOYEE_NAME)
+                        .param("email", NEW_EMPLOYEE_EMAIL)
+                        .param("competenceIds", String.valueOf(FRONTEND.getId())))
+                .andExpect(redirectedUrl(UserController.LIST_EMPLOYEES_PATH))
+                .andExpect(flash().attribute(UserController.FLASH, UserController.EMPLOYEE_UPDATED));
+        verify(userService).updateEmployee(Role.MANAGER, EMPLOYEE_ID, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL,
+                List.of(FRONTEND.getId()));
+    }
+
+    /**
+     * Invalid input → the list with the edit panel still open for that user, the error,
+     * and what was typed, not the saved values (AC3, same behaviour as the create panel).
+     */
+    @Test
+    void updateEmployee_invalidInput_showsEditPanelWithErrorAndTypedValues() throws Exception {
+        // Arrange
+        doThrow(new InvalidInputException("E-mailen er ikke gyldig."))
+                .when(userService).updateEmployee(Role.MANAGER, EMPLOYEE_ID, NEW_EMPLOYEE_NAME, "mads@", List.of());
+        when(userService.getEmployee(Role.MANAGER, EMPLOYEE_ID)).thenReturn(EMPLOYEE_SUMMARY);
+
+        // Act + Assert
+        mockMvc.perform(post(updatePath(EMPLOYEE_ID))
+                        .sessionAttr("userId", MANAGER_ID)
+                        .sessionAttr("userRole", Role.MANAGER)
+                        .param("name", NEW_EMPLOYEE_NAME)
+                        .param("email", "mads@"))
+                .andExpect(status().isOk())
+                .andExpect(view().name(UserController.EMPLOYEE_LIST_VIEW))
+                .andExpect(model().attribute(UserController.SELECTED, EMPLOYEE_SUMMARY))
+                .andExpect(model().attribute(UserController.ERROR, "E-mailen er ikke gyldig."))
+                .andExpect(model().attributeDoesNotExist(UserController.CREATING))
+                .andExpect(content().string(containsString("E-mailen er ikke gyldig.")))
+                .andExpect(content().string(containsString("value=\"" + NEW_EMPLOYEE_NAME + "\"")))
+                .andExpect(content().string(containsString("value=\"mads@\"")))
+                .andExpect(content().string(not(containsString("value=\"" + EMPLOYEE_EMAIL + "\""))));
+    }
+
+    /**
+     * An employee posts the form anyway (e.g. by hand) → the 403 page (AC6).
+     */
+    @Test
+    void updateEmployee_employee_shows403Page() throws Exception {
+        // Arrange
+        doThrow(new ForbiddenException("Du har ikke adgang til denne side."))
+                .when(userService).updateEmployee(Role.EMPLOYEE, EMPLOYEE_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, List.of());
+
+        // Act + Assert
+        mockMvc.perform(post(updatePath(EMPLOYEE_ID))
+                        .sessionAttr("userId", EMPLOYEE_ID)
+                        .sessionAttr("userRole", Role.EMPLOYEE)
+                        .param("name", EMPLOYEE_NAME)
+                        .param("email", EMPLOYEE_EMAIL))
+                .andExpect(status().isForbidden())
+                .andExpect(view().name("error/403"));
+    }
+
+    /**
+     * An id no user has → the 404 page (AC7).
+     */
+    @Test
+    void updateEmployee_unknownUser_shows404Page() throws Exception {
+        // Arrange
+        doThrow(new NotFoundException("Medarbejderen findes ikke."))
+                .when(userService).updateEmployee(Role.MANAGER, UNKNOWN_USER_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, List.of());
+
+        // Act + Assert
+        mockMvc.perform(post(updatePath(UNKNOWN_USER_ID))
+                        .sessionAttr("userId", MANAGER_ID)
+                        .sessionAttr("userRole", Role.MANAGER)
+                        .param("name", EMPLOYEE_NAME)
+                        .param("email", EMPLOYEE_EMAIL))
+                .andExpect(status().isNotFound())
+                .andExpect(view().name("error/404"));
+    }
+
+    /**
+     * The edit panel → "Gem" is enabled and posts to the update address (AC1).
+     */
+    @Test
+    void listEmployees_editParam_saveButtonIsEnabled() throws Exception {
+        // Arrange
+        when(userService.getEmployee(Role.MANAGER, EMPLOYEE_ID)).thenReturn(EMPLOYEE_SUMMARY);
+
+        // Act + Assert
+        mockMvc.perform(get(UserController.LIST_EMPLOYEES_PATH).param("edit", String.valueOf(EMPLOYEE_ID))
+                        .sessionAttr("userId", MANAGER_ID)
+                        .sessionAttr("userRole", Role.MANAGER))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("action=\"" + updatePath(EMPLOYEE_ID) + "\"")))
+                .andExpect(content().string(not(containsString("Kommer med US7"))));
+    }
 }

@@ -11,6 +11,7 @@ import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.SessionAttribute;
@@ -18,7 +19,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 
 /**
- * Handles logging in and out, and a manager creating employees.
+ * Handles logging in and out, and a manager creating and editing employees.
  * A successful login stores the user's id, name and role in the session.
  * The rules (who may create users, validation, hashing and saving) live in
  * UserService, so this class only connects the web to the service.
@@ -30,6 +31,7 @@ public class UserController {
     static final String NEW_EMPLOYEE_PATH = "/employees/new";
     static final String CREATE_EMPLOYEE_PATH = "/employees";
     static final String LIST_EMPLOYEES_PATH = "/employees";
+    static final String UPDATE_EMPLOYEE_PATH = "/employees/{id}/update";
     // The list page with the create panel open. "new=true", not a bare "?new": a parameter
     // without a value arrives as null in MockMvc and "" in a browser, so it couldn't be read reliably
     static final String NEW_EMPLOYEE_PANEL = LIST_EMPLOYEES_PATH + "?new=true";
@@ -41,6 +43,7 @@ public class UserController {
     static final String FLASH = "flash";
 
     static final String EMPLOYEE_CREATED = "Medarbejderen er oprettet.";
+    static final String EMPLOYEE_UPDATED = "Medarbejderen er opdateret.";
 
     // Model attribute names the employee list template reads
     static final String EMPLOYEES = "employees";
@@ -149,6 +152,39 @@ public class UserController {
             form.setPassword(null);
             addListModel(model, userRole);
             model.addAttribute(CREATING, true);
+            model.addAttribute(ERROR, ex.getMessage());
+            return EMPLOYEE_LIST_VIEW;
+        }
+    }
+
+    /**
+     * Receives the edit panel (US18). If the input is valid, the name, e-mail and competences
+     * are saved and the manager is sent back to the list with a confirmation. If a rule is broken,
+     * the list is shown again with the edit panel open, the error message and what was typed,
+     * just like the create panel. Anyone but a manager gets the 403 page, an unknown id the 404 page.
+     *
+     * @param userRole the logged-in user's role from the session, or null if there is none
+     * @param id       the user to edit, from the URL
+     * @param form     the typed name, e-mail and ticked competences; @ModelAttribute also puts it in the model
+     * @param model    used to send the list, the user, the error message and the typed values to the template
+     * @param redirect used to carry the confirmation message across the redirect
+     * @return a redirect to the list on success, otherwise the list template with the edit panel open
+     */
+    @PostMapping(UPDATE_EMPLOYEE_PATH)
+    public String updateEmployee(@SessionAttribute(name = "userRole", required = false) Role userRole,
+                                 @PathVariable int id,
+                                 @ModelAttribute(EMPLOYEE_FORM) EmployeeForm form,
+                                 Model model,
+                                 RedirectAttributes redirect) {
+        try {
+            userService.updateEmployee(userRole, id, form.getName(), form.getEmail(), form.getCompetenceIds());
+
+            redirect.addFlashAttribute(FLASH, EMPLOYEE_UPDATED);
+            return "redirect:" + LIST_EMPLOYEES_PATH;
+        } catch (InvalidInputException ex) {
+            // Rendered directly, not redirected, so the typed values survive (same as the create panel)
+            addListModel(model, userRole);
+            model.addAttribute(SELECTED, userService.getEmployee(userRole, id));
             model.addAttribute(ERROR, ex.getMessage());
             return EMPLOYEE_LIST_VIEW;
         }

@@ -22,6 +22,7 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -142,26 +143,9 @@ public class UserService {
         String cleanEmail = email == null ? "" : email.trim().toLowerCase();
 
 
-        // 2. Check the rules, one at a time
-        // "throw" stops the method immediately
-        if (cleanName.isEmpty()) {
-            throw new InvalidInputException(NAME_REQUIRED);
-        }
-        if (cleanName.length() > MAX_NAME_LENGTH) {
-            throw new InvalidInputException(NAME_TOO_LONG);
-        }
-        if (cleanEmail.isEmpty()) {
-            throw new InvalidInputException(EMAIL_REQUIRED);
-        }
-        if (cleanEmail.length() > MAX_EMAIL_LENGTH) {
-            throw new InvalidInputException(EMAIL_TOO_LONG);
-        }
-        // Email format check:
-        // matches() compares the cleanEmail text with this pattern (a regex),
-        // to make sure that it fits the standard email pattern.
-        if (!cleanEmail.matches("^[^@\\s]+@[^@\\s.]+(\\.[^@\\s.]+)+$")) {
-            throw new InvalidInputException(EMAIL_INVALID);
-        }
+        // 2. Check the rules, one at a time. Name and e-mail follow the same rules as
+        // when an employee is edited (US18), so they live in one shared method
+        validateNameAndEmail(cleanName, cleanEmail);
         if (password == null || password.isEmpty()) {
             throw new InvalidInputException(PASSWORD_REQUIRED);
         }
@@ -203,6 +187,57 @@ public class UserService {
                     .getId();
             competenceRepository.replaceForUser(newUserId, cleanCompetenceIds);
         }
+    }
+
+    /**
+     * Changes an employee's name, e-mail and competences (US18). Only a manager may do this.
+     * <p>
+     *     Name and e-mail are cleaned and checked by the same rules as when an employee is created.
+     *     The user's own e-mail is not "in use": only another user with the same e-mail stops the save.
+     *     The role and password can't be changed here. Everything runs in one transaction, so if the
+     *     competences are rejected, the new name and e-mail are rolled back too.
+     * </p>
+     *
+     * @param editorRole    the logged-in user's role; checked first
+     * @param id            the user to edit, from the URL
+     * @param name          the name the manager typed
+     * @param email         the e-mail the manager typed
+     * @param competenceIds the ticked competences; null or empty for none (always none for a manager)
+     * @throws ForbiddenException    if the editor isn't a manager; nothing is checked or saved
+     * @throws NotFoundException     if no user has that id; nothing is saved
+     * @throws InvalidInputException if a rule is broken or another user has the e-mail; nothing is saved
+     */
+    @Transactional
+    public void updateEmployee(Role editorRole, int id, String name, String email,
+                               List<Integer> competenceIds) {
+        // 0. Only managers may edit users. Checked first, so nothing else happens if not
+        requireManager(editorRole);
+
+        // 1. The user must exist
+        userRepository.findSummaryById(id)
+                .orElseThrow(() -> new NotFoundException(EMPLOYEE_NOT_FOUND));
+
+        // 2. Clean and check the input, by the same rules as createEmployee
+        String cleanName = name == null ? "" : name.trim();
+        String cleanEmail = email == null ? "" : email.trim().toLowerCase();
+        validateNameAndEmail(cleanName, cleanEmail);
+
+        // 3. Is the e-mail used by ANOTHER user? The user's own e-mail is fine (AC5)
+        Optional<User> owner = userRepository.findByEmail(cleanEmail);
+        if (owner.isPresent() && owner.get().getId() != id) {
+            throw new InvalidInputException(EMAIL_TAKEN);
+        }
+
+        // 4. Save. The UNIQUE rule catches two managers saving the same e-mail at the same time
+        try {
+            userRepository.updateNameAndEmail(id, cleanName, cleanEmail);
+        } catch (DataIntegrityViolationException ex) {
+            throw new InvalidInputException(EMAIL_TAKEN);
+        }
+
+        // 5. US14: the competences, in the same transaction. A manager sends none, which is accepted
+        setCompetences(editorRole, id, competenceIds);
+        log.info("Employee {} updated", id);
     }
 
     /**
@@ -327,6 +362,35 @@ public class UserService {
             throw new InvalidInputException(COMPETENCE_NOT_IN_LIST);
         }
         return new ArrayList<>(cleaned);
+    }
+
+    /**
+     * Checks a cleaned name and e-mail. Used both when an employee is created and edited,
+     * so the rules and the messages only exist in one place.
+     *
+     * @param cleanName  the trimmed name
+     * @param cleanEmail the trimmed, lower-cased e-mail
+     * @throws InvalidInputException with the first rule that is broken
+     */
+    private void validateNameAndEmail(String cleanName, String cleanEmail) {
+        if (cleanName.isEmpty()) {
+            throw new InvalidInputException(NAME_REQUIRED);
+        }
+        if (cleanName.length() > MAX_NAME_LENGTH) {
+            throw new InvalidInputException(NAME_TOO_LONG);
+        }
+        if (cleanEmail.isEmpty()) {
+            throw new InvalidInputException(EMAIL_REQUIRED);
+        }
+        if (cleanEmail.length() > MAX_EMAIL_LENGTH) {
+            throw new InvalidInputException(EMAIL_TOO_LONG);
+        }
+        // Email format check:
+        // matches() compares the cleanEmail text with this pattern (a regex),
+        // to make sure that it fits the standard email pattern.
+        if (!cleanEmail.matches("^[^@\\s]+@[^@\\s.]+(\\.[^@\\s.]+)+$")) {
+            throw new InvalidInputException(EMAIL_INVALID);
+        }
     }
 
     /** Gives each summary its competences, read for all of them in one query. */
