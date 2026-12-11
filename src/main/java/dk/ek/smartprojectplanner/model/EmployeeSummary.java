@@ -1,15 +1,19 @@
 package dk.ek.smartprojectplanner.model;
 
+import java.util.List;
+
 /**
  * A read-only view of a user for the Medarbejdere page. It is not a copy of the app_user table:
  * it leaves out the password hash, and it will grow with the columns the page needs
  * (active subtasks and next deadline with US13, competences with US14).
+ * The competences are added by the service after the row is read (UserService), because they come from another table.
  */
 public class EmployeeSummary {
     private final int id;
     private final String name;
     private final String email;
     private final Role role;
+    private List<Competence> competences = List.of();   // set by the service; empty for managers
 
     public EmployeeSummary(int id, String name, String email, Role role) {
         this.id = id;
@@ -32,6 +36,20 @@ public class EmployeeSummary {
 
     public Role getRole() {
         return role;
+    }
+
+    /** The employee's competences (US14), sorted by name; an empty list if none, or if the service hasn't added them. */
+    public List<Competence> getCompetences() {
+        return competences;
+    }
+
+    /**
+     * Gives the summary its competences, read from employee_competence in one query for all employees.
+     *
+     * @param competences the competences, sorted by name; null counts as none
+     */
+    public void setCompetences(List<Competence> competences) {
+        this.competences = competences == null ? List.of() : competences;
     }
 
     /**
