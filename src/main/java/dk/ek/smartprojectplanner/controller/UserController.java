@@ -137,7 +137,8 @@ public class UserController {
                                  Model model,
                                  RedirectAttributes redirect) {
         try {
-            userService.createEmployee(userRole, form.getName(), form.getEmail(), form.getPassword());
+            userService.createEmployee(userRole, form.getName(), form.getEmail(), form.getPassword(),
+                    form.getCompetenceIds());
 
             redirect.addFlashAttribute(FLASH, EMPLOYEE_CREATED);
             return "redirect:" + LIST_EMPLOYEES_PATH;

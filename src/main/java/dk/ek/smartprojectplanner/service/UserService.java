@@ -4,17 +4,25 @@ import dk.ek.smartprojectplanner.exception.ForbiddenException;
 import dk.ek.smartprojectplanner.exception.InvalidInputException;
 import dk.ek.smartprojectplanner.exception.InvalidLoginException;
 import dk.ek.smartprojectplanner.exception.NotFoundException;
+import dk.ek.smartprojectplanner.model.Competence;
 import dk.ek.smartprojectplanner.model.EmployeeSummary;
 import dk.ek.smartprojectplanner.model.Role;
 import dk.ek.smartprojectplanner.model.User;
+import dk.ek.smartprojectplanner.repository.CompetenceRepository;
 import dk.ek.smartprojectplanner.repository.UserRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
  *
@@ -28,6 +36,7 @@ public class UserService {
     private static final Logger log = LoggerFactory.getLogger(UserService.class);
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
+    private final CompetenceRepository competenceRepository;
 
     static final String INVALID_LOGIN = "Forkert e-mail eller adgangskode";
 
@@ -49,14 +58,18 @@ public class UserService {
     static final String PASSWORD_REQUIRED = "Skriv en adgangskode.";
     static final String ACCESS_DENIED = "Du har ikke adgang til denne side.";
     static final String EMPLOYEE_NOT_FOUND = "Medarbejderen findes ikke.";
+    static final String COMPETENCE_NOT_IN_LIST = "Vælg kun kompetencer fra listen.";
+    static final String NOT_AN_EMPLOYEE = "Kun medarbejdere kan have kompetencer.";
     static final String PASSWORD_TOO_SHORT = "Adgangskoden skal være mindst " + MIN_PASSWORD_LENGTH + " tegn.";
 
 
-    // Constructor injection: Spring sees that this class needs a UserRepository,
-    // creates it, and passes it in.
-    public UserService(UserRepository userRepository, PasswordEncoder passwordEncoder) {
+    // Constructor injection: Spring sees that this class needs a UserRepository
+    // (and the competences' repository, US14), creates them, and passes them in.
+    public UserService(UserRepository userRepository, PasswordEncoder passwordEncoder,
+                       CompetenceRepository competenceRepository) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
+        this.competenceRepository = competenceRepository;
     }
 
 
@@ -111,10 +124,13 @@ public class UserService {
      * @param name        the name the manager typed
      * @param email       the email the manager typed
      * @param password    the initial password the manager typed, in plain text
+     * @param competenceIds the competences ticked in the panel (US14); null or empty for none
      * @throws ForbiddenException    if the creator isn't a manager
      * @throws InvalidInputException if a rule is broken or the e-mail is taken
      */
-    public void createEmployee(Role creatorRole, String name, String email, String password) {
+    @Transactional
+    public void createEmployee(Role creatorRole, String name, String email, String password,
+                               List<Integer> competenceIds) {
 
         // 0. Only managers may create users. Checked first, so nothing else happens if not
         requireManager(creatorRole);
@@ -152,6 +168,8 @@ public class UserService {
         if (password.length() < MIN_PASSWORD_LENGTH) {
             throw new InvalidInputException(PASSWORD_TOO_SHORT);
         }
+        // US14: the ticked competences must be in the list. Checked before anything is saved
+        List<Integer> cleanCompetenceIds = cleanCompetenceIds(competenceIds);
 
         // 3. Is the email already taken?
         if (userRepository.findByEmail(cleanEmail).isPresent()) {
@@ -176,6 +194,15 @@ public class UserService {
         } catch (DataIntegrityViolationException ex) {
             throw new InvalidInputException(EMAIL_TAKEN);
         }
+
+        // 6. US14: give the new employee the ticked competences, in the same transaction.
+        // save() returns no id, so the new user is found by the e-mail, which is unique
+        if (!cleanCompetenceIds.isEmpty()) {
+            int newUserId = userRepository.findByEmail(cleanEmail)
+                    .orElseThrow(() -> new NotFoundException(EMPLOYEE_NOT_FOUND))
+                    .getId();
+            competenceRepository.replaceForUser(newUserId, cleanCompetenceIds);
+        }
     }
 
     /**
@@ -187,7 +214,9 @@ public class UserService {
      */
     public List<EmployeeSummary> getEmployees(Role role) {
         requireManager(role);
-        return userRepository.findAllSummaries();
+        List<EmployeeSummary> employees = userRepository.findAllSummaries();
+        addCompetences(employees);
+        return employees;
     }
 
     /**
@@ -201,8 +230,10 @@ public class UserService {
      */
     public EmployeeSummary getEmployee(Role role, int id) {
         requireManager(role);
-        return userRepository.findSummaryById(id)
+        EmployeeSummary employee = userRepository.findSummaryById(id)
                 .orElseThrow(() -> new NotFoundException(EMPLOYEE_NOT_FOUND));
+        addCompetences(List.of(employee));
+        return employee;
     }
 
     /**
@@ -213,5 +244,89 @@ public class UserService {
      */
     public List<EmployeeSummary> getAssignableEmployees() {
         return userRepository.findAllEmployeeSummaries();
+    }
+
+    // ---------- US14: competences ----------
+
+    /**
+     * The shared list of competences, e.g. for the checkboxes on the Medarbejdere page. Only a manager may see it.
+     *
+     * @param role the logged-in user's role; may be null
+     * @return every competence, sorted by name
+     * @throws ForbiddenException if the role isn't MANAGER
+     */
+    public List<Competence> getCompetenceList(Role role) {
+        requireManager(role);
+        return competenceRepository.findAll();
+    }
+
+    /**
+     * Sets an employee's competences: the ticked ones replace the ones the employee had.
+     * Only managers may do this, and only employees have competences. Runs in one transaction,
+     * so the old competences are never removed without the new ones being saved.
+     *
+     * @param role          the logged-in user's role; checked first
+     * @param userId        the employee, from the URL
+     * @param competenceIds the ticked competences' ids; null or empty removes all
+     * @throws ForbiddenException    if the role isn't MANAGER; nothing is checked or saved
+     * @throws NotFoundException     if no user has that id; nothing is saved
+     * @throws InvalidInputException if the user is a manager, or an id isn't in the list; nothing is saved
+     */
+    @Transactional
+    public void setCompetences(Role role, int userId, List<Integer> competenceIds) {
+        // 0. Only managers may change competences. Checked first, so nothing else happens if not
+        requireManager(role);
+
+        // 1. the user must exist and be an employee (managers have no competences)
+        EmployeeSummary user = userRepository.findSummaryById(userId)
+                .orElseThrow(() -> new NotFoundException(EMPLOYEE_NOT_FOUND));
+        if (user.getRole() != Role.EMPLOYEE) {
+            throw new InvalidInputException(NOT_AN_EMPLOYEE);
+        }
+
+        // 2. every id must be in the list; 3. replace the old set with the new one
+        competenceRepository.replaceForUser(userId, cleanCompetenceIds(competenceIds));
+    }
+
+    /**
+     * Cleans the ticked competence ids and checks them against the shared list:
+     * null means none, empty entries and duplicates are skipped, and every id must be in the list.
+     *
+     * @param competenceIds the ticked ids, as the form sent them
+     * @return the ids in the order they came, without duplicates
+     * @throws InvalidInputException if an id isn't in the list
+     */
+    private List<Integer> cleanCompetenceIds(List<Integer> competenceIds) {
+        Set<Integer> cleaned = new LinkedHashSet<>();
+        if (competenceIds != null) {
+            for (Integer id : competenceIds) {
+                if (id != null) {
+                    cleaned.add(id);
+                }
+            }
+        }
+        if (cleaned.isEmpty()) {
+            return List.of();
+        }
+        Set<Integer> listIds = new HashSet<>();
+        for (Competence competence : competenceRepository.findAll()) {
+            listIds.add(competence.getId());
+        }
+        if (!listIds.containsAll(cleaned)) {
+            throw new InvalidInputException(COMPETENCE_NOT_IN_LIST);
+        }
+        return new ArrayList<>(cleaned);
+    }
+
+    /** Gives each summary its competences, read for all of them in one query. */
+    private void addCompetences(List<EmployeeSummary> employees) {
+        List<Integer> ids = new ArrayList<>();
+        for (EmployeeSummary employee : employees) {
+            ids.add(employee.getId());
+        }
+        Map<Integer, List<Competence>> competences = competenceRepository.findByUserIds(ids);
+        for (EmployeeSummary employee : employees) {
+            employee.setCompetences(competences.getOrDefault(employee.getId(), List.of()));
+        }
     }
 }

@@ -353,7 +353,7 @@ class UserControllerTest {
                         .param("password", VALID_PASSWORD))
                 .andExpect(redirectedUrl(UserController.LIST_EMPLOYEES_PATH))
                 .andExpect(flash().attribute(UserController.FLASH, UserController.EMPLOYEE_CREATED));
-        verify(userService).createEmployee(Role.MANAGER, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, VALID_PASSWORD);
+        verify(userService).createEmployee(Role.MANAGER, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, VALID_PASSWORD, List.of());
     }
 
     /**
@@ -363,7 +363,7 @@ class UserControllerTest {
     void createEmployee_invalidInput_showsListWithPanelOpenAndTypedValues() throws Exception {
         // Arrange
         doThrow(new InvalidInputException("Adgangskoden skal være mindst 8 tegn."))
-                .when(userService).createEmployee(Role.MANAGER, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, "kort");
+                .when(userService).createEmployee(Role.MANAGER, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, "kort", List.of());
         when(userService.getEmployees(Role.MANAGER)).thenReturn(List.of(EMPLOYEE_SUMMARY, MANAGER_SUMMARY));
 
         // Act + Assert
@@ -393,7 +393,7 @@ class UserControllerTest {
         // Arrange: a password the page could never contain by accident
         String typedPassword = "hemmelig-kort";
         doThrow(new InvalidInputException("Adgangskoden skal være mindst 8 tegn."))
-                .when(userService).createEmployee(Role.MANAGER, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, typedPassword);
+                .when(userService).createEmployee(Role.MANAGER, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, typedPassword, List.of());
 
         // Act + Assert
         mockMvc.perform(post(UserController.CREATE_EMPLOYEE_PATH)
@@ -415,7 +415,7 @@ class UserControllerTest {
     void createEmployee_employee_shows403Page() throws Exception {
         // Arrange
         doThrow(new ForbiddenException("Du har ikke adgang til denne side."))
-                .when(userService).createEmployee(Role.EMPLOYEE, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, VALID_PASSWORD);
+                .when(userService).createEmployee(Role.EMPLOYEE, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, VALID_PASSWORD, List.of());
 
         // Act + Assert
         mockMvc.perform(post(UserController.CREATE_EMPLOYEE_PATH)

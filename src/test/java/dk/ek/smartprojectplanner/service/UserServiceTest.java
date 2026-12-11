@@ -4,9 +4,11 @@ import dk.ek.smartprojectplanner.exception.ForbiddenException;
 import dk.ek.smartprojectplanner.exception.InvalidInputException;
 import dk.ek.smartprojectplanner.exception.InvalidLoginException;
 import dk.ek.smartprojectplanner.exception.NotFoundException;
+import dk.ek.smartprojectplanner.model.Competence;
 import dk.ek.smartprojectplanner.model.EmployeeSummary;
 import dk.ek.smartprojectplanner.model.Role;
 import dk.ek.smartprojectplanner.model.User;
+import dk.ek.smartprojectplanner.repository.CompetenceRepository;
 import dk.ek.smartprojectplanner.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -22,7 +24,9 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
+import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static dk.ek.smartprojectplanner.TestData.*;
@@ -41,6 +45,9 @@ class UserServiceTest {
 
     @Mock
     private UserRepository repository;
+
+    @Mock
+    private CompetenceRepository competenceRepository;   // returns an empty list or map unless a test stubs it
 
     @InjectMocks
     private UserService service;
@@ -82,7 +89,7 @@ class UserServiceTest {
 
         // Act + Assert
         ForbiddenException ex = assertThrows(ForbiddenException.class,
-                () -> service.createEmployee(Role.EMPLOYEE, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, VALID_PASSWORD));
+                () -> service.createEmployee(Role.EMPLOYEE, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, VALID_PASSWORD, List.of()));
 
         assertEquals(UserService.ACCESS_DENIED, ex.getMessage());
         verifyNoInteractions(repository, passwordEncoder);
@@ -97,7 +104,7 @@ class UserServiceTest {
 
         // Act + Assert
         assertThrows(ForbiddenException.class,
-                () -> service.createEmployee(null, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, VALID_PASSWORD));
+                () -> service.createEmployee(null, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, VALID_PASSWORD, List.of()));
 
         verifyNoInteractions(repository);
     }
@@ -111,7 +118,7 @@ class UserServiceTest {
 
         // Act + Assert
         assertThrows(ForbiddenException.class,
-                () -> service.createEmployee(Role.EMPLOYEE, "", "ikke-en-email", "kort"));
+                () -> service.createEmployee(Role.EMPLOYEE, "", "ikke-en-email", "kort", List.of()));
     }
 
     // ---------- createEmployee: valid input ----------
@@ -125,7 +132,7 @@ class UserServiceTest {
         when(repository.findByEmail(NEW_EMPLOYEE_EMAIL)).thenReturn(Optional.empty());
 
         // Act
-        service.createEmployee(Role.MANAGER, "  " + NEW_EMPLOYEE_NAME + "  ", "  " + NEW_EMPLOYEE_EMAIL.toUpperCase() + " ", VALID_PASSWORD);
+        service.createEmployee(Role.MANAGER, "  " + NEW_EMPLOYEE_NAME + "  ", "  " + NEW_EMPLOYEE_EMAIL.toUpperCase() + " ", VALID_PASSWORD, List.of());
 
         // Assert
         ArgumentCaptor<String> hash = ArgumentCaptor.forClass(String.class);
@@ -143,7 +150,7 @@ class UserServiceTest {
         when(repository.findByEmail(NEW_EMPLOYEE_EMAIL)).thenReturn(Optional.empty());
 
         // Act
-        service.createEmployee(Role.MANAGER, maxLengthName, NEW_EMPLOYEE_EMAIL, VALID_PASSWORD);
+        service.createEmployee(Role.MANAGER, maxLengthName, NEW_EMPLOYEE_EMAIL, VALID_PASSWORD, List.of());
 
         // Assert
         verify(repository).save(eq(maxLengthName), anyString(), anyString(), eq(Role.EMPLOYEE));
@@ -159,7 +166,7 @@ class UserServiceTest {
         when(repository.findByEmail(NEW_EMPLOYEE_EMAIL)).thenReturn(Optional.empty());
 
         // Act
-        service.createEmployee(Role.MANAGER, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, eightChars);
+        service.createEmployee(Role.MANAGER, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, eightChars, List.of());
 
         // Assert
         verify(repository).save(eq(NEW_EMPLOYEE_NAME), eq(NEW_EMPLOYEE_EMAIL), anyString(), eq(Role.EMPLOYEE));
@@ -178,7 +185,7 @@ class UserServiceTest {
 
         // Act + Assert
         InvalidInputException ex = assertThrows(InvalidInputException.class,
-                () -> service.createEmployee(Role.MANAGER, name, NEW_EMPLOYEE_EMAIL, VALID_PASSWORD));
+                () -> service.createEmployee(Role.MANAGER, name, NEW_EMPLOYEE_EMAIL, VALID_PASSWORD, List.of()));
 
         assertEquals(UserService.NAME_REQUIRED, ex.getMessage());
         verify(repository, never()).save(anyString(), anyString(), anyString(), any(Role.class));
@@ -194,7 +201,7 @@ class UserServiceTest {
 
         // Act + Assert
         InvalidInputException ex = assertThrows(InvalidInputException.class,
-                () -> service.createEmployee(Role.MANAGER, tooLongName, NEW_EMPLOYEE_EMAIL, VALID_PASSWORD));
+                () -> service.createEmployee(Role.MANAGER, tooLongName, NEW_EMPLOYEE_EMAIL, VALID_PASSWORD, List.of()));
 
         assertEquals(UserService.NAME_TOO_LONG, ex.getMessage());
         verify(repository, never()).save(anyString(), anyString(), anyString(), any(Role.class));
@@ -211,7 +218,7 @@ class UserServiceTest {
 
         // Act + Assert
         InvalidInputException ex = assertThrows(InvalidInputException.class,
-                () -> service.createEmployee(Role.MANAGER, NEW_EMPLOYEE_NAME, email, VALID_PASSWORD));
+                () -> service.createEmployee(Role.MANAGER, NEW_EMPLOYEE_NAME, email, VALID_PASSWORD, List.of()));
 
         assertEquals(UserService.EMAIL_REQUIRED, ex.getMessage());
         verify(repository, never()).save(anyString(), anyString(), anyString(), any(Role.class));
@@ -228,7 +235,7 @@ class UserServiceTest {
 
         // Act + Assert
         InvalidInputException ex = assertThrows(InvalidInputException.class,
-                () -> service.createEmployee(Role.MANAGER, NEW_EMPLOYEE_NAME, tooLongEmail, VALID_PASSWORD));
+                () -> service.createEmployee(Role.MANAGER, NEW_EMPLOYEE_NAME, tooLongEmail, VALID_PASSWORD, List.of()));
 
         assertEquals(UserService.EMAIL_TOO_LONG, ex.getMessage());
         verify(repository, never()).save(anyString(), anyString(), anyString(), any(Role.class));
@@ -252,7 +259,7 @@ class UserServiceTest {
 
         // Act + Assert
         InvalidInputException ex = assertThrows(InvalidInputException.class,
-                () -> service.createEmployee(Role.MANAGER, NEW_EMPLOYEE_NAME, email, VALID_PASSWORD));
+                () -> service.createEmployee(Role.MANAGER, NEW_EMPLOYEE_NAME, email, VALID_PASSWORD, List.of()));
 
         assertEquals(UserService.EMAIL_INVALID, ex.getMessage());
         verify(repository, never()).save(anyString(), anyString(), anyString(), any(Role.class));
@@ -268,7 +275,7 @@ class UserServiceTest {
 
         // Act + Assert
         InvalidInputException ex = assertThrows(InvalidInputException.class,
-                () -> service.createEmployee(Role.MANAGER, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, password));
+                () -> service.createEmployee(Role.MANAGER, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, password, List.of()));
 
         assertEquals(UserService.PASSWORD_REQUIRED, ex.getMessage());
         verify(repository, never()).save(anyString(), anyString(), anyString(), any(Role.class));
@@ -283,7 +290,7 @@ class UserServiceTest {
 
         // Act + Assert
         InvalidInputException ex = assertThrows(InvalidInputException.class,
-                () -> service.createEmployee(Role.MANAGER, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, "kort"));
+                () -> service.createEmployee(Role.MANAGER, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, "kort", List.of()));
 
         assertEquals(UserService.PASSWORD_TOO_SHORT, ex.getMessage());
         verify(repository, never()).save(anyString(), anyString(), anyString(), any(Role.class));
@@ -299,7 +306,7 @@ class UserServiceTest {
 
         // Act + Assert
         InvalidInputException ex = assertThrows(InvalidInputException.class,
-                () -> service.createEmployee(Role.MANAGER, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, sevenChars));
+                () -> service.createEmployee(Role.MANAGER, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, sevenChars, List.of()));
 
         assertEquals(UserService.PASSWORD_TOO_SHORT, ex.getMessage());
         verify(repository, never()).save(anyString(), anyString(), anyString(), any(Role.class));
@@ -316,7 +323,7 @@ class UserServiceTest {
 
         // Act + Assert
         InvalidInputException ex = assertThrows(InvalidInputException.class,
-                () -> service.createEmployee(Role.MANAGER, NEW_EMPLOYEE_NAME, EMPLOYEE_EMAIL, VALID_PASSWORD));
+                () -> service.createEmployee(Role.MANAGER, NEW_EMPLOYEE_NAME, EMPLOYEE_EMAIL, VALID_PASSWORD, List.of()));
 
         assertEquals(UserService.EMAIL_TAKEN, ex.getMessage());
         verify(repository, never()).save(anyString(), anyString(), anyString(), any(Role.class));
@@ -334,7 +341,7 @@ class UserServiceTest {
 
         // Act + Assert
         InvalidInputException ex = assertThrows(InvalidInputException.class,
-                () -> service.createEmployee(Role.MANAGER, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, VALID_PASSWORD));
+                () -> service.createEmployee(Role.MANAGER, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, VALID_PASSWORD, List.of()));
 
         assertEquals(UserService.EMAIL_TAKEN, ex.getMessage());
     }
@@ -456,5 +463,185 @@ class UserServiceTest {
         NotFoundException ex = assertThrows(NotFoundException.class,
                 () -> service.getEmployee(Role.MANAGER, UNKNOWN_USER_ID));
         assertEquals(UserService.EMPLOYEE_NOT_FOUND, ex.getMessage());
+    }
+
+    // =====================================================================
+    // US14: competences
+    // =====================================================================
+
+    private static final Competence FRONTEND = new Competence(3, "Frontend");
+    private static final Competence TEST = new Competence(5, "Test");
+
+    /** The shared list holds Frontend and Test. */
+    private void givenCompetenceList() {
+        when(competenceRepository.findAll()).thenReturn(List.of(FRONTEND, TEST));
+    }
+
+    /** Mads exists and is an employee. */
+    private void givenEmployeeExists() {
+        when(repository.findSummaryById(EMPLOYEE_ID))
+                .thenReturn(Optional.of(new EmployeeSummary(EMPLOYEE_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, Role.EMPLOYEE)));
+    }
+
+    // ---------- setCompetences ----------
+
+    /**
+     * Competences from the list → the employee's set is replaced with them.
+     */
+    @Test
+    void setCompetences_validIds_replacesSet() {
+        // Arrange
+        givenEmployeeExists();
+        givenCompetenceList();
+
+        // Act
+        service.setCompetences(Role.MANAGER, EMPLOYEE_ID, List.of(FRONTEND.getId(), TEST.getId()));
+
+        // Assert
+        verify(competenceRepository).replaceForUser(EMPLOYEE_ID, List.of(FRONTEND.getId(), TEST.getId()));
+    }
+
+    /**
+     * The same id twice and an empty entry → saved once, without the empty entry.
+     */
+    @Test
+    void setCompetences_duplicatesAndNulls_areCleanedAway() {
+        // Arrange
+        givenEmployeeExists();
+        givenCompetenceList();
+
+        // Act
+        service.setCompetences(Role.MANAGER, EMPLOYEE_ID, Arrays.asList(TEST.getId(), null, TEST.getId()));
+
+        // Assert
+        verify(competenceRepository).replaceForUser(EMPLOYEE_ID, List.of(TEST.getId()));
+    }
+
+    /**
+     * No box ticked (null) → all the employee's competences are removed.
+     */
+    @Test
+    void setCompetences_null_removesAll() {
+        // Arrange
+        givenEmployeeExists();
+
+        // Act
+        service.setCompetences(Role.MANAGER, EMPLOYEE_ID, null);
+
+        // Assert
+        verify(competenceRepository).replaceForUser(EMPLOYEE_ID, List.of());
+    }
+
+    /**
+     * An employee tries to change competences → ForbiddenException, and nothing is looked up or saved.
+     */
+    @Test
+    void setCompetences_employeeRole_throwsForbiddenAndSavesNothing() {
+        // Act + Assert
+        assertThrows(ForbiddenException.class,
+                () -> service.setCompetences(Role.EMPLOYEE, EMPLOYEE_ID, List.of(TEST.getId())));
+        verifyNoInteractions(repository, competenceRepository);
+    }
+
+    /**
+     * A user that doesn't exist → NotFoundException, and nothing is saved.
+     */
+    @Test
+    void setCompetences_unknownUser_throwsNotFoundAndSavesNothing() {
+        // Arrange
+        when(repository.findSummaryById(UNKNOWN_USER_ID)).thenReturn(Optional.empty());
+
+        // Act + Assert
+        assertThrows(NotFoundException.class,
+                () -> service.setCompetences(Role.MANAGER, UNKNOWN_USER_ID, List.of(TEST.getId())));
+        verifyNoInteractions(competenceRepository);
+    }
+
+    /**
+     * A manager → rejected, because only employees have competences; nothing is saved.
+     */
+    @Test
+    void setCompetences_managerUser_throwsInvalidAndSavesNothing() {
+        // Arrange
+        when(repository.findSummaryById(MANAGER_ID))
+                .thenReturn(Optional.of(new EmployeeSummary(MANAGER_ID, MANAGER_NAME, MANAGER_EMAIL, Role.MANAGER)));
+
+        // Act + Assert
+        InvalidInputException e = assertThrows(InvalidInputException.class,
+                () -> service.setCompetences(Role.MANAGER, MANAGER_ID, List.of(TEST.getId())));
+        assertEquals(UserService.NOT_AN_EMPLOYEE, e.getMessage());
+        verifyNoInteractions(competenceRepository);
+    }
+
+    /**
+     * An id that isn't in the list → rejected with a message instead of a database error; nothing is saved.
+     */
+    @Test
+    void setCompetences_idNotInList_throwsInvalidAndSavesNothing() {
+        // Arrange
+        givenEmployeeExists();
+        givenCompetenceList();
+
+        // Act + Assert
+        InvalidInputException e = assertThrows(InvalidInputException.class,
+                () -> service.setCompetences(Role.MANAGER, EMPLOYEE_ID, List.of(TEST.getId(), 999)));
+        assertEquals(UserService.COMPETENCE_NOT_IN_LIST, e.getMessage());
+        verify(competenceRepository, never()).replaceForUser(anyInt(), any());
+    }
+
+    // ---------- competences on the employees and on create ----------
+
+    /**
+     * The Medarbejdere list → every employee's competences, read in one query for all of them.
+     */
+    @Test
+    void getEmployees_addsCompetencesInOneQuery() {
+        // Arrange: Mads has Frontend; Lea has none
+        EmployeeSummary mads = new EmployeeSummary(EMPLOYEE_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, Role.EMPLOYEE);
+        EmployeeSummary lea = new EmployeeSummary(MANAGER_ID, MANAGER_NAME, MANAGER_EMAIL, Role.MANAGER);
+        when(repository.findAllSummaries()).thenReturn(List.of(mads, lea));
+        when(competenceRepository.findByUserIds(List.of(EMPLOYEE_ID, MANAGER_ID)))
+                .thenReturn(Map.of(EMPLOYEE_ID, List.of(FRONTEND)));
+
+        // Act
+        service.getEmployees(Role.MANAGER);
+
+        // Assert
+        assertEquals(List.of(FRONTEND), mads.getCompetences());
+        assertEquals(List.of(), lea.getCompetences());
+        verify(competenceRepository, times(1)).findByUserIds(any());
+    }
+
+    /**
+     * A new employee with ticked competences → saved, then given the competences.
+     */
+    @Test
+    void createEmployee_withCompetences_savesThem() {
+        // Arrange: the e-mail is free before saving, and the new user has id 7 after
+        givenCompetenceList();
+        User saved = new User(7, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, "hash", Role.EMPLOYEE);
+        when(repository.findByEmail(NEW_EMPLOYEE_EMAIL)).thenReturn(Optional.empty(), Optional.of(saved));
+
+        // Act
+        service.createEmployee(Role.MANAGER, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, VALID_PASSWORD, List.of(TEST.getId()));
+
+        // Assert
+        verify(repository).save(eq(NEW_EMPLOYEE_NAME), eq(NEW_EMPLOYEE_EMAIL), anyString(), eq(Role.EMPLOYEE));
+        verify(competenceRepository).replaceForUser(7, List.of(TEST.getId()));
+    }
+
+    /**
+     * A ticked competence that isn't in the list → rejected before the employee is saved.
+     */
+    @Test
+    void createEmployee_competenceNotInList_throwsAndSavesNothing() {
+        // Arrange
+        givenCompetenceList();
+
+        // Act + Assert
+        InvalidInputException e = assertThrows(InvalidInputException.class,
+                () -> service.createEmployee(Role.MANAGER, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, VALID_PASSWORD, List.of(999)));
+        assertEquals(UserService.COMPETENCE_NOT_IN_LIST, e.getMessage());
+        verify(repository, never()).save(anyString(), anyString(), anyString(), any());
     }
 }
