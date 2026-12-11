@@ -166,21 +166,23 @@
                         <a class="btn btn--small" th:href="@{/employees}" aria-label="Luk panel">✕</a>
                     </div>
 
-                    <!-- US7: the update endpoint doesn't exist yet, so "Gem" is disabled. Remove disabled when it does.
-                         It saves the name, e-mail and the ticked competences (competenceIds) in one go:
-                         the endpoint calls userService.setCompetences(role, id, form.getCompetenceIds()) in the same transaction -->
+                    <!-- US18: "Gem" saves the name, e-mail and the ticked competences (competenceIds) in one go.
+                         After invalid input the panel is shown again with the error and what was typed (employeeForm),
+                         like the create panel; otherwise the fields show the saved values (selected) -->
                     <form class="form" method="post" th:action="@{/employees/{id}/update(id=${selected.id})}">
+                        <th:block th:if="${error}"><p th:replace="~{fragments/layout :: error(${error})}"></p></th:block>
+
                         <div class="panel__group">
                             <h3 class="panel__group-title">Stamdata</h3>
                             <div class="form__field">
                                 <label class="form__label" for="edit-name">Navn</label>
                                 <input class="form__input" id="edit-name" type="text" name="name"
-                                       th:value="${selected.name}" required maxlength="100">
+                                       th:value="${employeeForm != null ? employeeForm.name : selected.name}" required maxlength="100">
                             </div>
                             <div class="form__field">
                                 <label class="form__label" for="edit-email">E-mail</label>
                                 <input class="form__input" id="edit-email" type="email" name="email"
-                                       th:value="${selected.email}" required maxlength="255">
+                                       th:value="${employeeForm != null ? employeeForm.email : selected.email}" required maxlength="255">
                             </div>
                             <!-- Shown, not editable: new managers are only added in the backend (decision, US5) -->
                             <p class="panel__fact"><span class="form__label">Rolle</span>
@@ -189,7 +191,7 @@
 
                         <!-- US14: the employee's competences are ticked. Only employees have competences -->
                         <th:block th:if="${selected.role.name() == 'EMPLOYEE'}">
-                            <th:block th:replace="~{employees/panel-fields :: competences('edit', ${selected.competences.![id]})}"></th:block>
+                            <th:block th:replace="~{employees/panel-fields :: competences('edit', ${employeeForm != null ? employeeForm.competenceIds : selected.competences.![id]})}"></th:block>
                         </th:block>
 
                         <div class="panel__group" th:if="${selected.role.name() == 'EMPLOYEE'}">
@@ -204,7 +206,7 @@
                                th:href="@{/employees(delete=${selected.id})}">Slet medarbejder</a>
                             <span class="panel__buttons">
                                 <a class="btn" th:href="@{/employees}">Annuller</a>
-                                <button class="btn btn--primary" type="submit" disabled title="Kommer med US7">Gem</button>
+                                <button class="btn btn--primary" type="submit">Gem</button>
                             </span>
                         </div>
                     </form>
