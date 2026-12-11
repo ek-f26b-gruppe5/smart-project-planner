@@ -756,6 +756,81 @@ class UserServiceTest {
         verifyNoInteractions(competenceRepository);
     }
 
+    // ---------- deleteEmployee (US19) ----------
+
+    /**
+     * A manager deletes an employee → the employee is deleted (AC2).
+     */
+    @Test
+    void deleteEmployee_employee_isDeleted() {
+        // Arrange
+        givenEmployeeExists();
+
+        // Act
+        service.deleteEmployee(Role.MANAGER, MANAGER_ID, EMPLOYEE_ID);
+
+        // Assert
+        verify(repository).deleteById(EMPLOYEE_ID);
+    }
+
+    /**
+     * The manager tries to delete themselves (e.g. by a hand-made POST) → rejected, nothing is deleted (AC5).
+     */
+    @Test
+    void deleteEmployee_self_throwsAndDeletesNothing() {
+        // Arrange
+        when(repository.findSummaryById(MANAGER_ID))
+                .thenReturn(Optional.of(new EmployeeSummary(MANAGER_ID, MANAGER_NAME, MANAGER_EMAIL, Role.MANAGER)));
+
+        // Act + Assert
+        InvalidInputException e = assertThrows(InvalidInputException.class,
+                () -> service.deleteEmployee(Role.MANAGER, MANAGER_ID, MANAGER_ID));
+        assertEquals(UserService.CANNOT_DELETE_SELF, e.getMessage());
+        verify(repository, never()).deleteById(anyInt());
+    }
+
+    /**
+     * Another project manager → rejected with an explaining message, nothing is deleted (AC6).
+     */
+    @Test
+    void deleteEmployee_otherManager_throwsAndDeletesNothing() {
+        // Arrange: someone else is logged in, so it's not the self-check that stops it
+        int otherManagerId = 50;
+        when(repository.findSummaryById(MANAGER_ID))
+                .thenReturn(Optional.of(new EmployeeSummary(MANAGER_ID, MANAGER_NAME, MANAGER_EMAIL, Role.MANAGER)));
+
+        // Act + Assert
+        InvalidInputException e = assertThrows(InvalidInputException.class,
+                () -> service.deleteEmployee(Role.MANAGER, otherManagerId, MANAGER_ID));
+        assertEquals(UserService.CANNOT_DELETE_MANAGER, e.getMessage());
+        verify(repository, never()).deleteById(anyInt());
+    }
+
+    /**
+     * An employee tries to delete a user → ForbiddenException, nothing is looked up or deleted (AC7).
+     */
+    @Test
+    void deleteEmployee_employeeRole_throwsForbiddenAndDeletesNothing() {
+        // Act + Assert
+        assertThrows(ForbiddenException.class,
+                () -> service.deleteEmployee(Role.EMPLOYEE, EMPLOYEE_ID, EMPLOYEE_ID));
+        verifyNoInteractions(repository);
+    }
+
+    /**
+     * A user that doesn't exist → NotFoundException, nothing is deleted (AC8).
+     */
+    @Test
+    void deleteEmployee_unknownUser_throwsNotFound() {
+        // Arrange
+        when(repository.findSummaryById(UNKNOWN_USER_ID)).thenReturn(Optional.empty());
+
+        // Act + Assert
+        assertThrows(NotFoundException.class,
+                () -> service.deleteEmployee(Role.MANAGER, MANAGER_ID, UNKNOWN_USER_ID));
+        verify(repository, never()).deleteById(anyInt());
+    }
+
     // ---------- competences on the employees and on create ----------
 
     /**

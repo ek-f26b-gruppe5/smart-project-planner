@@ -8,7 +8,7 @@
   Real data: the users (name, initials, e-mail, role), the counts in the subtitle, "(dig)" on your own row,
   the create panel (?new=true, and again after invalid input), the edit panel's name, e-mail and role (?edit=<id>),
   the name in the delete dialog (?delete=<id>), and competences (US14): in the list, ticked when creating,
-  and ticked in the edit panel, where "Gem" will save them with the name and e-mail (US7 for employees).
+  and ticked in the edit panel, where "Gem" saves them with the name and e-mail (US18).
 
   PLACEHOLDER DATA: what needs US13 (assignments) is still static. Every
   placeholder sits between
@@ -45,6 +45,8 @@
             </div>
 
             <th:block th:if="${flash}"><p th:replace="~{fragments/layout :: flash(${flash})}"></p></th:block>
+            <!-- An error with no panel open, e.g. why a delete was refused (US19). With a panel open, the panel shows it -->
+            <th:block th:if="${error != null and creating == null and selected == null}"><p th:replace="~{fragments/layout :: error(${error})}"></p></th:block>
 
             <!-- With a panel open (?new=true or ?edit=<id>), the table gets it next to it. Creating wins if both are asked for -->
             <div th:with="panelOpen=${creating != null or selected != null}"
@@ -103,10 +105,10 @@
                             <td class="table__cell">
                                 <span class="table__actions">
                                     <a class="btn btn--small" th:href="@{/employees(edit=${e.id})}">Rediger</a>
-                                    <a class="btn btn--small btn--danger" th:unless="${isMe}"
+                                    <!-- US19: only employees can be deleted, so managers (you included) get no button.
+                                         The service refuses it too, if someone posts by hand -->
+                                    <a class="btn btn--small btn--danger" th:if="${isEmployee}"
                                        th:href="@{/employees(delete=${e.id})}">Slet</a>
-                                    <button class="btn btn--small btn--danger" type="button" th:if="${isMe}" disabled
-                                            title="Du kan ikke slette dig selv">Slet</button>
                                 </span>
                             </td>
                         </tr>
@@ -202,7 +204,7 @@
                         </div>
 
                         <div class="form__actions panel__actions">
-                            <a class="btn btn--danger" th:unless="${selected.id == session.userId}"
+                            <a class="btn btn--danger" th:if="${selected.role.name() == 'EMPLOYEE'}"
                                th:href="@{/employees(delete=${selected.id})}">Slet medarbejder</a>
                             <span class="panel__buttons">
                                 <a class="btn" th:href="@{/employees}">Annuller</a>
@@ -226,8 +228,8 @@
                         manglende medarbejder. Det kan ikke fortrydes.</p>
                     <div class="dialog__actions">
                         <a class="btn" th:href="@{/employees}">Annuller</a>
-                        <!-- US8: the delete endpoint doesn't exist yet. Remove disabled when it does -->
-                        <button class="btn btn--primary" type="submit" disabled title="Kommer med US8"
+                        <!-- US19: posts to /employees/{id}/delete -->
+                        <button class="btn btn--primary" type="submit"
                                 th:text="|Slet ${toDelete.name}|">Slet Carla</button>
                     </div>
                 </form>
