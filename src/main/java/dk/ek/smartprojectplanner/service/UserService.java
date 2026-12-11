@@ -264,23 +264,34 @@ public class UserService {
      * Sets an employee's competences: the ticked ones replace the ones the employee had.
      * Only managers may do this, and only employees have competences. Runs in one transaction,
      * so the old competences are never removed without the new ones being saved.
+     * <p>
+     *     A manager has no competences, so nothing ticked (null or empty) is accepted and does
+     *     nothing. That lets the employee update call this for every user: the edit panel sends
+     *     no competences for a manager.
+     * </p>
      *
      * @param role          the logged-in user's role; checked first
      * @param userId        the employee, from the URL
      * @param competenceIds the ticked competences' ids; null or empty removes all
      * @throws ForbiddenException    if the role isn't MANAGER; nothing is checked or saved
      * @throws NotFoundException     if no user has that id; nothing is saved
-     * @throws InvalidInputException if the user is a manager, or an id isn't in the list; nothing is saved
+     * @throws InvalidInputException if a manager is given competences, or an id isn't in the list; nothing is saved
      */
     @Transactional
     public void setCompetences(Role role, int userId, List<Integer> competenceIds) {
         // 0. Only managers may change competences. Checked first, so nothing else happens if not
         requireManager(role);
 
-        // 1. the user must exist and be an employee (managers have no competences)
+        // 1. the user must exist
         EmployeeSummary user = userRepository.findSummaryById(userId)
                 .orElseThrow(() -> new NotFoundException(EMPLOYEE_NOT_FOUND));
+
+        // Managers have no competences: nothing ticked is fine and changes nothing,
+        // but giving a manager competences is rejected
         if (user.getRole() != Role.EMPLOYEE) {
+            if (competenceIds == null || competenceIds.isEmpty()) {
+                return;
+            }
             throw new InvalidInputException(NOT_AN_EMPLOYEE);
         }
 

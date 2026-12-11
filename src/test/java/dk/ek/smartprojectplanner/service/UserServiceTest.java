@@ -574,6 +574,23 @@ class UserServiceTest {
     }
 
     /**
+     * A manager with nothing ticked (what the edit panel sends for a manager) → accepted, and nothing is saved.
+     */
+    @ParameterizedTest
+    @NullAndEmptySource
+    void setCompetences_managerUserWithNoIds_doesNothing(List<Integer> noIds) {
+        // Arrange
+        when(repository.findSummaryById(MANAGER_ID))
+                .thenReturn(Optional.of(new EmployeeSummary(MANAGER_ID, MANAGER_NAME, MANAGER_EMAIL, Role.MANAGER)));
+
+        // Act
+        assertDoesNotThrow(() -> service.setCompetences(Role.MANAGER, MANAGER_ID, noIds));
+
+        // Assert
+        verifyNoInteractions(competenceRepository);
+    }
+
+    /**
      * An id that isn't in the list → rejected with a message instead of a database error; nothing is saved.
      */
     @Test
