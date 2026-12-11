@@ -1,3 +1,5 @@
+DROP TABLE IF EXISTS employee_competence;
+DROP TABLE IF EXISTS competence;
 DROP TABLE IF EXISTS task_user;
 DROP TABLE IF EXISTS task;
 DROP TABLE IF EXISTS sub_project;
@@ -101,3 +103,36 @@ CREATE TABLE task_user (
 -- Mads (employee) is assigned to task 1; task 2 has no assignees
 INSERT INTO task_user (task_id, user_id) VALUES
     (1, 2);
+
+-- The shared list of competences (US14), the same as in schema.sql
+CREATE TABLE competence (
+                            id   INT AUTO_INCREMENT PRIMARY KEY,
+                            name VARCHAR(100) NOT NULL,
+                            CONSTRAINT uq_competence_name UNIQUE (name)
+);
+
+INSERT INTO competence (id, name) VALUES
+                                      (1, 'Projektledelse'),
+                                      (2, 'UX-design'),
+                                      (3, 'Frontend'),
+                                      (4, 'Integration'),
+                                      (5, 'Test');
+
+ALTER TABLE competence ALTER COLUMN id RESTART WITH 100;
+
+-- Which employees have which competences (US14)
+CREATE TABLE employee_competence (
+                                     user_id       INT NOT NULL,
+                                     competence_id INT NOT NULL,
+                                     CONSTRAINT pk_employee_competence
+                                         PRIMARY KEY (user_id, competence_id),
+                                     CONSTRAINT fk_employee_competence_user
+                                         FOREIGN KEY (user_id) REFERENCES app_user (id) ON DELETE CASCADE,
+                                     CONSTRAINT fk_employee_competence_competence
+                                         FOREIGN KEY (competence_id) REFERENCES competence (id) ON DELETE CASCADE
+);
+
+-- Mads (employee) has Frontend and Test; Lea (manager) has none
+INSERT INTO employee_competence (user_id, competence_id) VALUES
+                                                             (2, 3),
+                                                             (2, 5);

@@ -34,3 +34,26 @@ INSERT IGNORE INTO task_user (task_id, user_id) VALUES
     (102, 2),
     (102, 101),
     (104, 101);
+
+-- US14: the employees from the case (Alpha Solutions, iteration 2), with the competences from the report's figure.
+-- Same password as the users above. Ids from 102, after Anna and Bo
+INSERT IGNORE INTO app_user (id, name, email, password_hash, role) VALUES
+    (102, 'Henrik', 'henrik@spp.dk', '$2a$10$LPFX4.jRD2abJ5JC32lbjOi0DDp0lVfaModAeJah9oA0fdE3tT2jC', 'EMPLOYEE'),
+    (103, 'Line',   'line@spp.dk',   '$2a$10$LPFX4.jRD2abJ5JC32lbjOi0DDp0lVfaModAeJah9oA0fdE3tT2jC', 'EMPLOYEE'),
+    (104, 'Tobias', 'tobias@spp.dk', '$2a$10$LPFX4.jRD2abJ5JC32lbjOi0DDp0lVfaModAeJah9oA0fdE3tT2jC', 'EMPLOYEE'),
+    (105, 'Sara',   'sara@spp.dk',   '$2a$10$LPFX4.jRD2abJ5JC32lbjOi0DDp0lVfaModAeJah9oA0fdE3tT2jC', 'EMPLOYEE'),
+    (106, 'Malik',  'malik@spp.dk',  '$2a$10$LPFX4.jRD2abJ5JC32lbjOi0DDp0lVfaModAeJah9oA0fdE3tT2jC', 'EMPLOYEE');
+
+-- Competence ids: 1 Projektledelse, 2 UX-design, 3 Frontend, 4 Integration, 5 Test (seeded in schema.sql).
+-- Employee, Anna and Bo get one each, so every demo employee shows something
+INSERT IGNORE INTO employee_competence (user_id, competence_id) VALUES
+    (102, 1),
+    (103, 2),
+    (103, 3),
+    (104, 3),
+    (104, 5),
+    (105, 4),
+    (106, 5),
+    (2, 3),
+    (100, 2),
+    (101, 4);

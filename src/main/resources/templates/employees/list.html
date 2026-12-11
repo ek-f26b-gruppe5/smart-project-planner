@@ -7,9 +7,10 @@
 
   Real data: the users (name, initials, e-mail, role), the counts in the subtitle, "(dig)" on your own row,
   the create panel (?new=true, and again after invalid input), the edit panel's name, e-mail and role (?edit=<id>),
-  and the name in the delete dialog (?delete=<id>).
+  the name in the delete dialog (?delete=<id>), and competences (US14): in the list, ticked when creating,
+  and ticked in the edit panel, where "Gem" will save them with the name and e-mail (US7 for employees).
 
-  PLACEHOLDER DATA: what needs US13 (assignments) or US14 (competences) is still static. Every
+  PLACEHOLDER DATA: what needs US13 (assignments) is still static. Every
   placeholder sits between
       <!- - PLACEHOLDER: what · Connect: how - -> ... <!- - /PLACEHOLDER - ->
   Search for "PLACEHOLDER" to find them all. When the data exists, replace the block with the
@@ -74,10 +75,11 @@
                                 </span>
                             </td>
                             <td class="table__cell">
-                                <!-- PLACEHOLDER: competences (US14) · Connect: <span class="competence" th:each="c : ${e.competences}" th:text="${c.name}"> -->
-                                <span class="tags" th:if="${isEmployee}"><span class="competence">Kompetence</span></span>
-                                <!-- /PLACEHOLDER -->
-                                <span class="text-muted" th:unless="${isEmployee}">–</span>
+                                <!-- US14: the employee's competences; a dash for managers and employees without any -->
+                                <span class="tags" th:if="${isEmployee and !e.competences.isEmpty()}">
+                                    <span class="competence" th:each="c : ${e.competences}" th:text="${c.name}">Frontend</span>
+                                </span>
+                                <span class="text-muted" th:unless="${isEmployee and !e.competences.isEmpty()}">–</span>
                             </td>
                             <td class="table__cell table__col--secondary text-muted" th:text="${e.email}">carla@spp.dk</td>
                             <td class="table__cell table__col--secondary" th:text="${e.role.label}">Medarbejder</td>
@@ -145,7 +147,8 @@
                             <p class="panel__fact"><span class="form__label">Rolle</span> <span>Medarbejder</span></p>
                         </div>
 
-                        <th:block th:replace="~{employees/panel-fields :: competences('create')}"></th:block>
+                        <!-- The ticked boxes are kept if the input is invalid -->
+                        <th:block th:replace="~{employees/panel-fields :: competences('create', ${employeeForm.competenceIds})}"></th:block>
 
                         <div class="form__actions panel__actions">
                             <span class="panel__buttons">
@@ -163,7 +166,9 @@
                         <a class="btn btn--small" th:href="@{/employees}" aria-label="Luk panel">✕</a>
                     </div>
 
-                    <!-- US7: the update endpoint doesn't exist yet, so "Gem" is disabled. Remove disabled when it does -->
+                    <!-- US7: the update endpoint doesn't exist yet, so "Gem" is disabled. Remove disabled when it does.
+                         It saves the name, e-mail and the ticked competences (competenceIds) in one go:
+                         the endpoint calls userService.setCompetences(role, id, form.getCompetenceIds()) in the same transaction -->
                     <form class="form" method="post" th:action="@{/employees/{id}/update(id=${selected.id})}">
                         <div class="panel__group">
                             <h3 class="panel__group-title">Stamdata</h3>
@@ -182,8 +187,9 @@
                                 <span th:text="${selected.role.label}">Medarbejder</span></p>
                         </div>
 
+                        <!-- US14: the employee's competences are ticked. Only employees have competences -->
                         <th:block th:if="${selected.role.name() == 'EMPLOYEE'}">
-                            <th:block th:replace="~{employees/panel-fields :: competences('edit')}"></th:block>
+                            <th:block th:replace="~{employees/panel-fields :: competences('edit', ${selected.competences.![id]})}"></th:block>
                         </th:block>
 
                         <div class="panel__group" th:if="${selected.role.name() == 'EMPLOYEE'}">
