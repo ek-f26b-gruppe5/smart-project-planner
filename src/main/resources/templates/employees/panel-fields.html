@@ -5,25 +5,21 @@
 <!--
   Parts shared by the create and the edit panel on the Medarbejdere page (employees/list.html).
   A panel writes:
-      <th:block th:replace="~{employees/panel-fields :: competences('create')}"></th:block>
+      <th:block th:replace="~{employees/panel-fields :: competences('create', ${employeeForm.competenceIds})}"></th:block>
 -->
 
-<!-- Kompetencer: idPrefix ('create' or 'edit') keeps the ids unique if both panels are on the page -->
-<div th:fragment="competences(idPrefix)" class="panel__group" role="group"
+<!-- Kompetencer (US14): a checkbox per competence in the shared list ("competences" in the model).
+     idPrefix ('create' or 'edit') keeps the ids unique if both panels are on the page;
+     checkedIds are the ids to tick: what was ticked before an error, or the employee's competences -->
+<div th:fragment="competences(idPrefix, checkedIds)" class="panel__group" role="group"
      th:aria-labelledby="|${idPrefix}-competences-title|">
     <h3 class="panel__group-title" th:id="|${idPrefix}-competences-title|">Kompetencer</h3>
-    <!-- PLACEHOLDER: competences (US14) · Connect: add a parameter with the ticked ids, then
-         th:each="c : ${competences}", checkbox name="competenceIds" th:value="${c.id}" th:checked="${#lists.contains(checkedIds, c.id)}".
-         The create panel's EmployeeForm gets a competenceIds field; until then the server ignores these boxes -->
-    <label class="check"><input type="checkbox" name="competenceIds" value="1">
-        <span class="competence">Anlæg</span></label>
-    <label class="check"><input type="checkbox" name="competenceIds" value="2">
-        <span class="competence">Murer</span></label>
-    <label class="check"><input type="checkbox" name="competenceIds" value="3">
-        <span class="competence">Elektriker</span></label>
-    <!-- /PLACEHOLDER -->
-    <p class="form__hint">Afgør hvilke delopgaver medarbejderen kan tildeles. Fjernes en kompetence,
-        medarbejderen er tildelt på, får delopgaven en advarsel.</p>
+    <p class="text-muted" th:if="${competences == null or competences.isEmpty()}">Der er ingen kompetencer i listen.</p>
+    <label class="check" th:each="c : ${competences}">
+        <input type="checkbox" name="competenceIds" th:value="${c.id}" th:checked="${checkedIds != null and #lists.contains(checkedIds, c.id)}">
+        <span class="competence" th:text="${c.name}">Frontend</span>
+    </label>
+    <p class="form__hint">Vælges fra den fælles liste. Afgør hvilke opgaver medarbejderen kan løse.</p>
 </div>
 
 </body>

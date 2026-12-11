@@ -44,6 +44,7 @@ public class UserController {
 
     // Model attribute names the employee list template reads
     static final String EMPLOYEES = "employees";
+    static final String COMPETENCES = "competences";   // the shared list, for the checkboxes (US14)
     static final String SELECTED = "selected";
     static final String TO_DELETE = "toDelete";
     static final String CREATING = "creating";
@@ -73,7 +74,7 @@ public class UserController {
      * <p>
      *     {@code ?new=true} also opens the panel in create mode, {@code ?edit=<id>} the edit panel
      *     for that user, and {@code ?delete=<id>} the delete dialog. An unknown id gives the 404 page. The columns that need
-     *     US13 and US14 are still placeholders in the template (search for "PLACEHOLDER").
+     *     US13 are still placeholders in the template (search for "PLACEHOLDER").
      * </p>
      *
      * @param userRole the logged-in user's role from the session, or null if there is none
@@ -162,7 +163,9 @@ public class UserController {
      */
     private void addListModel(Model model, Role userRole) {
         model.addAttribute(EMPLOYEES, userService.getEmployees(userRole));
+        model.addAttribute(COMPETENCES, userService.getCompetenceList(userRole));
     }
+
 
 
     /**

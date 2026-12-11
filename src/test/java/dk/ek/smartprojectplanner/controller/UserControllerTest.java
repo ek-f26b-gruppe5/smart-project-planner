@@ -4,6 +4,7 @@ import dk.ek.smartprojectplanner.exception.ForbiddenException;
 import dk.ek.smartprojectplanner.exception.InvalidInputException;
 import dk.ek.smartprojectplanner.exception.InvalidLoginException;
 import dk.ek.smartprojectplanner.exception.NotFoundException;
+import dk.ek.smartprojectplanner.model.Competence;
 import dk.ek.smartprojectplanner.model.EmployeeSummary;
 import dk.ek.smartprojectplanner.model.Role;
 import dk.ek.smartprojectplanner.model.User;
@@ -434,4 +435,72 @@ class UserControllerTest {
      * session: after a correct login, "userName" is stored in the session too
      * rendering: the error message is actually shown in the HTML (content().string(containsString(...)))
      */
+
+    // =====================================================================
+    // US14: competences on the Medarbejdere page
+    // =====================================================================
+
+    private static final Competence FRONTEND = new Competence(3, "Frontend");
+    private static final Competence TEST = new Competence(5, "Test");
+
+    /** Mads with Frontend, as a new object so tests don't change the shared EMPLOYEE_SUMMARY. */
+    private EmployeeSummary madsWithFrontend() {
+        EmployeeSummary mads = new EmployeeSummary(EMPLOYEE_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, Role.EMPLOYEE);
+        mads.setCompetences(List.of(FRONTEND));
+        return mads;
+    }
+
+    /**
+     * The list → each employee's competences as tags; a manager gets a dash.
+     */
+    @Test
+    void listEmployees_employeeWithCompetence_showsItAsTag() throws Exception {
+        // Arrange
+        when(userService.getEmployees(Role.MANAGER)).thenReturn(List.of(madsWithFrontend(), MANAGER_SUMMARY));
+
+        // Act
+        mockMvc.perform(get(UserController.LIST_EMPLOYEES_PATH)
+                        .sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER))
+                // Assert
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("<span class=\"competence\">Frontend</span>")));
+    }
+
+    /**
+     * The create panel → a checkbox for every competence in the shared list.
+     */
+    @Test
+    void listEmployees_newParam_showsCompetenceCheckboxes() throws Exception {
+        // Arrange
+        when(userService.getCompetenceList(Role.MANAGER)).thenReturn(List.of(FRONTEND, TEST));
+
+        // Act
+        mockMvc.perform(get(UserController.LIST_EMPLOYEES_PATH).param("new", "true")
+                        .sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER))
+                // Assert
+                .andExpect(status().isOk())
+                .andExpect(model().attribute(UserController.COMPETENCES, List.of(FRONTEND, TEST)))
+                .andExpect(content().string(containsString("name=\"competenceIds\" value=\"3\"")))
+                .andExpect(content().string(containsString("name=\"competenceIds\" value=\"5\"")));
+    }
+
+    /**
+     * The edit panel → the employee's competences are ticked, the others aren't, inside the panel's one form,
+     * so "Gem" will save them with the name and e-mail.
+     */
+    @Test
+    void listEmployees_editParam_ticksTheEmployeesCompetences() throws Exception {
+        // Arrange
+        when(userService.getCompetenceList(Role.MANAGER)).thenReturn(List.of(FRONTEND, TEST));
+        when(userService.getEmployee(Role.MANAGER, EMPLOYEE_ID)).thenReturn(madsWithFrontend());
+
+        // Act
+        mockMvc.perform(get(UserController.LIST_EMPLOYEES_PATH).param("edit", String.valueOf(EMPLOYEE_ID))
+                        .sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER))
+                // Assert
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("value=\"3\" checked=\"checked\"")))
+                .andExpect(content().string(not(containsString("value=\"5\" checked=\"checked\""))))
+                .andExpect(content().string(not(containsString("Gem kompetencer"))));
+    }
 }
