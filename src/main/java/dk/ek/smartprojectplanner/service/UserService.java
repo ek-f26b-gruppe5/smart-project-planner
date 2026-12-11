@@ -62,6 +62,9 @@ public class UserService {
     static final String COMPETENCE_NOT_IN_LIST = "Vælg kun kompetencer fra listen.";
     static final String NOT_AN_EMPLOYEE = "Kun medarbejdere kan have kompetencer.";
     static final String PASSWORD_TOO_SHORT = "Adgangskoden skal være mindst " + MIN_PASSWORD_LENGTH + " tegn.";
+    static final String CANNOT_DELETE_SELF = "Du kan ikke slette dig selv.";
+    static final String CANNOT_DELETE_MANAGER =
+            "Projektledere kan ikke slettes, fordi de kan være ansvarlige for projekter.";
 
 
     // Constructor injection: Spring sees that this class needs a UserRepository
@@ -238,6 +241,45 @@ public class UserService {
         // 5. US14: the competences, in the same transaction. A manager sends none, which is accepted
         setCompetences(editorRole, id, competenceIds);
         log.info("Employee {} updated", id);
+    }
+
+    /**
+     * Deletes an employee (US19). Only a manager may do this.
+     * <p>
+     *     A manager can't delete themselves, and project managers can't be deleted at all:
+     *     a project points to its manager without ON DELETE CASCADE, so the database would refuse,
+     *     and someone would have to take over the projects first. That is out of scope for now.
+     *     The employee's task assignments and competences are removed by the database; the tasks stay.
+     * </p>
+     *
+     * @param role          the logged-in user's role; checked first
+     * @param currentUserId the logged-in user's id from the session; may be null
+     * @param id            the user to delete, from the URL
+     * @throws ForbiddenException    if the role isn't MANAGER; nothing is checked or deleted
+     * @throws NotFoundException     if no user has that id; nothing is deleted
+     * @throws InvalidInputException if it's the logged-in user, or a manager; nothing is deleted
+     */
+    public void deleteEmployee(Role role, Integer currentUserId, int id) {
+        // 0. Only managers may delete users. Checked first, so nothing else happens if not
+        requireManager(role);
+
+        // 1. The user must exist
+        EmployeeSummary user = userRepository.findSummaryById(id)
+                .orElseThrow(() -> new NotFoundException(EMPLOYEE_NOT_FOUND));
+
+        // 2. Not yourself. Checked here too, not only hidden in the page, so a hand-made POST is refused
+        if (currentUserId != null && currentUserId == id) {
+            throw new InvalidInputException(CANNOT_DELETE_SELF);
+        }
+
+        // 3. Only employees can be deleted (see the JavaDoc)
+        if (user.getRole() != Role.EMPLOYEE) {
+            throw new InvalidInputException(CANNOT_DELETE_MANAGER);
+        }
+
+        // 4. Delete. One DELETE statement, so it needs no @Transactional: it either happens or it doesn't
+        userRepository.deleteById(id);
+        log.info("Employee {} deleted", id);
     }
 
     /**

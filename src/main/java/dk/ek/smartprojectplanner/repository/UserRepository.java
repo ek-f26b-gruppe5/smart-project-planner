@@ -24,6 +24,8 @@ public class UserRepository {
             "SELECT id, name, email, role FROM app_user WHERE id = ?";
     private static final String UPDATE_NAME_AND_EMAIL =
             "UPDATE app_user SET name = ?, email = ? WHERE id = ?";
+    private static final String DELETE_BY_ID =
+            "DELETE FROM app_user WHERE id = ?";
     private static final String SELECT_EMPLOYEE_SUMMARIES =
             "SELECT id, name, email, role FROM app_user WHERE role = 'EMPLOYEE' ORDER BY name";
 
@@ -83,6 +85,17 @@ public class UserRepository {
      */
     public void updateNameAndEmail(int id, String name, String email) {
         jdbcTemplate.update(UPDATE_NAME_AND_EMAIL, name, email, id);
+    }
+
+    /**
+     * Deletes a user. The database removes the user's task assignments and competences
+     * by itself (ON DELETE CASCADE on task_user and employee_competence); the tasks stay.
+     *
+     * @param id the user to delete
+     * @throws org.springframework.dao.DataIntegrityViolationException if the user is still a project's manager
+     */
+    public void deleteById(int id) {
+        jdbcTemplate.update(DELETE_BY_ID, id);
     }
 
     /**

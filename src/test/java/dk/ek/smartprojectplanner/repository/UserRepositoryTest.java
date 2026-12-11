@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.jdbc.Sql;
 
@@ -26,6 +27,9 @@ class UserRepositoryTest {
 
     @Autowired
     private UserRepository userRepository;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;   // to check task_user and task directly after a delete
 
     // ---------- findByEmail ----------
 
@@ -157,6 +161,35 @@ class UserRepositoryTest {
         // Act + Assert
         assertThrows(DataIntegrityViolationException.class,
                 () -> userRepository.updateNameAndEmail(EMPLOYEE_ID, EMPLOYEE_NAME, MANAGER_EMAIL));
+    }
+
+    // ---------- deleteById (US19) ----------
+
+    /**
+     * Deleting Mads, who is assigned to task 1 in h2init.sql → Mads and the assignment are gone,
+     * but the task itself is still there (AC4, ON DELETE CASCADE on task_user).
+     */
+    @Test
+    void deleteById_assignedEmployee_removesUserAndAssignmentButKeepsTask() {
+        // Act
+        userRepository.deleteById(EMPLOYEE_ID);
+
+        // Assert
+        assertTrue(userRepository.findSummaryById(EMPLOYEE_ID).isEmpty());
+        assertEquals(0, jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM task_user WHERE user_id = ?", Integer.class, EMPLOYEE_ID));
+        assertEquals(1, jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM task WHERE id = 1", Integer.class));
+    }
+
+    /**
+     * A manager who is a project's manager → the database refuses (no cascade on project.manager_id).
+     * This is why the service never tries to delete managers.
+     */
+    @Test
+    void deleteById_projectManager_throwsDataIntegrityViolation() {
+        // Act + Assert
+        assertThrows(DataIntegrityViolationException.class, () -> userRepository.deleteById(MANAGER_ID));
     }
 
     /**
