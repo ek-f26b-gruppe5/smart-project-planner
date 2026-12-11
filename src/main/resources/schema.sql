@@ -51,3 +51,28 @@ CREATE TABLE IF NOT EXISTS task_user (
     CONSTRAINT fk_task_user_task FOREIGN KEY (task_id) REFERENCES task (id) ON DELETE CASCADE,
     CONSTRAINT fk_task_user_user FOREIGN KEY (user_id) REFERENCES app_user (id) ON DELETE CASCADE
     );
+
+-- The shared list of competences (US14). It is fixed: new competences are added here, not in the app (decision log)
+CREATE TABLE IF NOT EXISTS competence (
+                                          id   INT AUTO_INCREMENT PRIMARY KEY,
+                                          name VARCHAR(100) NOT NULL,
+    CONSTRAINT uq_competence_name UNIQUE (name)
+    );
+
+-- Which employees have which competences (US14). An employee can have several, and a competence several employees
+CREATE TABLE IF NOT EXISTS employee_competence (
+                                                   user_id       INT NOT NULL,
+                                                   competence_id INT NOT NULL,
+                                                   CONSTRAINT pk_employee_competence            PRIMARY KEY (user_id, competence_id),
+    CONSTRAINT fk_employee_competence_user       FOREIGN KEY (user_id) REFERENCES app_user (id) ON DELETE CASCADE,
+    CONSTRAINT fk_employee_competence_competence FOREIGN KEY (competence_id) REFERENCES competence (id) ON DELETE CASCADE
+    );
+
+-- The list itself, from the case (Alpha Solutions, iteration 2). Fixed ids, so other data can refer to them.
+-- INSERT IGNORE skips rows that are already there, so the script can run again
+INSERT IGNORE INTO competence (id, name) VALUES
+    (1, 'Projektledelse'),
+    (2, 'UX-design'),
+    (3, 'Frontend'),
+    (4, 'Integration'),
+    (5, 'Test');
