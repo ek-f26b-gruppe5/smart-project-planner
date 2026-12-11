@@ -606,6 +606,156 @@ class UserServiceTest {
         verify(competenceRepository, never()).replaceForUser(anyInt(), any());
     }
 
+    // ---------- updateEmployee (US18) ----------
+
+    /**
+     * Valid input → name and e-mail are cleaned and saved, and the ticked competences replace the old ones.
+     */
+    @Test
+    void updateEmployee_validInput_savesCleanedValuesAndCompetences() {
+        // Arrange
+        givenEmployeeExists();
+        givenCompetenceList();
+        when(repository.findByEmail(NEW_EMPLOYEE_EMAIL)).thenReturn(Optional.empty());
+
+        // Act
+        service.updateEmployee(Role.MANAGER, EMPLOYEE_ID, "  " + NEW_EMPLOYEE_NAME + "  ",
+                " " + NEW_EMPLOYEE_EMAIL.toUpperCase() + " ", List.of(FRONTEND.getId()));
+
+        // Assert
+        verify(repository).updateNameAndEmail(EMPLOYEE_ID, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL);
+        verify(competenceRepository).replaceForUser(EMPLOYEE_ID, List.of(FRONTEND.getId()));
+    }
+
+    /**
+     * The employee keeps their own e-mail → not rejected as "in use" (AC5).
+     */
+    @Test
+    void updateEmployee_ownEmail_isNotTaken() {
+        // Arrange
+        givenEmployeeExists();
+        when(repository.findByEmail(EMPLOYEE_EMAIL))
+                .thenReturn(Optional.of(new User(EMPLOYEE_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, "hash", Role.EMPLOYEE)));
+
+        // Act
+        service.updateEmployee(Role.MANAGER, EMPLOYEE_ID, NEW_EMPLOYEE_NAME, EMPLOYEE_EMAIL, null);
+
+        // Assert
+        verify(repository).updateNameAndEmail(EMPLOYEE_ID, NEW_EMPLOYEE_NAME, EMPLOYEE_EMAIL);
+    }
+
+    /**
+     * Another user has the e-mail → rejected with the "in use" message, and nothing is saved (AC4).
+     */
+    @Test
+    void updateEmployee_emailOfAnotherUser_throwsTakenAndSavesNothing() {
+        // Arrange
+        givenEmployeeExists();
+        when(repository.findByEmail(MANAGER_EMAIL))
+                .thenReturn(Optional.of(new User(MANAGER_ID, MANAGER_NAME, MANAGER_EMAIL, "hash", Role.MANAGER)));
+
+        // Act + Assert
+        InvalidInputException e = assertThrows(InvalidInputException.class,
+                () -> service.updateEmployee(Role.MANAGER, EMPLOYEE_ID, EMPLOYEE_NAME, MANAGER_EMAIL, null));
+        assertEquals(UserService.EMAIL_TAKEN, e.getMessage());
+        verify(repository, never()).updateNameAndEmail(anyInt(), anyString(), anyString());
+        verifyNoInteractions(competenceRepository);
+    }
+
+    /**
+     * Two managers save the same e-mail at the same time → the UNIQUE rule's error becomes the "in use" message.
+     */
+    @Test
+    void updateEmployee_duplicateAtTheSameTime_throwsTaken() {
+        // Arrange
+        givenEmployeeExists();
+        when(repository.findByEmail(NEW_EMPLOYEE_EMAIL)).thenReturn(Optional.empty());
+        doThrow(new DataIntegrityViolationException("duplicate"))
+                .when(repository).updateNameAndEmail(EMPLOYEE_ID, EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL);
+
+        // Act + Assert
+        InvalidInputException e = assertThrows(InvalidInputException.class,
+                () -> service.updateEmployee(Role.MANAGER, EMPLOYEE_ID, EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, null));
+        assertEquals(UserService.EMAIL_TAKEN, e.getMessage());
+        verifyNoInteractions(competenceRepository);
+    }
+
+    /**
+     * Invalid input → the same messages as when an employee is created, and nothing is saved (AC3).
+     * The rules themselves are tested in detail under createEmployee; this shows the edit uses them.
+     */
+    @Test
+    void updateEmployee_blankName_throwsNameRequiredAndSavesNothing() {
+        // Arrange
+        givenEmployeeExists();
+
+        // Act + Assert
+        InvalidInputException e = assertThrows(InvalidInputException.class,
+                () -> service.updateEmployee(Role.MANAGER, EMPLOYEE_ID, "   ", EMPLOYEE_EMAIL, null));
+        assertEquals(UserService.NAME_REQUIRED, e.getMessage());
+        verify(repository, never()).updateNameAndEmail(anyInt(), anyString(), anyString());
+    }
+
+    /**
+     * An e-mail without a domain → the format message, and nothing is saved (AC3).
+     */
+    @Test
+    void updateEmployee_invalidEmail_throwsEmailInvalidAndSavesNothing() {
+        // Arrange
+        givenEmployeeExists();
+
+        // Act + Assert
+        InvalidInputException e = assertThrows(InvalidInputException.class,
+                () -> service.updateEmployee(Role.MANAGER, EMPLOYEE_ID, EMPLOYEE_NAME, "mads@", null));
+        assertEquals(UserService.EMAIL_INVALID, e.getMessage());
+        verify(repository, never()).updateNameAndEmail(anyInt(), anyString(), anyString());
+    }
+
+    /**
+     * An employee tries to edit a user → ForbiddenException, and nothing is looked up or saved (AC6).
+     */
+    @Test
+    void updateEmployee_employeeRole_throwsForbiddenAndSavesNothing() {
+        // Act + Assert
+        assertThrows(ForbiddenException.class,
+                () -> service.updateEmployee(Role.EMPLOYEE, EMPLOYEE_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, null));
+        verifyNoInteractions(repository, competenceRepository);
+    }
+
+    /**
+     * A user that doesn't exist → NotFoundException, and nothing is saved (AC7).
+     */
+    @Test
+    void updateEmployee_unknownUser_throwsNotFoundAndSavesNothing() {
+        // Arrange
+        when(repository.findSummaryById(UNKNOWN_USER_ID)).thenReturn(Optional.empty());
+
+        // Act + Assert
+        assertThrows(NotFoundException.class,
+                () -> service.updateEmployee(Role.MANAGER, UNKNOWN_USER_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, null));
+        verify(repository, never()).updateNameAndEmail(anyInt(), anyString(), anyString());
+    }
+
+    /**
+     * A manager is edited (the panel sends no competences) → name and e-mail are saved,
+     * and the competences are left alone.
+     */
+    @Test
+    void updateEmployee_manager_savesWithoutTouchingCompetences() {
+        // Arrange
+        when(repository.findSummaryById(MANAGER_ID))
+                .thenReturn(Optional.of(new EmployeeSummary(MANAGER_ID, MANAGER_NAME, MANAGER_EMAIL, Role.MANAGER)));
+        when(repository.findByEmail(MANAGER_EMAIL))
+                .thenReturn(Optional.of(new User(MANAGER_ID, MANAGER_NAME, MANAGER_EMAIL, "hash", Role.MANAGER)));
+
+        // Act
+        service.updateEmployee(Role.MANAGER, MANAGER_ID, "Lea Ny", MANAGER_EMAIL, null);
+
+        // Assert
+        verify(repository).updateNameAndEmail(MANAGER_ID, "Lea Ny", MANAGER_EMAIL);
+        verifyNoInteractions(competenceRepository);
+    }
+
     // ---------- competences on the employees and on create ----------
 
     /**

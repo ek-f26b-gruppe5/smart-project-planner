@@ -22,6 +22,8 @@ public class UserRepository {
             "SELECT id, name, email, role FROM app_user ORDER BY role, name";
     private static final String SELECT_SUMMARY_BY_ID =
             "SELECT id, name, email, role FROM app_user WHERE id = ?";
+    private static final String UPDATE_NAME_AND_EMAIL =
+            "UPDATE app_user SET name = ?, email = ? WHERE id = ?";
     private static final String SELECT_EMPLOYEE_SUMMARIES =
             "SELECT id, name, email, role FROM app_user WHERE role = 'EMPLOYEE' ORDER BY name";
 
@@ -69,6 +71,18 @@ public class UserRepository {
      */
     public void save(String name, String email, String passwordHash, Role role) {
         jdbcTemplate.update(INSERT_USER, name, email, passwordHash, role.name());
+    }
+
+    /**
+     * Changes a user's name and e-mail. The role and password are left as they are.
+     *
+     * @param id    the user to change
+     * @param name  the new name, already trimmed
+     * @param email the new e-mail, already trimmed and lower-cased
+     * @throws org.springframework.dao.DataIntegrityViolationException if another user has the e-mail (UNIQUE)
+     */
+    public void updateNameAndEmail(int id, String name, String email) {
+        jdbcTemplate.update(UPDATE_NAME_AND_EMAIL, name, email, id);
     }
 
     /**
