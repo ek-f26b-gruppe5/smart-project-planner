@@ -196,7 +196,8 @@ class UserControllerTest {
     }
 
     /**
-     * The manager's own row says "(dig)" and has no delete link; the employee's row has one.
+     * The manager's own row says "(dig)". Managers have no delete link (US19: only employees can be
+     * deleted, which also covers yourself); the employee's row has one.
      */
     @Test
     void listEmployees_ownRow_isMarkedAndCannotBeDeleted() throws Exception {
@@ -208,7 +209,7 @@ class UserControllerTest {
                         .sessionAttr("userId", MANAGER_ID)
                         .sessionAttr("userRole", Role.MANAGER))
                 .andExpect(content().string(containsString(MANAGER_NAME + " (dig)")))
-                .andExpect(content().string(containsString("Du kan ikke slette dig selv")))
+                .andExpect(content().string(not(containsString("Du kan ikke slette dig selv"))))
                 .andExpect(content().string(not(containsString("/employees?delete=" + MANAGER_ID + "\""))))
                 .andExpect(content().string(containsString("/employees?delete=" + EMPLOYEE_ID + "\"")));
     }
@@ -613,5 +614,129 @@ class UserControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("action=\"" + updatePath(EMPLOYEE_ID) + "\"")))
                 .andExpect(content().string(not(containsString("Kommer med US7"))));
+    }
+
+    // =====================================================================
+    // US19: deleting an employee
+    // =====================================================================
+
+    /** The address the delete dialog posts to, for one user. */
+    private static String deletePath(int id) {
+        return UserController.DELETE_EMPLOYEE_PATH.replace("{id}", String.valueOf(id));
+    }
+
+    /**
+     * A manager confirms the dialog → the service gets the role, the manager's own id and the id
+     * from the URL; then redirect to the list with a confirmation (AC2).
+     */
+    @Test
+    void deleteEmployee_confirmed_redirectsToListWithFlash() throws Exception {
+        // Act + Assert
+        mockMvc.perform(post(deletePath(EMPLOYEE_ID))
+                        .sessionAttr("userId", MANAGER_ID)
+                        .sessionAttr("userRole", Role.MANAGER))
+                .andExpect(redirectedUrl(UserController.LIST_EMPLOYEES_PATH))
+                .andExpect(flash().attribute(UserController.FLASH, UserController.EMPLOYEE_DELETED));
+        verify(userService).deleteEmployee(Role.MANAGER, MANAGER_ID, EMPLOYEE_ID);
+    }
+
+    /**
+     * The service refuses (here: deleting yourself by a hand-made POST) → back to the list
+     * with the reason as an error, and no confirmation (AC5, AC6).
+     */
+    @Test
+    void deleteEmployee_refused_redirectsToListWithError() throws Exception {
+        // Arrange
+        doThrow(new InvalidInputException("Du kan ikke slette dig selv."))
+                .when(userService).deleteEmployee(Role.MANAGER, MANAGER_ID, MANAGER_ID);
+
+        // Act + Assert
+        mockMvc.perform(post(deletePath(MANAGER_ID))
+                        .sessionAttr("userId", MANAGER_ID)
+                        .sessionAttr("userRole", Role.MANAGER))
+                .andExpect(redirectedUrl(UserController.LIST_EMPLOYEES_PATH))
+                .andExpect(flash().attribute(UserController.ERROR, "Du kan ikke slette dig selv."))
+                .andExpect(flash().attributeCount(1));
+    }
+
+    /**
+     * After a refused delete, the list page shows the reason (the error flash) with no panel open.
+     */
+    @Test
+    void listEmployees_errorFlash_isShownOnThePage() throws Exception {
+        // Act + Assert
+        mockMvc.perform(get(UserController.LIST_EMPLOYEES_PATH)
+                        .flashAttr(UserController.ERROR, "Projektledere kan ikke slettes.")
+                        .sessionAttr("userId", MANAGER_ID)
+                        .sessionAttr("userRole", Role.MANAGER))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Projektledere kan ikke slettes.")));
+    }
+
+    /**
+     * An employee posts the delete anyway → the 403 page (AC7).
+     */
+    @Test
+    void deleteEmployee_employee_shows403Page() throws Exception {
+        // Arrange
+        doThrow(new ForbiddenException("Du har ikke adgang til denne side."))
+                .when(userService).deleteEmployee(Role.EMPLOYEE, EMPLOYEE_ID, MANAGER_ID);
+
+        // Act + Assert
+        mockMvc.perform(post(deletePath(MANAGER_ID))
+                        .sessionAttr("userId", EMPLOYEE_ID)
+                        .sessionAttr("userRole", Role.EMPLOYEE))
+                .andExpect(status().isForbidden())
+                .andExpect(view().name("error/403"));
+    }
+
+    /**
+     * An id no user has → the 404 page (AC8).
+     */
+    @Test
+    void deleteEmployee_unknownUser_shows404Page() throws Exception {
+        // Arrange
+        doThrow(new NotFoundException("Medarbejderen findes ikke."))
+                .when(userService).deleteEmployee(Role.MANAGER, MANAGER_ID, UNKNOWN_USER_ID);
+
+        // Act + Assert
+        mockMvc.perform(post(deletePath(UNKNOWN_USER_ID))
+                        .sessionAttr("userId", MANAGER_ID)
+                        .sessionAttr("userRole", Role.MANAGER))
+                .andExpect(status().isNotFound())
+                .andExpect(view().name("error/404"));
+    }
+
+    /**
+     * The delete dialog → the button is enabled and posts to the delete address (AC1).
+     */
+    @Test
+    void listEmployees_deleteParam_dialogButtonIsEnabled() throws Exception {
+        // Arrange
+        when(userService.getEmployee(Role.MANAGER, EMPLOYEE_ID)).thenReturn(EMPLOYEE_SUMMARY);
+
+        // Act + Assert
+        mockMvc.perform(get(UserController.LIST_EMPLOYEES_PATH).param("delete", String.valueOf(EMPLOYEE_ID))
+                        .sessionAttr("userId", MANAGER_ID)
+                        .sessionAttr("userRole", Role.MANAGER))
+                .andExpect(content().string(containsString("action=\"" + deletePath(EMPLOYEE_ID) + "\"")))
+                .andExpect(content().string(not(containsString("Kommer med US8"))));
+    }
+
+    /**
+     * A manager's edit panel → no "Slet medarbejder" button; an employee's panel has one.
+     */
+    @Test
+    void listEmployees_editParam_managerPanelHasNoDeleteButton() throws Exception {
+        // Arrange
+        when(userService.getEmployee(Role.MANAGER, MANAGER_ID)).thenReturn(MANAGER_SUMMARY);
+
+        // Act + Assert
+        mockMvc.perform(get(UserController.LIST_EMPLOYEES_PATH).param("edit", String.valueOf(MANAGER_ID))
+                        .sessionAttr("userId", EMPLOYEE_ID)   // someone else, so it's the role that hides it
+                        .sessionAttr("userRole", Role.MANAGER))
+                .andExpect(status().isOk())
+                // the panel's delete link would point to the dialog for this manager
+                .andExpect(content().string(not(containsString("/employees?delete=" + MANAGER_ID + "\""))));
     }
 }

@@ -19,7 +19,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 
 /**
- * Handles logging in and out, and a manager creating and editing employees.
+ * Handles logging in and out, and a manager creating, editing and deleting employees.
  * A successful login stores the user's id, name and role in the session.
  * The rules (who may create users, validation, hashing and saving) live in
  * UserService, so this class only connects the web to the service.
@@ -32,6 +32,7 @@ public class UserController {
     static final String CREATE_EMPLOYEE_PATH = "/employees";
     static final String LIST_EMPLOYEES_PATH = "/employees";
     static final String UPDATE_EMPLOYEE_PATH = "/employees/{id}/update";
+    static final String DELETE_EMPLOYEE_PATH = "/employees/{id}/delete";
     // The list page with the create panel open. "new=true", not a bare "?new": a parameter
     // without a value arrives as null in MockMvc and "" in a browser, so it couldn't be read reliably
     static final String NEW_EMPLOYEE_PANEL = LIST_EMPLOYEES_PATH + "?new=true";
@@ -44,6 +45,7 @@ public class UserController {
 
     static final String EMPLOYEE_CREATED = "Medarbejderen er oprettet.";
     static final String EMPLOYEE_UPDATED = "Medarbejderen er opdateret.";
+    static final String EMPLOYEE_DELETED = "Medarbejderen er slettet.";
 
     // Model attribute names the employee list template reads
     static final String EMPLOYEES = "employees";
@@ -188,6 +190,33 @@ public class UserController {
             model.addAttribute(ERROR, ex.getMessage());
             return EMPLOYEE_LIST_VIEW;
         }
+    }
+
+    /**
+     * Receives the delete dialog (US19). The employee is deleted and the manager is sent back
+     * to the list with a confirmation. If the service refuses (yourself, or a project manager),
+     * the list is shown with the reason instead. Anyone but a manager gets the 403 page,
+     * an unknown id the 404 page.
+     *
+     * @param userRole the logged-in user's role from the session, or null if there is none
+     * @param userId   the logged-in user's id from the session, so the service can refuse deleting yourself
+     * @param id       the user to delete, from the URL
+     * @param redirect used to carry the confirmation or the error across the redirect
+     * @return a redirect to the list
+     */
+    @PostMapping(DELETE_EMPLOYEE_PATH)
+    public String deleteEmployee(@SessionAttribute(name = "userRole", required = false) Role userRole,
+                                 @SessionAttribute(name = "userId", required = false) Integer userId,
+                                 @PathVariable int id,
+                                 RedirectAttributes redirect) {
+        try {
+            userService.deleteEmployee(userRole, userId, id);
+            redirect.addFlashAttribute(FLASH, EMPLOYEE_DELETED);
+        } catch (InvalidInputException ex) {
+            // Nothing was typed, so there is nothing to keep: a redirect with the reason is enough
+            redirect.addFlashAttribute(ERROR, ex.getMessage());
+        }
+        return "redirect:" + LIST_EMPLOYEES_PATH;
     }
 
     /**
