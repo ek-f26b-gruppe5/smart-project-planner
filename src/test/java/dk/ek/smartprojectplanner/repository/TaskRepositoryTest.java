@@ -25,6 +25,10 @@ import static org.junit.jupiter.api.Assertions.*;
 @Sql(scripts = "/h2init.sql", executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
 class TaskRepositoryTest {
 
+    /** Competence ids from h2init.sql (US15): task 1 requires UX-design, task 2 requires none. */
+    private static final int UX_DESIGN_ID = 2;
+    private static final int FRONTEND_ID = 3;
+
     @Autowired
     private TaskRepository taskRepository;
 
@@ -348,5 +352,91 @@ class TaskRepositoryTest {
         // Act + Assert
         assertDoesNotThrow(() -> taskRepository.deleteById(9999));
         assertEquals(2, taskRepository.findBySubProjectId(DESIGN_SUBPROJECT_ID).size());
+    }
+
+    // ---------- required competence (US15) ----------
+
+    /** Saves a task with a competence → competence_id is stored and read back. */
+    @Test
+    void save_taskWithCompetence_storesCompetenceId() {
+        // Arrange
+        Task task = newTask(null, 12);
+        task.setCompetenceId(FRONTEND_ID);
+
+        // Act
+        int id = taskRepository.save(task);
+
+        // Assert
+        assertEquals(FRONTEND_ID, taskRepository.findById(id).orElseThrow().getCompetenceId());
+    }
+
+    /** Saves a task without a competence → competence_id is NULL, and read back as null, not 0. */
+    @Test
+    void save_taskWithoutCompetence_storesNull() {
+        // Arrange
+        Task task = newTask(null, 12);
+
+        // Act
+        int id = taskRepository.save(task);
+
+        // Assert
+        assertEquals(1, count("SELECT COUNT(*) FROM task WHERE id = ? AND competence_id IS NULL", id));
+        assertNull(taskRepository.findById(id).orElseThrow().getCompetenceId());
+    }
+
+    /** Reads the tasks from h2init.sql → task 1 requires UX-design, task 2 requires none. */
+    @Test
+    void findById_tasksFromH2init_readCompetenceId() {
+        // Arrange: h2init.sql gives task 1 UX-design and task 2 nothing
+
+        // Act
+        Task withCompetence = taskRepository.findById(1).orElseThrow();
+        Task withoutCompetence = taskRepository.findById(2).orElseThrow();
+
+        // Assert
+        assertEquals(UX_DESIGN_ID, withCompetence.getCompetenceId());
+        assertNull(withoutCompetence.getCompetenceId());
+    }
+
+    /** Updates task 1 with another competence → the new one is stored. */
+    @Test
+    void update_otherCompetence_changesIt() {
+        // Arrange: task 1 requires UX-design
+        Task task = taskRepository.findById(1).orElseThrow();
+        task.setCompetenceId(FRONTEND_ID);
+
+        // Act
+        taskRepository.update(task);
+
+        // Assert
+        assertEquals(FRONTEND_ID, taskRepository.findById(1).orElseThrow().getCompetenceId());
+    }
+
+    /** Updates task 1 with no competence → it no longer requires one. */
+    @Test
+    void update_nullCompetence_clearsIt() {
+        // Arrange: task 1 requires UX-design
+        Task task = taskRepository.findById(1).orElseThrow();
+        task.setCompetenceId(null);
+
+        // Act
+        taskRepository.update(task);
+
+        // Assert
+        assertNull(taskRepository.findById(1).orElseThrow().getCompetenceId());
+    }
+
+    /** Deletes UX-design from the list → task 1 stays but requires nothing (ON DELETE SET NULL). */
+    @Test
+    void deleteCompetence_keepsTaskAndClearsCompetenceId() {
+        // Arrange: task 1 requires UX-design
+
+        // Act
+        jdbcTemplate.update("DELETE FROM competence WHERE id = ?", UX_DESIGN_ID);
+
+        // Assert
+        Task task = taskRepository.findById(1).orElseThrow();
+        assertEquals(SKETCH_TASK_NAME, task.getName());
+        assertNull(task.getCompetenceId());
     }
 }

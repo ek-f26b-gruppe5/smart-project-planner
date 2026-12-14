@@ -11,6 +11,7 @@ import org.springframework.stereotype.Repository;
 import java.sql.Date;
 import java.sql.PreparedStatement;
 import java.sql.Statement;
+import java.sql.Types;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -23,36 +24,41 @@ import java.util.Optional;
 public class TaskRepository {
 
     private static final String INSERT =
-            "INSERT INTO task (sub_project_id, parent_task_id, name, description, hours, deadline, status) "
-                    + "VALUES (?, ?, ?, ?, ?, ?, ?)";
+            "INSERT INTO task (sub_project_id, parent_task_id, name, description, hours, deadline, status, competence_id) "
+                    + "VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
 
     private static final String UPDATE =
-            "UPDATE task SET name = ?, description = ?, hours = ?, deadline = ?, status = ? WHERE id = ?";
+            "UPDATE task SET name = ?, description = ?, hours = ?, deadline = ?, status = ?, competence_id = ? "
+                    + "WHERE id = ?";
 
     private static final String DELETE =
             "DELETE FROM task WHERE id = ?";
 
     private static final String SELECT_BY_SUB_PROJECT_ID =
-            "SELECT id, sub_project_id, parent_task_id, name, description, hours, deadline, status FROM task "
+            "SELECT id, sub_project_id, parent_task_id, name, description, hours, deadline, status, competence_id FROM task "
                     + "WHERE sub_project_id = ? ORDER BY deadline, id";
 
     private static final String SELECT_BY_ID =
-            "SELECT id, sub_project_id, parent_task_id, name, description, hours, deadline, status FROM task "
+            "SELECT id, sub_project_id, parent_task_id, name, description, hours, deadline, status, competence_id FROM task "
                     + "WHERE id = ?";
 
     private static final String SELECT_BY_PARENT_TASK_ID =
-            "SELECT id, sub_project_id, parent_task_id, name, description, hours, deadline, status FROM task "
+            "SELECT id, sub_project_id, parent_task_id, name, description, hours, deadline, status, competence_id FROM task "
                     + "WHERE parent_task_id = ? ORDER BY deadline, id";
 
-    private static final RowMapper<Task> TASK_MAPPER = (rs, rowNum) -> new Task(
-            rs.getInt("id"),
-            rs.getInt("sub_project_id"),
-            rs.getObject("parent_task_id", Integer.class),   // may be NULL: getInt would turn it into 0
-            rs.getString("name"),
-            rs.getString("description"),
-            rs.getInt("hours"),
-            rs.getObject("deadline", LocalDate.class),
-            SubProjectStatus.valueOf(rs.getString("status")));
+    private static final RowMapper<Task> TASK_MAPPER = (rs, rowNum) -> {
+        Task task = new Task(
+                rs.getInt("id"),
+                rs.getInt("sub_project_id"),
+                rs.getObject("parent_task_id", Integer.class),   // may be NULL: getInt would turn it into 0
+                rs.getString("name"),
+                rs.getString("description"),
+                rs.getInt("hours"),
+                rs.getObject("deadline", LocalDate.class),
+                SubProjectStatus.valueOf(rs.getString("status")));
+        task.setCompetenceId(rs.getObject("competence_id", Integer.class));   // NULL = requires none (US15)
+        return task;
+    };
 
     private final JdbcTemplate jdbcTemplate;
 
@@ -84,6 +90,7 @@ public class TaskRepository {
             ps.setInt(5, task.getHours());
             ps.setDate(6, Date.valueOf(task.getDeadline()));
             ps.setString(7, task.getStatus() == null ? null : task.getStatus().name());
+            ps.setObject(8, task.getCompetenceId(), Types.INTEGER);   // null = requires no competence
             return ps;
         }, keyHolder);
 
@@ -96,14 +103,15 @@ public class TaskRepository {
     }
 
     /**
-     * Updates a task's or subtask's name, description, hours, deadline and status.
+     * Updates a task's or subtask's name, description, hours, deadline, status and required competence.
+     * A null competence clears it.
      * The subproject and parent task it belongs to are never changed.
      *
      * @param task the task with its new values; its id decides which task is updated
      */
     public void update(Task task) {
         jdbcTemplate.update(UPDATE, task.getName(), task.getDescription(), task.getHours(),
-                task.getDeadline(), task.getStatus().name(), task.getId());
+                task.getDeadline(), task.getStatus().name(), task.getCompetenceId(), task.getId());
     }
 
     /**
