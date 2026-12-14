@@ -46,7 +46,8 @@ public class TaskRepository {
             "SELECT id, sub_project_id, parent_task_id, name, description, hours, deadline, status, competence_id FROM task "
                     + "WHERE parent_task_id = ? ORDER BY deadline, id";
 
-    private static final RowMapper<Task> TASK_MAPPER = (rs, rowNum) -> {
+    // Package-visible, so TaskAssignmentRepository builds tasks the same way instead of having its own copy
+    static final RowMapper<Task> TASK_MAPPER = (rs, rowNum) -> {
         Task task = new Task(
                 rs.getInt("id"),
                 rs.getInt("sub_project_id"),

@@ -1,12 +1,15 @@
 package dk.ek.smartprojectplanner.model;
 
+import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
  * A read-only view of a user for the Medarbejdere page. It is not a copy of the app_user table:
- * it leaves out the password hash, and it will grow with the columns the page needs
- * (active subtasks and next deadline with US13, competences with US14).
- * The competences are added by the service after the row is read (UserService), because they come from another table.
+ * it leaves out the password hash, and it grows with the columns the page needs.
+ * The competences (US14) and the assigned tasks are added by the service after the row is read (UserService),
+ * because they come from other tables. The active tasks, the next deadline and "Ledig" are all worked out
+ * from the assigned tasks, so the page's columns can never disagree.
  */
 public class EmployeeSummary {
     private final int id;
@@ -14,6 +17,7 @@ public class EmployeeSummary {
     private final String email;
     private final Role role;
     private List<Competence> competences = List.of();   // set by the service; empty for managers
+    private List<Task> assignedTasks = List.of();        // set by the service; tasks and subtasks, finished ones too
 
     public EmployeeSummary(int id, String name, String email, Role role) {
         this.id = id;
@@ -50,6 +54,61 @@ public class EmployeeSummary {
      */
     public void setCompetences(List<Competence> competences) {
         this.competences = competences == null ? List.of() : competences;
+    }
+
+    /** Every task and subtask the user is assigned to, finished ones too, earliest deadline first. */
+    public List<Task> getAssignedTasks() {
+        return assignedTasks;
+    }
+
+    /**
+     * Gives the summary its assigned tasks, read from task_user in one query for all users.
+     *
+     * @param assignedTasks the tasks and subtasks, earliest deadline first; null counts as none
+     */
+    public void setAssignedTasks(List<Task> assignedTasks) {
+        this.assignedTasks = assignedTasks == null ? List.of() : assignedTasks;
+    }
+
+    /**
+     * The assigned tasks that aren't "Færdig". A task and a subtask both count, because the column gives
+     * an overall picture of how busy the employee is (decision by Isak, 11.12).
+     *
+     * @return the active tasks, in the same order as the assigned tasks
+     */
+    public List<Task> getActiveTasks() {
+        List<Task> active = new ArrayList<>();
+        for (Task task : assignedTasks) {
+            if (task.getStatus() != SubProjectStatus.DONE) {
+                active.add(task);
+            }
+        }
+        return active;
+    }
+
+    /** The number of active tasks, for the "Aktive opgaver" column. */
+    public int getActiveTaskCount() {
+        return getActiveTasks().size();
+    }
+
+    /**
+     * The earliest deadline among the active tasks, for the "Næste deadline" column.
+     *
+     * @return the deadline, or null if there are no active tasks
+     */
+    public LocalDate getNextDeadline() {
+        LocalDate next = null;
+        for (Task task : getActiveTasks()) {
+            if (next == null || task.getDeadline().isBefore(next)) {
+                next = task.getDeadline();
+            }
+        }
+        return next;
+    }
+
+    /** Whether the employee has no active tasks: "Ledig" on the page, otherwise "Tildelt". */
+    public boolean isFree() {
+        return getActiveTaskCount() == 0;
     }
 
     /**
