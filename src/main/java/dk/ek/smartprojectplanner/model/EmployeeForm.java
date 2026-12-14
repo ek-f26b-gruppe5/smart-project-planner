@@ -16,6 +16,7 @@ public class EmployeeForm {
     private String email;
     private String password;
     private List<Integer> competenceIds = new ArrayList<>();   // the ticked boxes; none ticked sends nothing
+    private Integer weeklyHours = EmployeeSummary.DEFAULT_WEEKLY_HOURS;   // US16; an empty field binds as null
 
     // Needed for @ModelAttribute: Spring creates an empty form, then calls the setters
     public EmployeeForm() {
@@ -51,5 +52,13 @@ public class EmployeeForm {
 
     public void setCompetenceIds(List<Integer> competenceIds) {
         this.competenceIds = competenceIds;
+    }
+
+    public Integer getWeeklyHours() {
+        return weeklyHours;
+    }
+
+    public void setWeeklyHours(Integer weeklyHours) {
+        this.weeklyHours = weeklyHours;
     }
 }

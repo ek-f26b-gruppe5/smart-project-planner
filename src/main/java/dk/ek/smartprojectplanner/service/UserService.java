@@ -65,6 +65,9 @@ public class UserService {
     static final String COMPETENCE_NOT_IN_LIST = "Vælg kun kompetencer fra listen.";
     static final String NOT_AN_EMPLOYEE = "Kun medarbejdere kan have kompetencer.";
     static final String PASSWORD_TOO_SHORT = "Adgangskoden skal være mindst " + MIN_PASSWORD_LENGTH + " tegn.";
+    static final String WEEKLY_HOURS_REQUIRED = "Angiv timer pr. uge.";
+    static final String WEEKLY_HOURS_OUT_OF_RANGE = "Timer pr. uge skal være mellem 0 og 60.";
+    static final int MAX_WEEKLY_HOURS = 60;   // the same limit as the CHECK rule in schema.sql
     static final String CANNOT_DELETE_SELF = "Du kan ikke slette dig selv.";
     static final String CANNOT_DELETE_MANAGER =
             "Projektledere kan ikke slettes, fordi de kan være ansvarlige for projekter.";
@@ -134,12 +137,13 @@ public class UserService {
      * @param email       the email the manager typed
      * @param password    the initial password the manager typed, in plain text
      * @param competenceIds the competences ticked in the panel (US14); null or empty for none
+     * @param weeklyHours the hours per week the employee can work (US16), 0–60
      * @throws ForbiddenException    if the creator isn't a manager
      * @throws InvalidInputException if a rule is broken or the e-mail is taken
      */
     @Transactional
     public void createEmployee(Role creatorRole, String name, String email, String password,
-                               List<Integer> competenceIds) {
+                               List<Integer> competenceIds, Integer weeklyHours) {
 
         // 0. Only managers may create users. Checked first, so nothing else happens if not
         requireManager(creatorRole);
@@ -160,6 +164,7 @@ public class UserService {
         if (password.length() < MIN_PASSWORD_LENGTH) {
             throw new InvalidInputException(PASSWORD_TOO_SHORT);
         }
+        validateWeeklyHours(weeklyHours);   // US16
         // US14: the ticked competences must be in the list. Checked before anything is saved
         List<Integer> cleanCompetenceIds = cleanCompetenceIds(competenceIds);
 
@@ -181,8 +186,7 @@ public class UserService {
         // The UNIQUE rule in the database then rejects the second INSERT with a
         // DataIntegrityViolationException - we catch it and show the error message
         try {
-            // US16: the default capacity until the create panel gets the field (next layer)
-            userRepository.save(cleanName, cleanEmail, passwordHash, Role.EMPLOYEE, EmployeeSummary.DEFAULT_WEEKLY_HOURS);
+            userRepository.save(cleanName, cleanEmail, passwordHash, Role.EMPLOYEE, weeklyHours);
             log.info("New employee created");
         } catch (DataIntegrityViolationException ex) {
             throw new InvalidInputException(EMAIL_TAKEN);
@@ -199,7 +203,7 @@ public class UserService {
     }
 
     /**
-     * Changes an employee's name, e-mail and competences (US18). Only a manager may do this.
+     * Changes an employee's name, e-mail, competences (US18) and weekly hours (US16). Only a manager may do this.
      * <p>
      *     Name and e-mail are cleaned and checked by the same rules as when an employee is created.
      *     The user's own e-mail is not "in use": only another user with the same e-mail stops the save.
@@ -212,13 +216,14 @@ public class UserService {
      * @param name          the name the manager typed
      * @param email         the e-mail the manager typed
      * @param competenceIds the ticked competences; null or empty for none (always none for a manager)
+     * @param weeklyHours   the hours per week, 0–60; ignored for a manager, who keeps the stored value
      * @throws ForbiddenException    if the editor isn't a manager; nothing is checked or saved
      * @throws NotFoundException     if no user has that id; nothing is saved
      * @throws InvalidInputException if a rule is broken or another user has the e-mail; nothing is saved
      */
     @Transactional
     public void updateEmployee(Role editorRole, int id, String name, String email,
-                               List<Integer> competenceIds) {
+                               List<Integer> competenceIds, Integer weeklyHours) {
         // 0. Only managers may edit users. Checked first, so nothing else happens if not
         requireManager(editorRole);
 
@@ -231,6 +236,13 @@ public class UserService {
         String cleanEmail = email == null ? "" : email.trim().toLowerCase();
         validateNameAndEmail(cleanName, cleanEmail);
 
+        // US16: an employee's weekly hours are checked; a manager has no capacity, so the stored value is kept
+        int hoursToSave = existing.getWeeklyHours();
+        if (existing.getRole() == Role.EMPLOYEE) {
+            validateWeeklyHours(weeklyHours);
+            hoursToSave = weeklyHours;
+        }
+
         // 3. Is the e-mail used by ANOTHER user? The user's own e-mail is fine (AC5)
         Optional<User> owner = userRepository.findByEmail(cleanEmail);
         if (owner.isPresent() && owner.get().getId() != id) {
@@ -239,8 +251,7 @@ public class UserService {
 
         // 4. Save. The UNIQUE rule catches two managers saving the same e-mail at the same time
         try {
-            // US16: the capacity is kept as it is until the edit panel gets the field (next layer)
-            userRepository.updateDetails(id, cleanName, cleanEmail, existing.getWeeklyHours());
+            userRepository.updateDetails(id, cleanName, cleanEmail, hoursToSave);
         } catch (DataIntegrityViolationException ex) {
             throw new InvalidInputException(EMAIL_TAKEN);
         }
@@ -426,6 +437,21 @@ public class UserService {
             throw new InvalidInputException(COMPETENCE_NOT_IN_LIST);
         }
         return new ArrayList<>(cleaned);
+    }
+
+    /**
+     * Checks the weekly hours (US16). 0 is allowed: it marks an employee who is away, e.g. on holiday.
+     *
+     * @param weeklyHours the hours from the form; null if the field was empty
+     * @throws InvalidInputException if they are missing or outside 0–60
+     */
+    private void validateWeeklyHours(Integer weeklyHours) {
+        if (weeklyHours == null) {
+            throw new InvalidInputException(WEEKLY_HOURS_REQUIRED);
+        }
+        if (weeklyHours < 0 || weeklyHours > MAX_WEEKLY_HOURS) {
+            throw new InvalidInputException(WEEKLY_HOURS_OUT_OF_RANGE);
+        }
     }
 
     /**

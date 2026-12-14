@@ -153,4 +153,66 @@ class DailyNeedCalculatorTest {
         // Assert
         assertEquals("3,3 t/dag", need.getLabel());
     }
+
+    // ---------- hoursInPeriod (US16) ----------
+
+    /** Next week, Monday to Friday, seen from NEXT_MONDAY. */
+    private static final LocalDate WEEK_AFTER_MONDAY = LocalDate.of(2026, 12, 21);
+    private static final LocalDate WEEK_AFTER_FRIDAY = LocalDate.of(2026, 12, 25);
+
+    /** 20 hours from Monday to Friday of this week → all 20 fall in the week. */
+    @Test
+    void hoursInPeriod_taskInsideWeek_allHours() {
+        // Act
+        double hours = calculatorOn(NEXT_MONDAY).hoursInPeriod(20, null, NEXT_FRIDAY, NEXT_MONDAY, NEXT_FRIDAY);
+
+        // Assert
+        assertEquals(20.0, hours, 0.001);
+    }
+
+    /** 21 hours from Monday to Tuesday the week after (7 working days) → this week gets 5 of them: 15 hours. */
+    @Test
+    void hoursInPeriod_taskReachingIntoNextWeek_getsItsShareOfDays() {
+        // Act
+        double hours = calculatorOn(NEXT_MONDAY).hoursInPeriod(21, null, TUESDAY_IN_TWO_WEEKS, NEXT_MONDAY, NEXT_FRIDAY);
+
+        // Assert
+        assertEquals(15.0, hours, 0.001);
+    }
+
+    /** A deadline this Friday, asked about next week → nothing falls in that week. */
+    @Test
+    void hoursInPeriod_deadlineBeforePeriod_isZero() {
+        // Act
+        double hours = calculatorOn(NEXT_MONDAY).hoursInPeriod(20, null, NEXT_FRIDAY, WEEK_AFTER_MONDAY, WEEK_AFTER_FRIDAY);
+
+        // Assert
+        assertEquals(0.0, hours, 0.001);
+    }
+
+    /** A deadline last Friday with 20 hours left → overdue, so all 20 fall in this week, and none in the next. */
+    @Test
+    void hoursInPeriod_overdueTask_allHoursInThisWeekOnly() {
+        // Arrange
+        DailyNeedCalculator calculator = calculatorOn(NEXT_MONDAY);
+
+        // Act
+        double thisWeek = calculator.hoursInPeriod(20, null, FRIDAY, NEXT_MONDAY, NEXT_FRIDAY);
+        double nextWeek = calculator.hoursInPeriod(20, null, FRIDAY, WEEK_AFTER_MONDAY, WEEK_AFTER_FRIDAY);
+
+        // Assert
+        assertEquals(20.0, thisWeek, 0.001);
+        assertEquals(0.0, nextWeek, 0.001);
+    }
+
+    /** The subproject starts next week → nothing falls in this week. */
+    @Test
+    void hoursInPeriod_startAfterPeriod_isZero() {
+        // Act
+        double hours = calculatorOn(NEXT_MONDAY).hoursInPeriod(20, WEEK_AFTER_MONDAY, WEEK_AFTER_FRIDAY,
+                NEXT_MONDAY, NEXT_FRIDAY);
+
+        // Assert
+        assertEquals(0.0, hours, 0.001);
+    }
 }

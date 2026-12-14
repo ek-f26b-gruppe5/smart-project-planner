@@ -358,7 +358,7 @@ class UserControllerTest {
                         .param("password", VALID_PASSWORD))
                 .andExpect(redirectedUrl(UserController.LIST_EMPLOYEES_PATH))
                 .andExpect(flash().attribute(UserController.FLASH, UserController.EMPLOYEE_CREATED));
-        verify(userService).createEmployee(Role.MANAGER, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, VALID_PASSWORD, List.of());
+        verify(userService).createEmployee(Role.MANAGER, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, VALID_PASSWORD, List.of(), EmployeeSummary.DEFAULT_WEEKLY_HOURS);
     }
 
     /**
@@ -368,7 +368,7 @@ class UserControllerTest {
     void createEmployee_invalidInput_showsListWithPanelOpenAndTypedValues() throws Exception {
         // Arrange
         doThrow(new InvalidInputException("Adgangskoden skal være mindst 8 tegn."))
-                .when(userService).createEmployee(Role.MANAGER, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, "kort", List.of());
+                .when(userService).createEmployee(Role.MANAGER, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, "kort", List.of(), EmployeeSummary.DEFAULT_WEEKLY_HOURS);
         when(userService.getEmployees(Role.MANAGER)).thenReturn(List.of(EMPLOYEE_SUMMARY, MANAGER_SUMMARY));
 
         // Act + Assert
@@ -398,7 +398,7 @@ class UserControllerTest {
         // Arrange: a password the page could never contain by accident
         String typedPassword = "hemmelig-kort";
         doThrow(new InvalidInputException("Adgangskoden skal være mindst 8 tegn."))
-                .when(userService).createEmployee(Role.MANAGER, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, typedPassword, List.of());
+                .when(userService).createEmployee(Role.MANAGER, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, typedPassword, List.of(), EmployeeSummary.DEFAULT_WEEKLY_HOURS);
 
         // Act + Assert
         mockMvc.perform(post(UserController.CREATE_EMPLOYEE_PATH)
@@ -420,7 +420,7 @@ class UserControllerTest {
     void createEmployee_employee_shows403Page() throws Exception {
         // Arrange
         doThrow(new ForbiddenException("Du har ikke adgang til denne side."))
-                .when(userService).createEmployee(Role.EMPLOYEE, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, VALID_PASSWORD, List.of());
+                .when(userService).createEmployee(Role.EMPLOYEE, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, VALID_PASSWORD, List.of(), EmployeeSummary.DEFAULT_WEEKLY_HOURS);
 
         // Act + Assert
         mockMvc.perform(post(UserController.CREATE_EMPLOYEE_PATH)
@@ -533,7 +533,7 @@ class UserControllerTest {
                 .andExpect(redirectedUrl(UserController.LIST_EMPLOYEES_PATH))
                 .andExpect(flash().attribute(UserController.FLASH, UserController.EMPLOYEE_UPDATED));
         verify(userService).updateEmployee(Role.MANAGER, EMPLOYEE_ID, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL,
-                List.of(FRONTEND.getId()));
+                List.of(FRONTEND.getId()), EmployeeSummary.DEFAULT_WEEKLY_HOURS);
     }
 
     /**
@@ -544,7 +544,7 @@ class UserControllerTest {
     void updateEmployee_invalidInput_showsEditPanelWithErrorAndTypedValues() throws Exception {
         // Arrange
         doThrow(new InvalidInputException("E-mailen er ikke gyldig."))
-                .when(userService).updateEmployee(Role.MANAGER, EMPLOYEE_ID, NEW_EMPLOYEE_NAME, "mads@", List.of());
+                .when(userService).updateEmployee(Role.MANAGER, EMPLOYEE_ID, NEW_EMPLOYEE_NAME, "mads@", List.of(), EmployeeSummary.DEFAULT_WEEKLY_HOURS);
         when(userService.getEmployee(Role.MANAGER, EMPLOYEE_ID)).thenReturn(EMPLOYEE_SUMMARY);
 
         // Act + Assert
@@ -571,7 +571,7 @@ class UserControllerTest {
     void updateEmployee_employee_shows403Page() throws Exception {
         // Arrange
         doThrow(new ForbiddenException("Du har ikke adgang til denne side."))
-                .when(userService).updateEmployee(Role.EMPLOYEE, EMPLOYEE_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, List.of());
+                .when(userService).updateEmployee(Role.EMPLOYEE, EMPLOYEE_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, List.of(), EmployeeSummary.DEFAULT_WEEKLY_HOURS);
 
         // Act + Assert
         mockMvc.perform(post(updatePath(EMPLOYEE_ID))
@@ -590,7 +590,7 @@ class UserControllerTest {
     void updateEmployee_unknownUser_shows404Page() throws Exception {
         // Arrange
         doThrow(new NotFoundException("Medarbejderen findes ikke."))
-                .when(userService).updateEmployee(Role.MANAGER, UNKNOWN_USER_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, List.of());
+                .when(userService).updateEmployee(Role.MANAGER, UNKNOWN_USER_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, List.of(), EmployeeSummary.DEFAULT_WEEKLY_HOURS);
 
         // Act + Assert
         mockMvc.perform(post(updatePath(UNKNOWN_USER_ID))

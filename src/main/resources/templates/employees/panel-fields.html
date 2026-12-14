@@ -22,5 +22,13 @@
     <p class="form__hint">Vælges fra den fælles liste. Afgør hvilke opgaver medarbejderen kan løse.</p>
 </div>
 
+<!-- Timer pr. uge (US16): the employee's capacity, used on the workload. 0 marks someone who is away.
+     idPrefix ('create' or 'edit') keeps the ids unique; value is what was typed before an error, or the saved value -->
+<div th:fragment="weeklyHours(idPrefix, value)" class="form__field">
+    <label class="form__label" th:for="|${idPrefix}-weekly-hours|">Timer pr. uge <span class="form__required">*</span></label>
+    <input class="form__input" type="number" name="weeklyHours" th:id="|${idPrefix}-weekly-hours|" th:value="${value}" required min="0" max="60" step="1" th:attr="aria-describedby=|${idPrefix}-weekly-hours-hint|">
+    <p class="form__hint" th:id="|${idPrefix}-weekly-hours-hint|">Hele timer, 0–60. 37 er fuld tid; 0 betyder ikke til rådighed, fx på ferie.</p>
+</div>
+
 </body>
 </html>

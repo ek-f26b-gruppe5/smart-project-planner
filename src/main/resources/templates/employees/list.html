@@ -136,6 +136,8 @@
                                        autocomplete="new-password" required minlength="8" aria-describedby="password-hint">
                                 <p class="form__hint" id="password-hint">Mindst 8 tegn. Giv den til medarbejderen personligt.</p>
                             </div>
+                            <!-- US16: the capacity; 37 is filled in, and what was typed is kept after an error -->
+                            <div th:replace="~{employees/panel-fields :: weeklyHours('create', ${employeeForm.weeklyHours})}"></div>
                             <!-- New users are always employees; managers are added in the backend (decision, US5) -->
                             <p class="panel__fact"><span class="form__label">Rolle</span> <span>Medarbejder</span></p>
                         </div>
@@ -177,6 +179,10 @@
                                 <input class="form__input" id="edit-email" type="email" name="email"
                                        th:value="${employeeForm != null ? employeeForm.email : selected.email}" required maxlength="255">
                             </div>
+                            <!-- US16: only employees have a capacity; a manager's panel sends none, and the stored value is kept -->
+                            <th:block th:if="${selected.role.name() == 'EMPLOYEE'}">
+                                <div th:replace="~{employees/panel-fields :: weeklyHours('edit', ${employeeForm != null ? employeeForm.weeklyHours : selected.weeklyHours})}"></div>
+                            </th:block>
                             <!-- Shown, not editable: new managers are only added in the backend (decision, US5) -->
                             <p class="panel__fact"><span class="form__label">Rolle</span>
                                 <span th:text="${selected.role.label}">Medarbejder</span></p>
