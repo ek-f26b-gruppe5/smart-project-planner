@@ -448,7 +448,10 @@ class TaskRepositoryTest {
         return taskRepository.findOpenWork().stream().map(work -> work.getTask().getId()).toList();
     }
 
-    /** h2init.sql's two tasks have no subtasks and aren't "Færdig" → both, with the design subproject's start. */
+    /**
+     * h2init.sql's two tasks have no subtasks and aren't "Færdig" → both, with the design subproject's start,
+     * the project's id and name, and task 1's competence name (task 2 requires none).
+     */
     @Test
     void findOpenWork_tasksWithoutSubtasks_areIncludedWithSubProjectStart() {
         // Act
@@ -458,6 +461,10 @@ class TaskRepositoryTest {
         assertEquals(List.of(1, 2), work.stream().map(w -> w.getTask().getId()).toList());
         assertEquals(LocalDate.of(2027, 3, 1), work.getFirst().getSubProjectStart());
         assertEquals(UX_DESIGN_ID, work.getFirst().getTask().getCompetenceId());
+        assertEquals(PROJECT_ID, work.getFirst().getProjectId());
+        assertEquals(PROJECT_NAME, work.getFirst().getProjectName());
+        assertEquals("UX-design", work.getFirst().getCompetenceName());
+        assertNull(work.get(1).getCompetenceName());
     }
 
     /**

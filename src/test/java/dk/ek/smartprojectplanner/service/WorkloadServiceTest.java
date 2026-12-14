@@ -4,6 +4,7 @@ import dk.ek.smartprojectplanner.exception.ForbiddenException;
 import dk.ek.smartprojectplanner.model.Competence;
 import dk.ek.smartprojectplanner.model.CompetenceLoad;
 import dk.ek.smartprojectplanner.model.EmployeeSummary;
+import dk.ek.smartprojectplanner.model.MyWeek;
 import dk.ek.smartprojectplanner.model.OpenTask;
 import dk.ek.smartprojectplanner.model.Role;
 import dk.ek.smartprojectplanner.model.SubProjectStatus;
@@ -404,5 +405,77 @@ class WorkloadServiceTest {
 
         // Assert
         assertTrue(workload.getTaskWarnings().isEmpty());
+    }
+
+    // ---------- getMyWeek: the employee's own week ----------
+
+    /** Mads's own week, with "today" on the given date; his summary has 37 weekly hours. */
+    private MyWeek myWeekOn(LocalDate today, Integer week, Integer year) {
+        when(userService.getOwnSummary(EMPLOYEE_ID)).thenReturn(mads());
+        when(taskRepository.findOpenWork()).thenReturn(openWork);
+        lenient().when(taskAssignmentRepository.findAssignees(any())).thenReturn(assignees);
+        return serviceOn(today).getMyWeek(EMPLOYEE_ID, week, year);
+    }
+
+    /** Mads is on task 1, Carla on task 2 → Mads's week only has task 1. */
+    @Test
+    void getMyWeek_onlyMyTasks() {
+        // Arrange
+        givenTask(1, 10, null, mads());
+        givenTask(2, 20, null, carla());
+
+        // Act
+        MyWeek week = myWeekOn(MONDAY, null, null);
+
+        // Assert
+        assertEquals(List.of(1), week.getTasks().stream().map(t -> t.getTask().getId()).toList());
+        assertEquals(10.0, week.getLoad().getHours(), 0.001);
+    }
+
+    /** A 20-hour task this week shared with Carla → Mads's share is 10 hours. */
+    @Test
+    void getMyWeek_sharedTask_givesMyShare() {
+        // Arrange
+        givenTask(1, 20, UX_DESIGN, mads(), carla());
+
+        // Act
+        MyWeek week = myWeekOn(MONDAY, null, null);
+
+        // Assert
+        assertEquals(10.0, week.getTasks().getFirst().getHours(), 0.001);
+        assertEquals("10,0 t", week.getTasks().getFirst().getHoursLabel());
+    }
+
+    /** A task overdue since last Friday → in this week, with all its hours, and not in week 52. */
+    @Test
+    void getMyWeek_overdueTask_isInThisWeekOnly() {
+        // Arrange
+        Task overdue = new Task(1, 1, null, "Forsinket", null, 20, LocalDate.of(2026, 12, 11), SubProjectStatus.IN_PROGRESS);
+        openWork.add(new OpenTask(overdue, SUB_START));
+        assignees.put(1, List.of(mads()));
+
+        // Act
+        MyWeek thisWeek = myWeekOn(MONDAY, null, null);
+        MyWeek week52 = serviceOn(MONDAY).getMyWeek(EMPLOYEE_ID, 52, 2026);
+
+        // Assert
+        assertEquals(20.0, thisWeek.getLoad().getHours(), 0.001);
+        assertTrue(week52.isEmpty());
+    }
+
+    /** 50 hours this week against Mads's 37, and on a Wednesday only 22,2 → over capacity in both. */
+    @Test
+    void getMyWeek_capacityAndOverCapacity() {
+        // Arrange
+        givenTask(1, 50, null, mads());
+
+        // Act
+        MyWeek monday = myWeekOn(MONDAY, null, null);
+        MyWeek wednesday = serviceOn(WEDNESDAY).getMyWeek(EMPLOYEE_ID, null, null);
+
+        // Assert
+        assertEquals(37.0, monday.getLoad().getCapacity(), 0.001);
+        assertTrue(monday.getLoad().isOverCapacity());
+        assertEquals(22.2, wednesday.getLoad().getCapacity(), 0.001);
     }
 }

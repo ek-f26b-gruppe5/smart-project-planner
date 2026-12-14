@@ -1075,4 +1075,31 @@ class UserServiceTest {
         // Assert
         verify(repository).updateDetails(MANAGER_ID, MANAGER_NAME, MANAGER_EMAIL, EmployeeSummary.DEFAULT_WEEKLY_HOURS);
     }
+
+    // ---------- getOwnSummary (US16: "Min uge") ----------
+
+    /** The logged-in user's own summary, with their weekly hours, and no role check. */
+    @Test
+    void getOwnSummary_existingUser_returnsIt() {
+        // Arrange
+        EmployeeSummary mads = new EmployeeSummary(EMPLOYEE_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, Role.EMPLOYEE);
+        mads.setWeeklyHours(30);
+        when(repository.findSummaryById(EMPLOYEE_ID)).thenReturn(Optional.of(mads));
+
+        // Act
+        EmployeeSummary result = service.getOwnSummary(EMPLOYEE_ID);
+
+        // Assert
+        assertEquals(30, result.getWeeklyHours());
+    }
+
+    /** An id no user has (e.g. deleted while logged in) → NotFoundException. */
+    @Test
+    void getOwnSummary_unknownUser_throwsNotFound() {
+        // Arrange
+        when(repository.findSummaryById(UNKNOWN_USER_ID)).thenReturn(Optional.empty());
+
+        // Act + Assert
+        assertThrows(NotFoundException.class, () -> service.getOwnSummary(UNKNOWN_USER_ID));
+    }
 }

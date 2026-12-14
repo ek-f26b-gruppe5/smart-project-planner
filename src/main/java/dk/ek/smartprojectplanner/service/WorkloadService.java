@@ -4,6 +4,8 @@ import dk.ek.smartprojectplanner.model.Competence;
 import dk.ek.smartprojectplanner.model.CompetenceLoad;
 import dk.ek.smartprojectplanner.model.EmployeeLoad;
 import dk.ek.smartprojectplanner.model.EmployeeSummary;
+import dk.ek.smartprojectplanner.model.MyTask;
+import dk.ek.smartprojectplanner.model.MyWeek;
 import dk.ek.smartprojectplanner.model.OpenTask;
 import dk.ek.smartprojectplanner.model.Role;
 import dk.ek.smartprojectplanner.model.Task;
@@ -24,7 +26,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Works out the workload for a week (US16): per employee, the hours of their open work
+ * Works out the workload for a week (US16), for the manager (everyone) and for an employee (their own week): per employee, the hours of their open work
  * against their capacity, and per competence, the hours needed against the hours available.
  * <p>
  *     Rules (decision log): a task's hours are spread as in US10 ({@link DailyNeedCalculator#hoursInPeriod}),
@@ -96,25 +98,9 @@ public class WorkloadService {
     public Workload getWeek(Role role, List<EmployeeSummary> employees, Integer week, Integer year) {
         userService.requireManager(role);
 
-        // 1. The period. The current week starts at the first working day from today
-        LocalDate firstDay = DailyNeedCalculator.nextWorkingDay(LocalDate.now(clock));
-        LocalDate currentMonday = firstDay.with(DayOfWeek.MONDAY);
-        LocalDate monday = mondayOf(week, year);
-        if (monday == null || monday.isBefore(currentMonday)) {
-            monday = currentMonday;
-        }
-        boolean current = monday.equals(currentMonday);
-        LocalDate from = current ? firstDay : monday;
-        LocalDate to = monday.with(DayOfWeek.FRIDAY);
-        double weekShare = (double) DailyNeedCalculator.countWorkingDays(from, to) / WORKING_DAYS_PER_WEEK;
-
-        // 2. The open work and its assignees, in two queries for the whole page
-        List<OpenTask> openWork = taskRepository.findOpenWork();
-        List<Integer> taskIds = new ArrayList<>();
-        for (OpenTask work : openWork) {
-            taskIds.add(work.getTask().getId());
-        }
-        Map<Integer, List<EmployeeSummary>> assignees = taskAssignmentRepository.findAssignees(taskIds);
+        // 1. The period, and 2. every piece of open work's hours in it, with its assignees (two queries)
+        Period period = resolvePeriod(week, year);
+        WeekWork work = openWorkIn(period);
 
         // The employees with their competences, by id: the assignees from the query above have none loaded
         Map<Integer, EmployeeSummary> employeeById = new HashMap<>();
@@ -127,17 +113,16 @@ public class WorkloadService {
             competenceById.put(competence.getId(), competence);
         }
         List<Task> tasksNeedingCompetence = new ArrayList<>();
+        Map<Integer, List<EmployeeSummary>> assignees = work.assignees();
+        double weekShare = period.weekShare();
 
         // 3. Each task's hours in the period go to its assignees (split evenly) and to its competence's demand
         Map<Integer, Double> hoursByEmployee = new HashMap<>();
-        LocalDate nextWorkDay = null;   // for the hint on an empty week: where the next work starts
         Map<Integer, Double> demandByCompetence = new HashMap<>();
-        for (OpenTask work : openWork) {
-            Task task = work.getTask();
-            double hours = dailyNeedCalculator.hoursInPeriod(task.getHours(), work.getSubProjectStart(),
-                    task.getDeadline(), from, to);
+        for (OpenTask openTask : work.openWork()) {
+            Task task = openTask.getTask();
+            double hours = work.hoursOf(task);
             if (hours == 0) {
-                nextWorkDay = earlier(nextWorkDay, startAfter(work, to));
                 continue;
             }
             List<EmployeeSummary> people = assignees.getOrDefault(task.getId(), List.of());
@@ -184,7 +169,108 @@ public class WorkloadService {
             }
         }
 
-        return new Workload(monday, from, to, current, employeeLoads, competenceLoads, taskWarnings, nextWorkDay);
+        return new Workload(period.monday(), period.from(), period.to(), period.current(),
+                employeeLoads, competenceLoads, taskWarnings, nextWorkDay(work.openWork(), work, period));
+    }
+
+    /**
+     * The employee's own week (US16): their share of each task's hours in one ISO week, against their capacity.
+     * The same rules as {@link #getWeek}: the week, the spreading of hours and the split between assignees.
+     * Anyone logged in may see their own week; the id comes from the session, never from the URL.
+     *
+     * @param userId the logged-in user's id
+     * @param week   the ISO week number, or null for the current week
+     * @param year   the ISO week-based year, or null for the current week
+     * @return the employee's load and their tasks with hours in the week, earliest deadline first
+     * @throws dk.ek.smartprojectplanner.exception.NotFoundException if no user has that id
+     */
+    public MyWeek getMyWeek(int userId, Integer week, Integer year) {
+        EmployeeSummary me = userService.getOwnSummary(userId);
+        Period period = resolvePeriod(week, year);
+        WeekWork work = openWorkIn(period);
+
+        List<OpenTask> mine = new ArrayList<>();
+        List<MyTask> rows = new ArrayList<>();
+        double total = 0;
+        for (OpenTask openTask : work.openWork()) {
+            List<EmployeeSummary> people = work.assignees().getOrDefault(openTask.getTask().getId(), List.of());
+            if (people.stream().noneMatch(person -> person.getId() == userId)) {
+                continue;
+            }
+            mine.add(openTask);
+            double share = work.hoursOf(openTask.getTask()) / people.size();
+            if (share > 0) {
+                rows.add(new MyTask(openTask, share));
+                total += share;
+            }
+        }
+
+        EmployeeLoad load = new EmployeeLoad(me, total, me.getWeeklyHours() * period.weekShare());
+        return new MyWeek(period.monday(), period.from(), period.to(), period.current(), load, rows,
+                nextWorkDay(mine, work, period));
+    }
+
+    /** The week being shown, and the share of a full week's capacity its days make up. */
+    private record Period(LocalDate monday, LocalDate from, LocalDate to, boolean current, double weekShare) {
+    }
+
+    /** All open work, its assignees, and each piece's hours in the period (by task id). */
+    private record WeekWork(List<OpenTask> openWork, Map<Integer, List<EmployeeSummary>> assignees,
+                            Map<Integer, Double> hoursByTask) {
+        double hoursOf(Task task) {
+            return hoursByTask.getOrDefault(task.getId(), 0.0);
+        }
+    }
+
+    /**
+     * Works out which week to show. The current week runs from the first working day from today to Friday;
+     * a past, missing or invalid week gives the current one.
+     */
+    private Period resolvePeriod(Integer week, Integer year) {
+        LocalDate firstDay = DailyNeedCalculator.nextWorkingDay(LocalDate.now(clock));
+        LocalDate currentMonday = firstDay.with(DayOfWeek.MONDAY);
+        LocalDate monday = mondayOf(week, year);
+        if (monday == null || monday.isBefore(currentMonday)) {
+            monday = currentMonday;
+        }
+        boolean current = monday.equals(currentMonday);
+        LocalDate from = current ? firstDay : monday;
+        LocalDate to = monday.with(DayOfWeek.FRIDAY);
+        double weekShare = (double) DailyNeedCalculator.countWorkingDays(from, to) / WORKING_DAYS_PER_WEEK;
+        return new Period(monday, from, to, current, weekShare);
+    }
+
+    /**
+     * Reads the open work and its assignees (two queries), and works out each piece's hours in the period
+     * by US10's rule. Shared by the manager's workload and the employee's own week, so both count alike.
+     */
+    private WeekWork openWorkIn(Period period) {
+        List<OpenTask> openWork = taskRepository.findOpenWork();
+        List<Integer> taskIds = new ArrayList<>();
+        Map<Integer, Double> hoursByTask = new HashMap<>();
+        for (OpenTask work : openWork) {
+            Task task = work.getTask();
+            taskIds.add(task.getId());
+            hoursByTask.put(task.getId(), dailyNeedCalculator.hoursInPeriod(task.getHours(),
+                    work.getSubProjectStart(), task.getDeadline(), period.from(), period.to()));
+        }
+        return new WeekWork(openWork, taskAssignmentRepository.findAssignees(taskIds), hoursByTask);
+    }
+
+    /**
+     * For the hint on an empty week: the first day after the period where some of the given work starts.
+     *
+     * @param candidates the work to look at: all of it for the manager, the employee's own for "Min uge"
+     * @return the day, or null if none of it starts after the period
+     */
+    private LocalDate nextWorkDay(List<OpenTask> candidates, WeekWork work, Period period) {
+        LocalDate next = null;
+        for (OpenTask candidate : candidates) {
+            if (work.hoursOf(candidate.getTask()) == 0) {
+                next = earlier(next, startAfter(candidate, period.to()));
+            }
+        }
+        return next;
     }
 
     /**

@@ -19,7 +19,8 @@ import java.util.List;
 
 /**
  * The front page (the dashboard, US12) and the health check.
- * For a manager the dashboard also shows the week's workload per employee and competence (US16).
+ * For a manager the dashboard also shows the week's workload per employee and competence (US16);
+ * for an employee, their own week and the projects they have tasks in.
  * The health check is public, so monitoring can use it.
  */
 @Controller
@@ -29,6 +30,7 @@ public class HomeController {
     static final String DASHBOARD_VIEW = "dashboard";
     static final String PROJECT_SUMMARIES = "projectSummaries";   // project id → total hours and hours per day
     static final String WORKLOAD = "workload";                    // US16: the week's workload; managers only
+    static final String MY_WEEK = "myWeek";                       // US16: an employee's own week
 
     private final HealthService healthService;
     private final ProjectService projectService;
@@ -55,15 +57,17 @@ public class HomeController {
     }
 
     /**
-     * The front page: the dashboard with all the logged-in user's projects (US12). A manager also gets the
-     * workload for one ISO week (US16): {@code /?uge=3&aar=2027}, or the current week without them,
-     * or with a past or invalid week. Employees see the dashboard as before.
+     * The front page: the dashboard with the logged-in user's projects (US12). For one ISO week
+     * ({@code /?uge=3&aar=2027}, or the current week without them, or with a past or invalid week),
+     * a manager also gets everyone's workload and an employee their own week (US16).
+     * A manager's projects are the ones they manage; an employee's are the ones they have tasks in.
      *
      * @param userId   the logged-in user's id, from the session
      * @param userRole the logged-in user's role, from the session; only a manager gets the workload
      * @param week     the ISO week number from {@code ?uge}, as text, so "abc" gives the current week, not an error page
      * @param year     the ISO week-based year from {@code ?aar}, as text for the same reason
-     * @param model    gets the projects, each project's total hours and hours per day, and the workload for a manager
+     * @param model    gets the projects, each project's total hours and hours per day, and the workload
+     *                 for a manager or "Min uge" for an employee
      * @return the dashboard template
      */
     @GetMapping("/")
@@ -72,12 +76,16 @@ public class HomeController {
                         @RequestParam(name = "uge", required = false) String week,
                         @RequestParam(name = "aar", required = false) String year,
                         Model model) {
-        List<Project> projects = projectService.getProjects(userId);
+        List<Project> projects = userRole == Role.EMPLOYEE
+                ? projectService.getAssignedProjects(userId)
+                : projectService.getProjects(userId);
         model.addAttribute(ProjectController.PROJECTS, projects);
         model.addAttribute(PROJECT_SUMMARIES, taskService.getProjectSummaries(projects));
         if (userRole == Role.MANAGER) {
             List<EmployeeSummary> employees = userService.getEmployees(userRole);
             model.addAttribute(WORKLOAD, workloadService.getWeek(userRole, employees, toNumber(week), toNumber(year)));
+        } else if (userRole == Role.EMPLOYEE) {
+            model.addAttribute(MY_WEEK, workloadService.getMyWeek(userId, toNumber(week), toNumber(year)));
         }
         return DASHBOARD_VIEW;
     }

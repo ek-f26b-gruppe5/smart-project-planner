@@ -33,6 +33,14 @@ public class ProjectRepository {
             "SELECT id, manager_id, name, description, start_date, deadline FROM project "
                     + "WHERE manager_id = ? ORDER BY deadline, id";
 
+    // "Mine projekter" for an employee: every project where they are assigned to a task or subtask
+    private static final String SELECT_BY_ASSIGNEE =
+            "SELECT DISTINCT p.id, p.manager_id, p.name, p.description, p.start_date, p.deadline FROM project p "
+                    + "JOIN sub_project sp ON sp.project_id = p.id "
+                    + "JOIN task t ON t.sub_project_id = sp.id "
+                    + "JOIN task_user tu ON tu.task_id = t.id "
+                    + "WHERE tu.user_id = ? ORDER BY p.deadline, p.id";
+
     private static final String SELECT_BY_ID =
             "SELECT id, manager_id, name, description, start_date, deadline FROM project WHERE id = ?";
 
@@ -101,6 +109,17 @@ public class ProjectRepository {
      */
     public List<Project> findByManagerId(int managerId) {
         return jdbcTemplate.query(SELECT_BY_MANAGER, PROJECT_MAPPER, managerId);
+    }
+
+    /**
+     * Finds the projects an employee is assigned to tasks in, earliest deadline first. Each project once,
+     * however many of its tasks the employee is on.
+     *
+     * @param userId the employee's id
+     * @return the projects; an empty list if the employee isn't assigned to anything
+     */
+    public List<Project> findByAssignee(int userId) {
+        return jdbcTemplate.query(SELECT_BY_ASSIGNEE, PROJECT_MAPPER, userId);
     }
 
     /**

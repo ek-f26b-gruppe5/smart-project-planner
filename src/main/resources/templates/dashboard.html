@@ -16,7 +16,7 @@
             <div class="page__head">
                 <div>
                     <h1 class="page__title">Overblik</h1>
-                    <p class="page__subtitle">Alle dine projekter samlet ét sted.</p>
+                    <p class="page__subtitle" th:text="${myWeek != null} ? 'Din uge og de projekter, du har opgaver i.' : 'Alle dine projekter samlet ét sted.'">Alle dine projekter samlet ét sted.</p>
                 </div>
                 <div class="page__actions"
                      th:if="${session.userRole != null and session.userRole.name() == 'MANAGER'}">
@@ -34,6 +34,12 @@
                 </div>
                 <!-- US16: this or the chosen week's warnings, for a manager. They name who and what,
                      and link down to the card with the numbers -->
+                <!-- US16: an employee's own week, as a key number -->
+                <div class="stat" th:if="${myWeek != null}" th:classappend="${myWeek.load.overCapacity} ? 'stat--warning'">
+                    <span class="stat__label" th:text="|Min uge ${myWeek.weekNumber}|">Min uge 51</span>
+                    <span class="stat__value" th:text="${myWeek.load.label}">12,5 / 37,0 t</span>
+                    <a class="stat__hint" href="#my-week" th:text="${myWeek.load.overCapacity} ? 'Over kapacitet – se opgaverne' : |${myWeek.tasks.size()} opgaver|">3 opgaver</a>
+                </div>
                 <div class="stat" th:if="${workload != null}" th:classappend="${workload.overloadedCount > 0} ? 'stat--warning'">
                     <span class="stat__label">Overbelastede</span>
                     <span class="stat__value" th:text="${workload.overloadedCount}">1</span>
@@ -62,28 +68,7 @@
             <!-- US16: the workload for one ISO week (/?uge=3&aar=2027). Managers only. There is no week before
                  this one, because the numbers are the work that is left, not hours that were worked -->
             <section class="workload" th:if="${workload != null}" aria-labelledby="workload-title">
-                <nav class="week-nav" aria-label="Uge for arbejdsbelastning">
-                    <a class="btn btn--small" th:unless="${workload.current}" th:href="@{/(uge=${workload.previousWeek},aar=${workload.previousYear})}">← Forrige uge</a>
-                    <strong th:text="|Uge ${workload.weekNumber} · ${workload.year}|">Uge 51 · 2026</strong>
-                    <span class="text-muted" th:text="|${#temporals.format(workload.from, 'dd.MM')}–${#temporals.format(workload.to, 'dd.MM.yyyy')}|">16.12–18.12.2026</span>
-                    <a class="btn btn--small" th:href="@{/(uge=${workload.nextWeek},aar=${workload.nextYear})}">Næste uge →</a>
-                    <a class="btn btn--small btn--link" th:unless="${workload.current}" th:href="@{/}">Denne uge</a>
-                    <form class="week-nav__form" method="get" th:action="@{/}">
-                        <label class="form__label" for="go-week">Uge</label>
-                        <input class="form__input week-nav__input" id="go-week" type="number" name="uge" min="1" max="53" required th:value="${workload.weekNumber}">
-                        <label class="form__label" for="go-year">År</label>
-                        <input class="form__input week-nav__input" id="go-year" type="number" name="aar" min="2000" max="2100" required th:value="${workload.year}">
-                        <button class="btn btn--small" type="submit">Gå til uge</button>
-                    </form>
-                </nav>
-
-                <!-- An empty week explains itself, so it doesn't look broken -->
-                <p class="alert alert--warning" th:if="${workload.empty}">
-                    <span th:text="|Ingen planlagte timer i uge ${workload.weekNumber}.|">Ingen planlagte timer i uge 51.</span>
-                    <a class="alert__action" th:if="${workload.hasNextWork()}"
-                       th:href="@{/(uge=${workload.nextWorkWeek},aar=${workload.nextWorkYear})}"
-                       th:text="|Det næste arbejde starter i uge ${workload.nextWorkWeek} · ${workload.nextWorkYear} →|">Det næste arbejde starter i uge 1 · 2027 →</a>
-                </p>
+                <th:block th:replace="~{fragments/page :: weekNav(${workload})}"></th:block>
 
                 <!-- The week's tasks without enough of their competence on them, to act on. Each links to the task's
                      Tildel page, where US15 shows who has the competence, and suggests who has hours left -->
@@ -164,7 +149,48 @@
                     Behov tæller alle åbne opgaver med kompetencen, også dem uden medarbejder.</p>
             </section>
 
-            <p class="text-muted" th:if="${projects.isEmpty()}">Du har ingen projekter endnu.</p>
+            <!-- US16: an employee's own week: their share of each task's hours, against their capacity.
+                 The same week rules and navigation as the manager's workload -->
+            <section class="workload" th:if="${myWeek != null}" aria-labelledby="my-week-title">
+                <th:block th:replace="~{fragments/page :: weekNav(${myWeek})}"></th:block>
+
+                <div class="card" id="my-week" th:unless="${myWeek.empty}">
+                    <h2 class="workload__title" id="my-week-title" th:text="|Min uge · Uge ${myWeek.weekNumber}|">Min uge · Uge 51</h2>
+                    <p>
+                        <span th:unless="${myWeek.load.overCapacity}" th:text="|${myWeek.load.label} denne uge|">12,5 / 37,0 t denne uge</span>
+                        <span class="warning-text" th:if="${myWeek.load.overCapacity}" title="Over kapacitet"><span th:text="${myWeek.load.label}">50,0 / 37,0 t</span><span>, over kapacitet. Tal med din projektleder.</span></span>
+                    </p>
+                    <table class="table">
+                        <thead>
+                        <tr>
+                            <th class="table__head" scope="col">Opgave</th>
+                            <th class="table__head" scope="col">Projekt</th>
+                            <th class="table__head" scope="col">Kompetence</th>
+                            <th class="table__head" scope="col">Deadline</th>
+                            <th class="table__head" scope="col">Status</th>
+                            <th class="table__head" scope="col">Timer i ugen</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <tr th:each="t : ${myWeek.tasks}">
+                            <td class="table__cell"><a th:href="@{/projects/{id}(id=${t.projectId})}" th:text="${t.task.parentTaskId != null} ? |↳ ${t.task.name}| : ${t.task.name}">Skitse af kurven</a></td>
+                            <td class="table__cell" th:text="${t.projectName}">Ny webshop</td>
+                            <td class="table__cell">
+                                <span class="competence" th:if="${t.competenceName != null}" th:text="${t.competenceName}">Frontend</span>
+                                <span class="text-muted" th:if="${t.competenceName == null}">–</span>
+                            </td>
+                            <td class="table__cell" th:text="${#temporals.format(t.task.deadline, 'dd.MM.yyyy')}">12.01.2027</td>
+                            <td class="table__cell" th:text="${t.task.status.label}">I gang</td>
+                            <td class="table__cell" th:text="${t.hoursLabel}">4,3 t</td>
+                        </tr>
+                        </tbody>
+                    </table>
+                    <p class="form__hint">Timer fordelt ligeligt over arbejdsdagene til deadline. Deler du en opgave med andre, tæller din andel.</p>
+                </div>
+            </section>
+
+            <p class="text-muted" th:if="${projects.isEmpty()}"
+               th:text="${myWeek != null} ? 'Du er ikke tildelt opgaver i nogen projekter endnu.' : 'Du har ingen projekter endnu.'">Du har ingen projekter endnu.</p>
 
             <!-- One row per project: total hours (US9) and hours per working day until the deadline (US10) -->
             <ul class="item-list" th:unless="${projects.isEmpty()}">

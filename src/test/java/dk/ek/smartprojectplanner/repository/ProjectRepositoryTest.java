@@ -36,6 +36,33 @@ class ProjectRepositoryTest {
         return jdbcTemplate.queryForObject(sql, Integer.class, args);
     }
 
+    // ---------- findByAssignee: an employee's "Mine projekter" (US16) ----------
+
+    /** Mads is on task 1 in project 1 → project 1; Lea isn't on any task → nothing. */
+    @Test
+    void findByAssignee_employeeOnATask_getsThatProject() {
+        // Act
+        List<Project> madsProjects = projectRepository.findByAssignee(EMPLOYEE_ID);
+        List<Project> leaProjects = projectRepository.findByAssignee(MANAGER_ID);
+
+        // Assert
+        assertEquals(List.of(PROJECT_ID), madsProjects.stream().map(Project::getId).toList());
+        assertTrue(leaProjects.isEmpty());
+    }
+
+    /** Mads on both tasks of project 1 → the project comes once, not once per task. */
+    @Test
+    void findByAssignee_severalTasksInOneProject_listsItOnce() {
+        // Arrange: Mads is already on task 1; put him on task 2 too
+        jdbcTemplate.update("INSERT INTO task_user (task_id, user_id) VALUES (2, ?)", EMPLOYEE_ID);
+
+        // Act
+        List<Project> projects = projectRepository.findByAssignee(EMPLOYEE_ID);
+
+        // Assert
+        assertEquals(1, projects.size());
+    }
+
     // ---------- findByManagerId ----------
 
     /**

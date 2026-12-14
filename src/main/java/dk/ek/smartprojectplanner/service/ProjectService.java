@@ -138,6 +138,17 @@ public class ProjectService {
     }
 
     /**
+     * Lists an employee's projects: the ones they are assigned to tasks in ("Mine projekter").
+     * An employee manages no projects, so {@link #getProjects(int)} would always be empty for them.
+     *
+     * @param userId the logged-in employee's id
+     * @return the projects, earliest deadline first
+     */
+    public List<Project> getAssignedProjects(int userId) {
+        return projectRepository.findByAssignee(userId);
+    }
+
+    /**
      * Finds one project by its id.
      *
      * @param id the project's id
