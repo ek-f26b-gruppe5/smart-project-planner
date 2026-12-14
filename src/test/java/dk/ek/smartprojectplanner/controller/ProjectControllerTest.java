@@ -125,6 +125,23 @@ class ProjectControllerTest {
     }
 
     /**
+     * An employee → "Mine projekter": the projects they have tasks in, not the (empty) list of projects they manage.
+     */
+    @Test
+    void list_employee_showsAssignedProjects() throws Exception {
+        // Arrange
+        List<Project> projects = List.of(new Project(PROJECT_ID, MANAGER_ID, PROJECT_NAME, PROJECT_DESCRIPTION, START, DEADLINE));
+        when(projectService.getAssignedProjects(EMPLOYEE_ID)).thenReturn(projects);
+
+        // Act
+        mockMvc.perform(get(ProjectController.LIST_PATH).sessionAttr("userId", EMPLOYEE_ID).sessionAttr("userRole", Role.EMPLOYEE))
+                // Assert
+                .andExpect(status().isOk())
+                .andExpect(model().attribute(ProjectController.PROJECTS, projects));
+        verify(projectService, never()).getProjects(anyInt());
+    }
+
+    /**
      * US9: the project page shows the hours per task, per subproject and for the whole project.
      * A task with subtasks says its hours are their sum, and the subtasks are listed under it.
      */

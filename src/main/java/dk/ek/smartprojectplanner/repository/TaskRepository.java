@@ -47,12 +47,16 @@ public class TaskRepository {
             "SELECT id, sub_project_id, parent_task_id, name, description, hours, deadline, status, competence_id FROM task "
                     + "WHERE parent_task_id = ? ORDER BY deadline, id";
 
-    // US16: the open work. Tasks without subtasks and subtasks that aren't "Færdig", with their subproject's start.
+    // US16: the open work. Tasks without subtasks and subtasks that aren't "Færdig", with their subproject's start,
+    // and the project and competence names for the employee's "Min uge" (no extra query per row).
     // A task with subtasks is left out: its hours are its subtasks' sum, so it would be counted twice
     private static final String SELECT_OPEN_WORK =
             "SELECT t.id, t.sub_project_id, t.parent_task_id, t.name, t.description, t.hours, t.deadline, t.status, "
-                    + "t.competence_id, sp.start_date AS sub_project_start "
+                    + "t.competence_id, sp.start_date AS sub_project_start, sp.project_id, p.name AS project_name, "
+                    + "c.name AS competence_name "
                     + "FROM task t JOIN sub_project sp ON sp.id = t.sub_project_id "
+                    + "JOIN project p ON p.id = sp.project_id "
+                    + "LEFT JOIN competence c ON c.id = t.competence_id "
                     + "WHERE t.status <> 'DONE' "
                     + "AND NOT EXISTS (SELECT 1 FROM task s WHERE s.parent_task_id = t.id) "
                     + "ORDER BY t.deadline, t.id";
@@ -171,12 +175,14 @@ public class TaskRepository {
 
     /**
      * Finds all open work for the workload (US16), in one query: every task without subtasks and every subtask
-     * that isn't "Færdig", with its subproject's start date. Earliest deadline first.
+     * that isn't "Færdig", with its subproject's start date, its project and its competence's name.
+     * Earliest deadline first.
      *
      * @return the open work; an empty list if there is none
      */
     public List<OpenTask> findOpenWork() {
         return jdbcTemplate.query(SELECT_OPEN_WORK, (rs, rowNum) ->
-                new OpenTask(TASK_MAPPER.mapRow(rs, rowNum), rs.getObject("sub_project_start", LocalDate.class)));
+                new OpenTask(TASK_MAPPER.mapRow(rs, rowNum), rs.getObject("sub_project_start", LocalDate.class),
+                        rs.getInt("project_id"), rs.getString("project_name"), rs.getString("competence_name")));
     }
 }

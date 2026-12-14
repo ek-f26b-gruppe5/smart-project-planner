@@ -5,6 +5,9 @@ import dk.ek.smartprojectplanner.model.CompetenceLoad;
 import dk.ek.smartprojectplanner.model.DailyNeed;
 import dk.ek.smartprojectplanner.model.EmployeeLoad;
 import dk.ek.smartprojectplanner.model.EmployeeSummary;
+import dk.ek.smartprojectplanner.model.MyTask;
+import dk.ek.smartprojectplanner.model.MyWeek;
+import dk.ek.smartprojectplanner.model.OpenTask;
 import dk.ek.smartprojectplanner.model.Project;
 import dk.ek.smartprojectplanner.model.ProjectSummary;
 import dk.ek.smartprojectplanner.model.Role;
@@ -33,6 +36,10 @@ import java.util.Map;
 import static dk.ek.smartprojectplanner.TestData.*;
 import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -205,5 +212,66 @@ class HomeControllerTest {
         // Assert: in the card, Mads, the most loaded, is listed before Carla (the key number names him above it)
         String card = page.substring(page.indexOf("Arbejdsbelastning · Uge"));
         assertTrue(card.indexOf(EMPLOYEE_NAME) < card.indexOf(">Carla<"));
+    }
+
+    // ---------- US16: an employee's "Min uge" and "Mine projekter" ----------
+
+    /** Mads's week 52: 12,5 of 37 hours, on "Skitse af kurven" (a subtask in project 1, Frontend). */
+    private static MyWeek madsWeek52() {
+        EmployeeSummary mads = new EmployeeSummary(EMPLOYEE_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, Role.EMPLOYEE);
+        LocalDate monday = LocalDate.of(2026, 12, 21);
+        Task subtask = new Task(101, 1, 1, "Skitse af kurven", null, 6, monday.plusDays(3), SubProjectStatus.IN_PROGRESS);
+        MyTask row = new MyTask(new OpenTask(subtask, monday, PROJECT_ID, PROJECT_NAME, "Frontend"), 12.5);
+        return new MyWeek(monday, monday, monday.plusDays(4), false,
+                new EmployeeLoad(mads, 12.5, 37), List.of(row), null);
+    }
+
+    /**
+     * An employee → "Min uge" with their hours and the subtask linking to its project, their assigned projects,
+     * and none of the manager's cards.
+     */
+    @Test
+    void index_employee_showsMyWeekAndAssignedProjects() throws Exception {
+        // Arrange
+        when(workloadService.getMyWeek(EMPLOYEE_ID, null, null)).thenReturn(madsWeek52());
+        when(projectService.getAssignedProjects(EMPLOYEE_ID))
+                .thenReturn(List.of(new Project(PROJECT_ID, MANAGER_ID, PROJECT_NAME, null, START, DEADLINE)));
+
+        // Act
+        mockMvc.perform(get("/").sessionAttr("userId", EMPLOYEE_ID).sessionAttr("userRole", Role.EMPLOYEE))
+                // Assert
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Min uge · Uge 52")))
+                .andExpect(content().string(containsString("12,5 / 37,0 t denne uge")))
+                .andExpect(content().string(containsString("href=\"/projects/" + PROJECT_ID + "\">↳ Skitse af kurven</a>")))
+                .andExpect(content().string(containsString("<td class=\"table__cell\">12,5 t</td>")))
+                .andExpect(content().string(containsString(PROJECT_NAME)))
+                .andExpect(content().string(org.hamcrest.Matchers.not(containsString("Arbejdsbelastning · Uge"))));
+        verify(projectService, never()).getProjects(anyInt());
+        verify(userService, never()).getEmployees(any());
+    }
+
+    /** An employee's ?uge=3&aar=2027 → passed on to their own week. */
+    @Test
+    void index_employeeWeek_isPassedOn() throws Exception {
+        // Arrange
+        when(workloadService.getMyWeek(EMPLOYEE_ID, 3, 2027)).thenReturn(madsWeek52());
+
+        // Act
+        mockMvc.perform(get("/?uge=3&aar=2027").sessionAttr("userId", EMPLOYEE_ID).sessionAttr("userRole", Role.EMPLOYEE))
+                // Assert
+                .andExpect(status().isOk());
+        verify(workloadService).getMyWeek(EMPLOYEE_ID, 3, 2027);
+    }
+
+    /** A manager → no "Min uge", and their own week is never looked up. */
+    @Test
+    void index_manager_hasNoMyWeek() throws Exception {
+        // Act
+        mockMvc.perform(get("/").sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER))
+                // Assert
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.not(containsString("Min uge"))));
+        verify(workloadService, never()).getMyWeek(anyInt(), any(), any());
     }
 }

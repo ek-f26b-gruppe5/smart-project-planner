@@ -334,6 +334,19 @@ public class UserService {
     }
 
     /**
+     * The logged-in user's own summary, e.g. for their weekly hours in "Min uge" (US16).
+     * No role check: the id comes from the session, so a user only ever gets themselves.
+     *
+     * @param userId the logged-in user's id, from the session
+     * @return the user's summary, with their weekly hours
+     * @throws NotFoundException if no user has that id
+     */
+    public EmployeeSummary getOwnSummary(int userId) {
+        return userRepository.findSummaryById(userId)
+                .orElseThrow(() -> new NotFoundException(EMPLOYEE_NOT_FOUND));
+    }
+
+    /**
      * Lists the employees a task can be assigned to: employees only, not managers.
      * The caller checks who may see the list.
      *

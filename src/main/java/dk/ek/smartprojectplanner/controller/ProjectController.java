@@ -100,15 +100,20 @@ public class ProjectController {
     }
 
     /**
-     * Shows the logged-in user's projects.
+     * Shows the logged-in user's projects: a manager's own projects, an employee's the ones they have tasks in.
      *
-     * @param userId the logged-in user's id, from the session
-     * @param model  gets the list of projects
+     * @param userId   the logged-in user's id, from the session
+     * @param userRole the logged-in user's role, from the session
+     * @param model    gets the list of projects
      * @return the list template
      */
     @GetMapping(LIST_PATH)
-    public String list(@SessionAttribute("userId") int userId, Model model) {
-        model.addAttribute(PROJECTS, projectService.getProjects(userId));
+    public String list(@SessionAttribute("userId") int userId,
+                       @SessionAttribute(name = "userRole", required = false) Role userRole,
+                       Model model) {
+        model.addAttribute(PROJECTS, userRole == Role.EMPLOYEE
+                ? projectService.getAssignedProjects(userId)
+                : projectService.getProjects(userId));
         return LIST_VIEW;
     }
 
