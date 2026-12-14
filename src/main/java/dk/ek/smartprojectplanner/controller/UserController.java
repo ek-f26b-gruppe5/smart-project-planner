@@ -144,7 +144,7 @@ public class UserController {
                                  RedirectAttributes redirect) {
         try {
             userService.createEmployee(userRole, form.getName(), form.getEmail(), form.getPassword(),
-                    form.getCompetenceIds());
+                    form.getCompetenceIds(), form.getWeeklyHours());
 
             redirect.addFlashAttribute(FLASH, EMPLOYEE_CREATED);
             return "redirect:" + LIST_EMPLOYEES_PATH;
@@ -179,7 +179,8 @@ public class UserController {
                                  Model model,
                                  RedirectAttributes redirect) {
         try {
-            userService.updateEmployee(userRole, id, form.getName(), form.getEmail(), form.getCompetenceIds());
+            userService.updateEmployee(userRole, id, form.getName(), form.getEmail(), form.getCompetenceIds(),
+                    form.getWeeklyHours());
 
             redirect.addFlashAttribute(FLASH, EMPLOYEE_UPDATED);
             return "redirect:" + LIST_EMPLOYEES_PATH;

@@ -171,6 +171,19 @@ class TaskAssignmentRepositoryTest {
         assertEquals(List.of(MANAGER_ID), assignedUserIds(USER_TEST_TASK_ID));
     }
 
+    /** US16: the assignees' query selects weekly_hours too, which the shared mapper now reads. */
+    @Test
+    void findAssignees_readsWeeklyHours() {
+        // Arrange: Mads works 30 hours a week
+        jdbcTemplate.update("UPDATE app_user SET weekly_hours = 30 WHERE id = ?", EMPLOYEE_ID);
+
+        // Act
+        List<EmployeeSummary> assignees = taskAssignmentRepository.findAssignees(List.of(SKETCH_TASK_ID)).get(SKETCH_TASK_ID);
+
+        // Assert
+        assertEquals(30, assignees.get(0).getWeeklyHours());
+    }
+
     // ---------- findTasksByUserIds (Medarbejdere page) ----------
 
     /** Assigns a user to a task straight in task_user, so the tests don't depend on replaceAssignees. */

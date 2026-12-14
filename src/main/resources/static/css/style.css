@@ -906,6 +906,71 @@ a {
     content: "⚠ ";
 }
 
+/* US16: the week the workload shows, on the dashboard: arrows, the week, and "Gå til uge" */
+.week-nav {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-sm);
+    margin-bottom: var(--space-md);
+}
+
+.week-nav__form {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+    margin-left: auto;
+}
+
+.week-nav__input {
+    width: 5.5rem;
+}
+
+/* US16: the workload on the dashboard: the week navigation, then two cards side by side (stacked when narrow) */
+.workload {
+    margin-bottom: var(--space-lg);
+}
+
+/* US16: the dashboard's "Kræver handling": one line per task, with the Tildel button at the end */
+.action-list {
+    margin-bottom: var(--space-md);
+}
+
+.action-list__items {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.action-list__item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-sm);
+    padding: var(--space-sm) 0;
+    border-bottom: var(--border-width) solid var(--color-border);
+    font-size: var(--font-size-small);
+}
+
+.action-list__item:last-child {
+    border-bottom: none;
+}
+
+.action-list__action {
+    margin-left: auto;
+}
+
+.workload__cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr));
+    gap: var(--space-md);
+}
+
+.workload__title {
+    font-size: var(--font-size-large);
+    margin-top: 0;
+}
+
 /* 4.17 Panel: the side panel next to a table, e.g. "Rediger medarbejder" */
 .panel {
     display: flex;

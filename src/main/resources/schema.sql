@@ -4,7 +4,10 @@ CREATE TABLE IF NOT EXISTS app_user (
     email         VARCHAR(255) NOT NULL UNIQUE,
     password_hash VARCHAR(100) NOT NULL,
     role          VARCHAR(20)  NOT NULL DEFAULT 'EMPLOYEE',
-    CONSTRAINT chk_app_user_role CHECK (role IN ('MANAGER', 'EMPLOYEE'))
+    -- US16: hours per week the user can work (capacity). 0 = unavailable, e.g. on holiday. Only used for employees
+    weekly_hours  INT          NOT NULL DEFAULT 37,
+    CONSTRAINT chk_app_user_role CHECK (role IN ('MANAGER', 'EMPLOYEE')),
+    CONSTRAINT chk_app_user_weekly_hours CHECK (weekly_hours BETWEEN 0 AND 60)
     );
 CREATE TABLE IF NOT EXISTS project (
                                        id          INT AUTO_INCREMENT PRIMARY KEY,

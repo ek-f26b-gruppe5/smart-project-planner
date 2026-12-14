@@ -4,6 +4,8 @@ import dk.ek.smartprojectplanner.model.EmployeeSummary;
 import dk.ek.smartprojectplanner.model.Role;
 import dk.ek.smartprojectplanner.model.User;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -64,7 +66,7 @@ class UserRepositoryTest {
         // If save ignored the role, the user would come back as EMPLOYEE and the test would fail
 
         // Act
-        userRepository.save(NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, "hash", Role.MANAGER);
+        userRepository.save(NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, "hash", Role.MANAGER, EmployeeSummary.DEFAULT_WEEKLY_HOURS);
 
         // Assert
         Optional<User> saved = userRepository.findByEmail(NEW_EMPLOYEE_EMAIL);
@@ -81,7 +83,7 @@ class UserRepositoryTest {
     @Test
     void findAllEmployeeSummaries_returnsOnlyEmployeesSortedByName() {
         // Arrange: a second employee whose name sorts before "Mads Medarbejder"
-        userRepository.save("Anna Ansat", "anna.ansat@example.com", "hash", Role.EMPLOYEE);
+        userRepository.save("Anna Ansat", "anna.ansat@example.com", "hash", Role.EMPLOYEE, EmployeeSummary.DEFAULT_WEEKLY_HOURS);
 
         // Act
         List<EmployeeSummary> employees = userRepository.findAllEmployeeSummaries();
@@ -136,15 +138,15 @@ class UserRepositoryTest {
         assertTrue(user.isEmpty());
     }
 
-    // ---------- updateNameAndEmail (US18) ----------
+    // ---------- updateDetails (US18) ----------
 
     /**
      * Changes the name and e-mail; the role stays the same.
      */
     @Test
-    void updateNameAndEmail_changesNameAndEmailButNotRole() {
+    void updateDetails_changesNameAndEmailButNotRole() {
         // Act
-        userRepository.updateNameAndEmail(EMPLOYEE_ID, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL);
+        userRepository.updateDetails(EMPLOYEE_ID, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, EmployeeSummary.DEFAULT_WEEKLY_HOURS);
 
         // Assert
         EmployeeSummary user = userRepository.findSummaryById(EMPLOYEE_ID).orElseThrow();
@@ -157,10 +159,10 @@ class UserRepositoryTest {
      * Another user's e-mail → the database's UNIQUE rule rejects it.
      */
     @Test
-    void updateNameAndEmail_emailOfAnotherUser_throwsDataIntegrityViolation() {
+    void updateDetails_emailOfAnotherUser_throwsDataIntegrityViolation() {
         // Act + Assert
         assertThrows(DataIntegrityViolationException.class,
-                () -> userRepository.updateNameAndEmail(EMPLOYEE_ID, EMPLOYEE_NAME, MANAGER_EMAIL));
+                () -> userRepository.updateDetails(EMPLOYEE_ID, EMPLOYEE_NAME, MANAGER_EMAIL, EmployeeSummary.DEFAULT_WEEKLY_HOURS));
     }
 
     // ---------- deleteById (US19) ----------
@@ -199,4 +201,75 @@ class UserRepositoryTest {
      * edge cases: an empty string as e-mail returns empty
      * exact match: the repository doesn't lower-case, so an upper-cased e-mail is not found (that's the service's job)
      */
+
+    // ---------- weekly_hours: capacity (US16) ----------
+
+    /** Sets Mads's weekly hours straight in the database, so the read tests don't depend on updateDetails. */
+    private void setMadsWeeklyHours(int hours) {
+        jdbcTemplate.update("UPDATE app_user SET weekly_hours = ? WHERE id = ?", hours, EMPLOYEE_ID);
+    }
+
+    /** A user inserted without weekly_hours, as before US16 → the database gives 37. */
+    @Test
+    void weeklyHours_notGiven_defaultsTo37() {
+        // Arrange
+        jdbcTemplate.update("INSERT INTO app_user (name, email, password_hash, role) VALUES (?, ?, 'hash', 'EMPLOYEE')",
+                NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL);
+
+        // Act
+        Integer hours = jdbcTemplate.queryForObject(
+                "SELECT weekly_hours FROM app_user WHERE email = ?", Integer.class, NEW_EMPLOYEE_EMAIL);
+
+        // Assert
+        assertEquals(EmployeeSummary.DEFAULT_WEEKLY_HOURS, hours);
+    }
+
+    /** Saves a part-time employee with 30 hours → stored as 30. */
+    @Test
+    void save_withWeeklyHours_storesThem() {
+        // Act
+        userRepository.save(NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, "hash", Role.EMPLOYEE, 30);
+
+        // Assert
+        Integer hours = jdbcTemplate.queryForObject(
+                "SELECT weekly_hours FROM app_user WHERE email = ?", Integer.class, NEW_EMPLOYEE_EMAIL);
+        assertEquals(30, hours);
+    }
+
+    /** Updates Mads to 0 hours (unavailable) → stored, together with his name and e-mail. */
+    @Test
+    void updateDetails_changesWeeklyHours() {
+        // Act
+        userRepository.updateDetails(EMPLOYEE_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, 0);
+
+        // Assert
+        assertEquals(0, userRepository.findSummaryById(EMPLOYEE_ID).orElseThrow().getWeeklyHours());
+    }
+
+    /** Mads has 30 hours → every summary query reads them: the list, one user and the assignable employees. */
+    @Test
+    void summaries_readWeeklyHours() {
+        // Arrange
+        setMadsWeeklyHours(30);
+
+        // Act
+        EmployeeSummary fromAll = userRepository.findAllSummaries().stream()
+                .filter(e -> e.getId() == EMPLOYEE_ID).findFirst().orElseThrow();
+        EmployeeSummary byId = userRepository.findSummaryById(EMPLOYEE_ID).orElseThrow();
+        EmployeeSummary fromEmployees = userRepository.findAllEmployeeSummaries().getFirst();
+
+        // Assert
+        assertEquals(30, fromAll.getWeeklyHours());
+        assertEquals(30, byId.getWeeklyHours());
+        assertEquals(30, fromEmployees.getWeeklyHours());
+    }
+
+    /** Hours outside 0–60 → the CHECK rule rejects them, even if the service were bypassed. */
+    @ParameterizedTest
+    @ValueSource(ints = {-1, 61})
+    void updateDetails_weeklyHoursOutOfRange_isRejectedByCheck(int hours) {
+        // Act + Assert
+        assertThrows(DataIntegrityViolationException.class,
+                () -> userRepository.updateDetails(EMPLOYEE_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, hours));
+    }
 }

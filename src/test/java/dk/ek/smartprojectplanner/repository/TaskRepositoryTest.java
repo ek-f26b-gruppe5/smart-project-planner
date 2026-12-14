@@ -1,5 +1,6 @@
 package dk.ek.smartprojectplanner.repository;
 
+import dk.ek.smartprojectplanner.model.OpenTask;
 import dk.ek.smartprojectplanner.model.SubProjectStatus;
 import dk.ek.smartprojectplanner.model.Task;
 import org.junit.jupiter.api.Test;
@@ -438,5 +439,45 @@ class TaskRepositoryTest {
         Task task = taskRepository.findById(1).orElseThrow();
         assertEquals(SKETCH_TASK_NAME, task.getName());
         assertNull(task.getCompetenceId());
+    }
+
+    // ---------- findOpenWork (US16) ----------
+
+    /** The ids of the open work, in the order it came. */
+    private List<Integer> openWorkIds() {
+        return taskRepository.findOpenWork().stream().map(work -> work.getTask().getId()).toList();
+    }
+
+    /** h2init.sql's two tasks have no subtasks and aren't "Færdig" → both, with the design subproject's start. */
+    @Test
+    void findOpenWork_tasksWithoutSubtasks_areIncludedWithSubProjectStart() {
+        // Act
+        List<OpenTask> work = taskRepository.findOpenWork();
+
+        // Assert
+        assertEquals(List.of(1, 2), work.stream().map(w -> w.getTask().getId()).toList());
+        assertEquals(LocalDate.of(2027, 3, 1), work.getFirst().getSubProjectStart());
+        assertEquals(UX_DESIGN_ID, work.getFirst().getTask().getCompetenceId());
+    }
+
+    /**
+     * Task 1 gets an open and a finished subtask → task 1 is left out (its hours are its subtasks'),
+     * the open subtask is in, and the finished one is not.
+     */
+    @Test
+    void findOpenWork_taskWithSubtasks_countsOnlyOpenSubtasks() {
+        // Arrange
+        int openSubtask = taskRepository.save(newTask(1, 4));
+        int doneSubtask = taskRepository.save(newTask(1, 2));
+        jdbcTemplate.update("UPDATE task SET status = 'DONE' WHERE id = ?", doneSubtask);
+
+        // Act
+        List<Integer> ids = openWorkIds();
+
+        // Assert
+        assertFalse(ids.contains(1));
+        assertTrue(ids.contains(openSubtask));
+        assertFalse(ids.contains(doneSubtask));
+        assertTrue(ids.contains(2));
     }
 }

@@ -14,20 +14,20 @@ import java.util.Optional;
 public class UserRepository {
 
     private static final String INSERT_USER =
-            "INSERT INTO app_user (name, email, password_hash, role) VALUES (?, ?, ?, ?)";
+            "INSERT INTO app_user (name, email, password_hash, role, weekly_hours) VALUES (?, ?, ?, ?, ?)";
     private static final String SELECT_BY_EMAIL =
             "SELECT id, name, email, password_hash, role FROM app_user WHERE email = ?";
     // ORDER BY role: 'EMPLOYEE' comes before 'MANAGER', so the employees are listed first
     private static final String SELECT_ALL_SUMMARIES =
-            "SELECT id, name, email, role FROM app_user ORDER BY role, name";
+            "SELECT id, name, email, role, weekly_hours FROM app_user ORDER BY role, name";
     private static final String SELECT_SUMMARY_BY_ID =
-            "SELECT id, name, email, role FROM app_user WHERE id = ?";
-    private static final String UPDATE_NAME_AND_EMAIL =
-            "UPDATE app_user SET name = ?, email = ? WHERE id = ?";
+            "SELECT id, name, email, role, weekly_hours FROM app_user WHERE id = ?";
+    private static final String UPDATE_DETAILS =
+            "UPDATE app_user SET name = ?, email = ?, weekly_hours = ? WHERE id = ?";
     private static final String DELETE_BY_ID =
             "DELETE FROM app_user WHERE id = ?";
     private static final String SELECT_EMPLOYEE_SUMMARIES =
-            "SELECT id, name, email, role FROM app_user WHERE role = 'EMPLOYEE' ORDER BY name";
+            "SELECT id, name, email, role, weekly_hours FROM app_user WHERE role = 'EMPLOYEE' ORDER BY name";
 
     // Turns one row into one User; the column names must match schema.sql
     private static final RowMapper<User> USER_MAPPER = (rs, rowNum) -> new User(
@@ -38,12 +38,17 @@ public class UserRepository {
             Role.valueOf(rs.getString("role")));
 
     // The same row without the password hash, for the Medarbejdere page and a task's assignees.
-    // Package-private, so TaskAssignmentRepository builds summaries the same way
-    static final RowMapper<EmployeeSummary> SUMMARY_MAPPER = (rs, rowNum) -> new EmployeeSummary(
-            rs.getInt("id"),
-            rs.getString("name"),
-            rs.getString("email"),
-            Role.valueOf(rs.getString("role")));
+    // Package-private, so TaskAssignmentRepository builds summaries the same way.
+    // Every query that uses it must select weekly_hours too (US16)
+    static final RowMapper<EmployeeSummary> SUMMARY_MAPPER = (rs, rowNum) -> {
+        EmployeeSummary summary = new EmployeeSummary(
+                rs.getInt("id"),
+                rs.getString("name"),
+                rs.getString("email"),
+                Role.valueOf(rs.getString("role")));
+        summary.setWeeklyHours(rs.getInt("weekly_hours"));
+        return summary;
+    };
 
     private final JdbcTemplate jdbcTemplate;
 
@@ -70,21 +75,25 @@ public class UserRepository {
      * @param email        the user's e-mail, already trimmed and lower-cased
      * @param passwordHash the BCrypt hash of the password
      * @param role         the user's role; the service decides it, the repository just stores it
+     * @param weeklyHours  the hours per week the user can work (US16), 0–60
+     * @throws org.springframework.dao.DataIntegrityViolationException if the e-mail is taken or the hours are out of range
      */
-    public void save(String name, String email, String passwordHash, Role role) {
-        jdbcTemplate.update(INSERT_USER, name, email, passwordHash, role.name());
+    public void save(String name, String email, String passwordHash, Role role, int weeklyHours) {
+        jdbcTemplate.update(INSERT_USER, name, email, passwordHash, role.name(), weeklyHours);
     }
 
     /**
-     * Changes a user's name and e-mail. The role and password are left as they are.
+     * Changes a user's name, e-mail and weekly hours (US18, US16). The role and password are left as they are.
      *
-     * @param id    the user to change
-     * @param name  the new name, already trimmed
-     * @param email the new e-mail, already trimmed and lower-cased
-     * @throws org.springframework.dao.DataIntegrityViolationException if another user has the e-mail (UNIQUE)
+     * @param id          the user to change
+     * @param name        the new name, already trimmed
+     * @param email       the new e-mail, already trimmed and lower-cased
+     * @param weeklyHours the hours per week the user can work, 0–60
+     * @throws org.springframework.dao.DataIntegrityViolationException if another user has the e-mail (UNIQUE),
+     *                                                                  or the hours are out of range (CHECK)
      */
-    public void updateNameAndEmail(int id, String name, String email) {
-        jdbcTemplate.update(UPDATE_NAME_AND_EMAIL, name, email, id);
+    public void updateDetails(int id, String name, String email, int weeklyHours) {
+        jdbcTemplate.update(UPDATE_DETAILS, name, email, weeklyHours, id);
     }
 
     /**

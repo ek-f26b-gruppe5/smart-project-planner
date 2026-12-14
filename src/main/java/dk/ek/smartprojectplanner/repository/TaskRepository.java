@@ -1,5 +1,6 @@
 package dk.ek.smartprojectplanner.repository;
 
+import dk.ek.smartprojectplanner.model.OpenTask;
 import dk.ek.smartprojectplanner.model.SubProjectStatus;
 import dk.ek.smartprojectplanner.model.Task;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -45,6 +46,16 @@ public class TaskRepository {
     private static final String SELECT_BY_PARENT_TASK_ID =
             "SELECT id, sub_project_id, parent_task_id, name, description, hours, deadline, status, competence_id FROM task "
                     + "WHERE parent_task_id = ? ORDER BY deadline, id";
+
+    // US16: the open work. Tasks without subtasks and subtasks that aren't "Færdig", with their subproject's start.
+    // A task with subtasks is left out: its hours are its subtasks' sum, so it would be counted twice
+    private static final String SELECT_OPEN_WORK =
+            "SELECT t.id, t.sub_project_id, t.parent_task_id, t.name, t.description, t.hours, t.deadline, t.status, "
+                    + "t.competence_id, sp.start_date AS sub_project_start "
+                    + "FROM task t JOIN sub_project sp ON sp.id = t.sub_project_id "
+                    + "WHERE t.status <> 'DONE' "
+                    + "AND NOT EXISTS (SELECT 1 FROM task s WHERE s.parent_task_id = t.id) "
+                    + "ORDER BY t.deadline, t.id";
 
     // Package-visible, so TaskAssignmentRepository builds tasks the same way instead of having its own copy
     static final RowMapper<Task> TASK_MAPPER = (rs, rowNum) -> {
@@ -156,5 +167,16 @@ public class TaskRepository {
      */
     public List<Task> findByParentTaskId(int parentTaskId) {
         return jdbcTemplate.query(SELECT_BY_PARENT_TASK_ID, TASK_MAPPER, parentTaskId);
+    }
+
+    /**
+     * Finds all open work for the workload (US16), in one query: every task without subtasks and every subtask
+     * that isn't "Færdig", with its subproject's start date. Earliest deadline first.
+     *
+     * @return the open work; an empty list if there is none
+     */
+    public List<OpenTask> findOpenWork() {
+        return jdbcTemplate.query(SELECT_OPEN_WORK, (rs, rowNum) ->
+                new OpenTask(TASK_MAPPER.mapRow(rs, rowNum), rs.getObject("sub_project_start", LocalDate.class)));
     }
 }

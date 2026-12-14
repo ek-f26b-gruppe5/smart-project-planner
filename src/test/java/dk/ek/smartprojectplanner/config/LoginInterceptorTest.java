@@ -4,6 +4,8 @@ import dk.ek.smartprojectplanner.controller.HomeController;
 import dk.ek.smartprojectplanner.service.HealthService;
 import dk.ek.smartprojectplanner.service.ProjectService;
 import dk.ek.smartprojectplanner.service.TaskService;
+import dk.ek.smartprojectplanner.service.UserService;
+import dk.ek.smartprojectplanner.service.WorkloadService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -29,6 +31,13 @@ class LoginInterceptorTest {
 
     @MockitoBean
     private TaskService taskService;
+
+    // US16: HomeController needs them for the dashboard's workload; only a manager gets it, so these tests never use them
+    @MockitoBean
+    private UserService userService;
+
+    @MockitoBean
+    private WorkloadService workloadService;
 
     @Test
     void protectedPage_notLoggedIn_redirectsToLogin() throws Exception {
