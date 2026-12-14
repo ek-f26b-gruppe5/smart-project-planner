@@ -44,6 +44,8 @@
                     </div>
                 </div>
 
+                <div th:replace="~{fragments/page :: competenceSelect('subtask', ${task.competenceId})}"></div>
+
                 <div class="form__field">
                     <label class="form__label" for="description">Beskrivelse</label>
                     <textarea class="form__input form__input--textarea" th:field="*{description}"

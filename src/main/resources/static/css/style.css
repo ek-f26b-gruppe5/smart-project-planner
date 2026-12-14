@@ -882,6 +882,30 @@ a {
     white-space: nowrap;
 }
 
+/* US15: an assignee who lacks the task's competence. Dashed, like the other warnings, with a sign in the corner */
+.avatar--warning {
+    position: relative;
+    border-style: dashed;
+    border-width: var(--border-width-strong);
+}
+
+.avatar--warning::after {
+    content: "⚠";
+    position: absolute;
+    top: -0.5rem;
+    right: -0.5rem;
+    font-size: var(--font-size-xsmall);
+}
+
+/* US15: a short warning in a line of text, e.g. "Mangler UX-design" on the Tildel page */
+.warning-text {
+    font-size: var(--font-size-small);
+}
+
+.warning-text::before {
+    content: "⚠ ";
+}
+
 /* 4.17 Panel: the side panel next to a table, e.g. "Rediger medarbejder" */
 .panel {
     display: flex;

@@ -49,16 +49,49 @@
 
 
 <!-- A task's assignees (US13): initials in a circle, the full name on hover and for screen readers.
-     people: a list of EmployeeSummary, or null if nobody is assigned, which shows a dash -->
-<th:block th:fragment="assignees(people)">
+     people: a list of EmployeeSummary, or null if nobody is assigned, which shows a dash.
+     lacking: the ids of the assignees who lack the task's competence (US15), or null; they get a dashed
+     circle with a warning sign, and the warning in the title and for screen readers -->
+<th:block th:fragment="assignees(people, lacking)">
     <span class="text-muted" th:if="${people == null or people.isEmpty()}">–</span>
     <span class="avatars" th:unless="${people == null or people.isEmpty()}">
-        <span class="avatar" th:each="p : ${people}" th:title="${p.name}">
+        <span class="avatar" th:each="p : ${people}"
+              th:with="warn=${lacking != null and lacking.contains(p.id)}"
+              th:classappend="${warn} ? 'avatar--warning'"
+              th:title="${warn} ? |${p.name} mangler opgavens kompetence| : ${p.name}">
             <span aria-hidden="true" th:text="${p.initials}">MM</span>
-            <span class="visually-hidden" th:text="${p.name}">Mads Medarbejder</span>
+            <span class="visually-hidden"
+                  th:text="${warn} ? |${p.name}, mangler opgavens kompetence| : ${p.name}">Mads Medarbejder</span>
         </span>
     </span>
 </th:block>
+
+
+<!-- The competence a task requires (US15), as a chip: its name from the list in the model.
+     competenceId: the task's competence id, or null, which shows nothing. Nothing shows either when the
+     model has no list, which is the case for employees -->
+<th:block th:fragment="competenceTag(competenceId)">
+    <th:block th:if="${competenceId != null and competences != null}">
+        <th:block th:each="c : ${competences}">
+            <span class="competence" th:if="${c.id == competenceId}" th:title="|Kræver kompetencen ${c.name}|" th:text="${c.name}">UX-design</span>
+        </th:block>
+    </th:block>
+</th:block>
+
+
+<!-- The select for the competence a task requires (US15), used when creating a task, a subtask and in the edit panel.
+     idPrefix: makes the ids unique on the page. selectedId: the chosen competence, or null for "Ingen".
+     The empty value is bound as null, so the task requires none -->
+<div class="form__field" th:fragment="competenceSelect(idPrefix, selectedId)">
+    <label class="form__label" th:for="|${idPrefix}-competence|">Kræver kompetence</label>
+    <select class="form__input" name="competenceId" th:id="|${idPrefix}-competence|"
+            th:attr="aria-describedby=|${idPrefix}-competence-hint|">
+        <option value="" th:selected="${selectedId == null}">Ingen</option>
+        <option th:each="c : ${competences}" th:value="${c.id}" th:selected="${c.id == selectedId}" th:text="${c.name}">UX-design</option>
+    </select>
+    <p class="form__hint" th:id="|${idPrefix}-competence-hint|">
+        Medarbejdere uden kompetencen kan stadig tildeles, men får en advarsel.</p>
+</div>
 
 
 <!-- Hours per working day until a deadline (US10): "3,5 t/dag", "Overskredet" in red, or "–".

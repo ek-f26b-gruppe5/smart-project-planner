@@ -2,6 +2,7 @@ package dk.ek.smartprojectplanner.service;
 
 import dk.ek.smartprojectplanner.exception.InvalidInputException;
 import dk.ek.smartprojectplanner.exception.NotFoundException;
+import dk.ek.smartprojectplanner.model.Competence;
 import dk.ek.smartprojectplanner.model.DailyNeed;
 import dk.ek.smartprojectplanner.model.EmployeeSummary;
 import dk.ek.smartprojectplanner.model.Project;
@@ -129,6 +130,7 @@ public class TaskService {
         // 3. save; the subproject id comes from the URL and the parent is always null (subtasks have their own method)
         Task task = new Task(null, subProjectId, null, cleaned.getName(), cleaned.getDescription(),
                 cleaned.getHours(), cleaned.getDeadline(), SubProjectStatus.NOT_STARTED);
+        task.setCompetenceId(cleaned.getCompetenceId());   // US15, already checked against the list
         return taskRepository.save(task);
     }
 
@@ -492,12 +494,14 @@ public class TaskService {
      * Lists the employees a manager can assign to a task. Only managers may see it.
      *
      * @param role the logged-in user's role; may be null
-     * @return the employees, sorted by name
+     * @return the employees with their competences (US15), sorted by name
      * @throws dk.ek.smartprojectplanner.exception.ForbiddenException if the role isn't MANAGER
      */
     public List<EmployeeSummary> getAssignableEmployees(Role role) {
         requireCanCreate(role);
-        return userService.getAssignableEmployees();
+        List<EmployeeSummary> employees = userService.getAssignableEmployees();
+        userService.addCompetences(employees);   // US15: so the Tildel page can warn, in one query
+        return employees;
     }
 
     /**
@@ -514,19 +518,22 @@ public class TaskService {
      * Finds the assignees of every task and subtask on the project page, in one query.
      *
      * @param subProjects the project's subprojects, from {@link #getSubProjectOverviews(int)}
-     * @return each task's assignees by task id; a task with no assignees is not in the map
+     * @return each task's assignees by task id, with their competences (US15); a task with no assignees is not in the map
      */
     public Map<Integer, List<EmployeeSummary>> getAssigneesByTaskId(List<SubProjectOverview> subProjects) {
         List<Integer> taskIds = new ArrayList<>();
-        for (SubProjectOverview subProject : subProjects) {
-            for (TaskOverview task : subProject.getTasks()) {
-                taskIds.add(task.getTask().getId());
-                for (Task subtask : task.getSubtasks()) {
-                    taskIds.add(subtask.getId());
-                }
-            }
+        for (Task task : allTasks(subProjects)) {
+            taskIds.add(task.getId());
         }
-        return taskAssignmentRepository.findAssignees(taskIds);
+        Map<Integer, List<EmployeeSummary>> assignees = taskAssignmentRepository.findAssignees(taskIds);
+
+        // US15: the assignees' competences, for the warnings; one query for the whole page
+        List<EmployeeSummary> everyone = new ArrayList<>();
+        for (List<EmployeeSummary> taskAssignees : assignees.values()) {
+            everyone.addAll(taskAssignees);
+        }
+        userService.addCompetences(everyone);
+        return assignees;
     }
 
     /**
@@ -610,11 +617,84 @@ public class TaskService {
         // 4. save; subproject and parent come from the parent task, never from the form
         Task subtask = new Task(null, parent.getSubProjectId(), parent.getId(), cleaned.getName(),
                 cleaned.getDescription(), cleaned.getHours(), cleaned.getDeadline(), SubProjectStatus.NOT_STARTED);
+        subtask.setCompetenceId(cleaned.getCompetenceId());   // US15, already checked against the list
         return taskRepository.save(subtask);
     }
 
+    // ---------- US15: the competence a task requires ----------
+
     /**
-     * The rules a task and a subtask share: trims name and description, checks them, hours and deadline.
+     * Whether an employee lacks the competence a task requires. A task that requires none is never lacking.
+     * Assigning someone who lacks it is allowed; the pages only warn (US15).
+     *
+     * @param task     the task or subtask
+     * @param employee the employee, with competences from {@link UserService#addCompetences(List)}
+     * @return true if the task requires a competence the employee doesn't have
+     */
+    public boolean lacksCompetence(Task task, EmployeeSummary employee) {
+        Integer required = task.getCompetenceId();
+        if (required == null) {
+            return false;
+        }
+        for (Competence competence : employee.getCompetences()) {
+            if (required.equals(competence.getId())) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * The employees who lack a task's competence, e.g. to warn next to their names on the Tildel page.
+     *
+     * @param task      the task or subtask
+     * @param employees the employees, with their competences
+     * @return their ids; empty if the task requires none or everyone has it
+     */
+    public Set<Integer> findLackingCompetence(Task task, List<EmployeeSummary> employees) {
+        Set<Integer> lacking = new HashSet<>();
+        for (EmployeeSummary employee : employees) {
+            if (lacksCompetence(task, employee)) {
+                lacking.add(employee.getId());
+            }
+        }
+        return lacking;
+    }
+
+    /**
+     * For the project page: for each task and subtask, which of its assignees lack its competence.
+     *
+     * @param subProjects       the project's subprojects, from {@link #getSubProjectOverviews(int)}
+     * @param assigneesByTaskId the assignees, from {@link #getAssigneesByTaskId(List)}
+     * @return the ids of the assignees lacking it, by task id; a task where nobody lacks it is not in the map
+     */
+    public Map<Integer, Set<Integer>> findLackingCompetenceByTaskId(List<SubProjectOverview> subProjects,
+                                                                    Map<Integer, List<EmployeeSummary>> assigneesByTaskId) {
+        Map<Integer, Set<Integer>> lackingByTaskId = new HashMap<>();
+        for (Task task : allTasks(subProjects)) {
+            Set<Integer> lacking = findLackingCompetence(task, assigneesByTaskId.getOrDefault(task.getId(), List.of()));
+            if (!lacking.isEmpty()) {
+                lackingByTaskId.put(task.getId(), lacking);
+            }
+        }
+        return lackingByTaskId;
+    }
+
+    /** Every task and subtask on a project page, tasks before their subtasks. */
+    private List<Task> allTasks(List<SubProjectOverview> subProjects) {
+        List<Task> tasks = new ArrayList<>();
+        for (SubProjectOverview subProject : subProjects) {
+            for (TaskOverview task : subProject.getTasks()) {
+                tasks.add(task.getTask());
+                tasks.addAll(task.getSubtasks());
+            }
+        }
+        return tasks;
+    }
+
+    /**
+     * The rules a task and a subtask share: trims name and description, checks them, hours, deadline
+     * and the required competence (US15).
      *
      * @param form the values from the form
      * @return a task with the cleaned values; an empty description becomes null
@@ -631,11 +711,15 @@ public class TaskService {
         if (form.getHours() < 0) throw new InvalidInputException(HOURS_NEGATIVE);
         if (form.getDeadline() == null) throw new InvalidInputException(DEADLINE_REQUIRED);
 
+        // US15: the required competence is optional, but must be in the shared list (the check from US14)
+        userService.requireCompetenceInList(form.getCompetenceId());
+
         Task cleaned = new Task();
         cleaned.setName(name);
         cleaned.setDescription(description.isEmpty() ? null : description);
         cleaned.setHours(form.getHours());
         cleaned.setDeadline(form.getDeadline());
+        cleaned.setCompetenceId(form.getCompetenceId());   // null = requires none; update saves it as it is
         return cleaned;
     }
 

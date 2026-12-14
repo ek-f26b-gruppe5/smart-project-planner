@@ -23,6 +23,10 @@
                th:text="|${task.parentTaskId == null ? 'Opgave' : 'Delopgave'}: ${task.name} (deadline ${#temporals.format(task.deadline, 'dd.MM.yyyy')})|">
                 Opgave: Skitser af checkout-flow (deadline 10.03.2027)</p>
 
+            <!--/* US15: the competence the task requires; employees who lack it are marked below, but can still be ticked */-->
+            <p th:if="${task.competenceId != null}">Opgaven kræver:
+                <th:block th:replace="~{fragments/page :: competenceTag(${task.competenceId})}"></th:block></p>
+
             <!-- US13: the ticked employees replace the ones assigned before; no ticks removes everyone -->
             <form class="card form" method="post" th:action="@{/tasks/{id}/assignees(id=${task.id})}">
                 <th:block th:if="${error}"><p th:replace="~{fragments/layout :: error(${error})}"></p></th:block>
@@ -39,6 +43,12 @@
                             <span class="avatar" aria-hidden="true" th:text="${e.initials}">MM</span>
                             <span th:text="${e.name}">Mads Medarbejder</span>
                         </span>
+                        <span class="tags" th:unless="${e.competences.isEmpty()}">
+                            <span class="competence" th:each="c : ${e.competences}" th:text="${c.name}">Frontend</span>
+                        </span>
+                        <th:block th:if="${lackingIds != null and lackingIds.contains(e.id)}">
+                            <span class="warning-text" th:each="c : ${competences}" th:if="${c.id == task.competenceId}" th:text="|Mangler ${c.name}|">Mangler UX-design</span>
+                        </th:block>
                     </label>
 
                     <p class="form__hint">Fjern fluebenet for at fjerne en medarbejder fra opgaven.</p>

@@ -886,4 +886,36 @@ class UserServiceTest {
         assertEquals(UserService.COMPETENCE_NOT_IN_LIST, e.getMessage());
         verify(repository, never()).save(anyString(), anyString(), anyString(), any());
     }
+
+    // ---------- US15: one competence, e.g. the one a task requires ----------
+
+    /** No competence (null) → accepted, and the list isn't even read. */
+    @Test
+    void requireCompetenceInList_null_acceptsWithoutLookup() {
+        // Act + Assert
+        assertDoesNotThrow(() -> service.requireCompetenceInList(null));
+        verifyNoInteractions(competenceRepository);
+    }
+
+    /** An id from the list → accepted. */
+    @Test
+    void requireCompetenceInList_idInList_accepts() {
+        // Arrange
+        givenCompetenceList();
+
+        // Act + Assert
+        assertDoesNotThrow(() -> service.requireCompetenceInList(FRONTEND.getId()));
+    }
+
+    /** An id that isn't in the list → the same message as for an employee's competences. */
+    @Test
+    void requireCompetenceInList_unknownId_throwsInvalid() {
+        // Arrange
+        givenCompetenceList();
+
+        // Act + Assert
+        InvalidInputException e = assertThrows(InvalidInputException.class,
+                () -> service.requireCompetenceInList(999));
+        assertEquals(UserService.COMPETENCE_NOT_IN_LIST, e.getMessage());
+    }
 }

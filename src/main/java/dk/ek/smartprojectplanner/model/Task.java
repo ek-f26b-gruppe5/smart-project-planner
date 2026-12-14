@@ -22,6 +22,9 @@ public class Task {
 
     private SubProjectStatus status;
 
+    /** The competence the task requires (US15); null if it requires none. Not in the constructor, as most tasks have none. */
+    private Integer competenceId;
+
     /** Empty constructor, so Spring can bind the form fields through the setters. */
     public Task() {}
 
@@ -66,4 +69,6 @@ public class Task {
     public void setDeadline(LocalDate deadline) { this.deadline = deadline; }
     public SubProjectStatus getStatus() { return status; }
     public void setStatus(SubProjectStatus status) { this.status = status; }
+    public Integer getCompetenceId() { return competenceId; }
+    public void setCompetenceId(Integer competenceId) { this.competenceId = competenceId; }
 }

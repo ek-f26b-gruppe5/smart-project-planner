@@ -14,6 +14,8 @@ import dk.ek.smartprojectplanner.model.Task;
 import dk.ek.smartprojectplanner.model.TaskOverview;
 import dk.ek.smartprojectplanner.service.ProjectService;
 import dk.ek.smartprojectplanner.service.TaskService;
+import dk.ek.smartprojectplanner.service.UserService;
+import dk.ek.smartprojectplanner.model.Competence;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -28,6 +30,7 @@ import dk.ek.smartprojectplanner.model.SubProjectStatus;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static dk.ek.smartprojectplanner.TestData.*;
 import static org.hamcrest.Matchers.containsString;
@@ -58,6 +61,9 @@ class ProjectControllerTest {
 
     @MockitoBean
     private TaskService taskService;
+
+    @MockitoBean
+    private UserService userService;   // US15: the competence list; returns an empty list unless a test stubs it
 
     // ---------- Redirects ----------
 
@@ -866,7 +872,7 @@ class ProjectControllerTest {
                 .andExpect(content().string(containsString("Slet projekt " + PROJECT_NAME + "?")))
                 .andExpect(content().string(containsString("Projektet og dets 1 delprojekt, 1 opgave og 1 delopgave")))
                 .andExpect(content().string(containsString("action=\"/projects/" + PROJECT_ID + "/delete\"")))
-.andExpect(content().string(containsString("<button class=\"btn btn--danger\" type=\"submit\">Slet projekt</button>")));
+                .andExpect(content().string(containsString("<button class=\"btn btn--danger\" type=\"submit\">Slet projekt</button>")));
     }
 
     /**
@@ -1021,4 +1027,86 @@ class ProjectControllerTest {
                 .andExpect(view().name("error/404"));
     }
 
+    // =====================================================================
+    // US15: the competence a task requires
+    // =====================================================================
+
+    private static final Competence UX_DESIGN = new Competence(2, "UX-design");
+    private static final Competence FRONTEND = new Competence(3, "Frontend");
+
+    /**
+     * Task 1 requires UX-design and has Mads assigned, who lacks it; returns the overviews the page shows.
+     * The list holds UX-design and Frontend.
+     */
+    private List<SubProjectOverview> givenTaskRequiringUxWithMadsAssigned() {
+        SubProject subProject = new SubProject(DESIGN_SUBPROJECT_ID, PROJECT_ID, DESIGN_SUBPROJECT_NAME,
+                SubProjectStatus.IN_PROGRESS, START, DEADLINE);
+        Task sketch = new Task(1, DESIGN_SUBPROJECT_ID, null, SKETCH_TASK_NAME, null, 16, DEADLINE, SubProjectStatus.NOT_STARTED);
+        sketch.setCompetenceId(UX_DESIGN.getId());
+        List<SubProjectOverview> subProjects =
+                List.of(new SubProjectOverview(subProject, List.of(new TaskOverview(sketch, List.of(), 16, 16)), 16, 16));
+        Map<Integer, List<EmployeeSummary>> assignees =
+                Map.of(1, List.of(new EmployeeSummary(EMPLOYEE_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, Role.EMPLOYEE)));
+
+        when(projectService.getProject(PROJECT_ID))
+                .thenReturn(new Project(PROJECT_ID, MANAGER_ID, PROJECT_NAME, PROJECT_DESCRIPTION, START, DEADLINE));
+        when(taskService.getSubProjectOverviews(PROJECT_ID)).thenReturn(subProjects);
+        when(taskService.getAssigneesByTaskId(subProjects)).thenReturn(assignees);
+        lenient().when(userService.getCompetenceList(Role.MANAGER)).thenReturn(List.of(UX_DESIGN, FRONTEND));
+        lenient().when(taskService.findLackingCompetenceByTaskId(subProjects, assignees))
+                .thenReturn(Map.of(1, Set.of(EMPLOYEE_ID)));
+        return subProjects;
+    }
+
+    /** A manager sees the task's competence as a chip, and Mads's avatar marked because he lacks it. */
+    @Test
+    void detail_manager_showsCompetenceChipAndWarningOnAssignee() throws Exception {
+        // Arrange
+        givenTaskRequiringUxWithMadsAssigned();
+
+        // Act
+        mockMvc.perform(get(ProjectController.DETAIL_PATH, PROJECT_ID)
+                        .sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER))
+                // Assert
+                .andExpect(status().isOk())
+                .andExpect(model().attribute(ProjectController.LACKING_COMPETENCE, Map.of(1, Set.of(EMPLOYEE_ID))))
+                .andExpect(content().string(containsString("title=\"Kræver kompetencen UX-design\">UX-design</span>")))
+                .andExpect(content().string(containsString("class=\"avatar avatar--warning\"")))
+                .andExpect(content().string(containsString(EMPLOYEE_NAME + ", mangler opgavens kompetence")));
+    }
+
+    /** An employee sees the page as before: no chip, no warning, and the list is never fetched. */
+    @Test
+    void detail_employee_hidesCompetenceAndWarnings() throws Exception {
+        // Arrange
+        givenTaskRequiringUxWithMadsAssigned();
+
+        // Act
+        mockMvc.perform(get(ProjectController.DETAIL_PATH, PROJECT_ID)
+                        .sessionAttr("userId", EMPLOYEE_ID).sessionAttr("userRole", Role.EMPLOYEE))
+                // Assert
+                .andExpect(status().isOk())
+                .andExpect(model().attributeDoesNotExist(ProjectController.COMPETENCES, ProjectController.LACKING_COMPETENCE))
+                .andExpect(content().string(not(containsString("Kræver kompetencen"))))
+                .andExpect(content().string(not(containsString("avatar--warning"))));
+        verify(userService, never()).getCompetenceList(any());
+        verify(taskService, never()).findLackingCompetenceByTaskId(any(), any());
+    }
+
+    /** The edit panel for task 1 → the competence select with UX-design chosen, and "Ingen" as the first option. */
+    @Test
+    void detail_editTask_preselectsTheTasksCompetence() throws Exception {
+        // Arrange
+        givenTaskRequiringUxWithMadsAssigned();
+
+        // Act
+        mockMvc.perform(get(ProjectController.DETAIL_PATH, PROJECT_ID).param("editTask", "1")
+                        .sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER))
+                // Assert
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("name=\"competenceId\"")))
+                .andExpect(content().string(containsString("<option value=\"\">Ingen</option>")))
+                .andExpect(content().string(containsString("<option value=\"2\" selected=\"selected\">UX-design</option>")))
+                .andExpect(content().string(containsString("<option value=\"3\">Frontend</option>")));
+    }
 }

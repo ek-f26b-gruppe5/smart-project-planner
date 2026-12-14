@@ -3,6 +3,7 @@ package dk.ek.smartprojectplanner.service;
 import dk.ek.smartprojectplanner.exception.ForbiddenException;
 import dk.ek.smartprojectplanner.exception.InvalidInputException;
 import dk.ek.smartprojectplanner.exception.NotFoundException;
+import dk.ek.smartprojectplanner.model.Competence;
 import dk.ek.smartprojectplanner.model.DailyNeed;
 import dk.ek.smartprojectplanner.model.EmployeeSummary;
 import dk.ek.smartprojectplanner.model.Project;
@@ -32,6 +33,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import static dk.ek.smartprojectplanner.TestData.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -1428,5 +1430,215 @@ class TaskServiceTest {
         verify(dailyNeedCalculator).calculate(6, SUB_START, SUBTASK_DEADLINE);   // subtask 101, open
         verify(dailyNeedCalculator).calculate(0, SUB_START, SUBTASK_DEADLINE);   // subtask 102, Færdig
         assertEquals(3, needs.size());
+    }
+
+    // =====================================================================
+    // US15: the competence a task requires
+    // =====================================================================
+
+    private static final Competence UX_DESIGN = new Competence(2, "UX-design");
+    private static final Competence FRONTEND = new Competence(3, "Frontend");
+
+    /** Mads with the given competences. */
+    private EmployeeSummary madsWith(Competence... competences) {
+        EmployeeSummary mads = mads();
+        mads.setCompetences(List.of(competences));
+        return mads;
+    }
+
+    /** Task 1 requiring the given competence (null for none). */
+    private Task parentTaskRequiring(Integer competenceId) {
+        Task task = parentTask();
+        task.setCompetenceId(competenceId);
+        return task;
+    }
+
+    // ---------- create, createSubtask and update ----------
+
+    /** A competence from the list → checked against the list and saved with the task. */
+    @Test
+    void create_competenceInList_savesIt() {
+        // Arrange
+        givenSubProjectExists();
+        Task form = validForm();
+        form.setCompetenceId(FRONTEND.getId());
+
+        // Act
+        taskService.create(Role.MANAGER, DESIGN_SUBPROJECT_ID, form);
+
+        // Assert
+        verify(userService).requireCompetenceInList(FRONTEND.getId());
+        ArgumentCaptor<Task> captor = ArgumentCaptor.forClass(Task.class);
+        verify(taskRepository).save(captor.capture());
+        assertEquals(FRONTEND.getId(), captor.getValue().getCompetenceId());
+    }
+
+    /** A competence that isn't in the list → the list's message, and nothing is saved. */
+    @Test
+    void create_competenceNotInList_throwsAndSavesNothing() {
+        // Arrange
+        Task form = validForm();
+        form.setCompetenceId(999);
+        doThrow(new InvalidInputException(UserService.COMPETENCE_NOT_IN_LIST))
+                .when(userService).requireCompetenceInList(999);
+
+        // Act + Assert
+        InvalidInputException e = assertThrows(InvalidInputException.class,
+                () -> taskService.create(Role.MANAGER, DESIGN_SUBPROJECT_ID, form));
+        assertEquals(UserService.COMPETENCE_NOT_IN_LIST, e.getMessage());
+        verify(taskRepository, never()).save(any());
+    }
+
+    /** A subtask with a competence → saved with it, like a task. */
+    @Test
+    void createSubtask_withCompetence_savesIt() {
+        // Arrange
+        givenParentTaskExists();
+        Task form = validSubtaskForm();
+        form.setCompetenceId(UX_DESIGN.getId());
+
+        // Act
+        taskService.createSubtask(Role.MANAGER, PARENT_TASK_ID, form);
+
+        // Assert
+        ArgumentCaptor<Task> captor = ArgumentCaptor.forClass(Task.class);
+        verify(taskRepository).save(captor.capture());
+        assertEquals(UX_DESIGN.getId(), captor.getValue().getCompetenceId());
+    }
+
+    /** Editing a task and choosing a competence → it is saved with the other values. */
+    @Test
+    void update_competenceInForm_isSaved() {
+        // Arrange
+        givenTaskToEditExists();
+        givenSubProjectExists();
+        Task form = validForm();
+        form.setCompetenceId(FRONTEND.getId());
+
+        // Act
+        taskService.update(Role.MANAGER, EDIT_TASK_ID, form);
+
+        // Assert
+        ArgumentCaptor<Task> captor = ArgumentCaptor.forClass(Task.class);
+        verify(taskRepository).update(captor.capture());
+        assertEquals(FRONTEND.getId(), captor.getValue().getCompetenceId());
+    }
+
+    /** Editing a task that requires UX-design and choosing none → it no longer requires one. */
+    @Test
+    void update_noCompetenceInForm_clearsIt() {
+        // Arrange: task 5 requires UX-design
+        Task existing = new Task(EDIT_TASK_ID, DESIGN_SUBPROJECT_ID, null, SKETCH_TASK_NAME, null, 8, INSIDE,
+                SubProjectStatus.IN_PROGRESS);
+        existing.setCompetenceId(UX_DESIGN.getId());
+        when(taskRepository.findById(EDIT_TASK_ID)).thenReturn(Optional.of(existing));
+        givenSubProjectExists();
+
+        // Act
+        taskService.update(Role.MANAGER, EDIT_TASK_ID, validForm());
+
+        // Assert
+        ArgumentCaptor<Task> captor = ArgumentCaptor.forClass(Task.class);
+        verify(taskRepository).update(captor.capture());
+        assertNull(captor.getValue().getCompetenceId());
+    }
+
+    // ---------- lacksCompetence ----------
+
+    /** The task requires UX-design and Mads only has Frontend → he lacks it. */
+    @Test
+    void lacksCompetence_employeeWithoutIt_returnsTrue() {
+        // Arrange
+        Task task = parentTaskRequiring(UX_DESIGN.getId());
+
+        // Act
+        boolean lacks = taskService.lacksCompetence(task, madsWith(FRONTEND));
+
+        // Assert
+        assertTrue(lacks);
+    }
+
+    /** The task requires Frontend and Mads has it → no warning. */
+    @Test
+    void lacksCompetence_employeeWithIt_returnsFalse() {
+        // Arrange
+        Task task = parentTaskRequiring(FRONTEND.getId());
+
+        // Act
+        boolean lacks = taskService.lacksCompetence(task, madsWith(UX_DESIGN, FRONTEND));
+
+        // Assert
+        assertFalse(lacks);
+    }
+
+    /** The task requires nothing → nobody lacks anything, not even an employee without competences. */
+    @Test
+    void lacksCompetence_taskRequiresNone_returnsFalse() {
+        // Arrange
+        Task task = parentTaskRequiring(null);
+
+        // Act
+        boolean lacks = taskService.lacksCompetence(task, madsWith());
+
+        // Assert
+        assertFalse(lacks);
+    }
+
+    // ---------- the pages' warnings ----------
+
+    /**
+     * Task 1 requires UX-design and Mads lacks it; its subtask requires nothing → only task 1 is in the map, with Mads.
+     */
+    @Test
+    void findLackingCompetenceByTaskId_onlyTasksWhereSomeoneLacksIt() {
+        // Arrange
+        Task subtask = subtask(101, 4);
+        TaskOverview task = new TaskOverview(parentTaskRequiring(UX_DESIGN.getId()), List.of(subtask), 4, 4);
+        SubProject subProject = new SubProject(DESIGN_SUBPROJECT_ID, PROJECT_ID, DESIGN_SUBPROJECT_NAME,
+                SubProjectStatus.NOT_STARTED, SUB_START, SUB_DEADLINE);
+        List<SubProjectOverview> subProjects = List.of(new SubProjectOverview(subProject, List.of(task), 4, 4));
+        Map<Integer, List<EmployeeSummary>> assignees = Map.of(
+                PARENT_TASK_ID, List.of(madsWith(FRONTEND)),
+                101, List.of(madsWith(FRONTEND)));
+
+        // Act
+        Map<Integer, Set<Integer>> lacking = taskService.findLackingCompetenceByTaskId(subProjects, assignees);
+
+        // Assert
+        assertEquals(Map.of(PARENT_TASK_ID, Set.of(EMPLOYEE_ID)), lacking);
+    }
+
+    /** The project page's assignees → their competences are added in one call for all tasks. */
+    @Test
+    void getAssigneesByTaskId_addsCompetencesOnce() {
+        // Arrange
+        TaskOverview task = new TaskOverview(parentTask(), List.of(subtask(101, 4)), 4, 4);
+        SubProject subProject = new SubProject(DESIGN_SUBPROJECT_ID, PROJECT_ID, DESIGN_SUBPROJECT_NAME,
+                SubProjectStatus.NOT_STARTED, SUB_START, SUB_DEADLINE);
+        List<SubProjectOverview> subProjects = List.of(new SubProjectOverview(subProject, List.of(task), 4, 4));
+        EmployeeSummary mads = mads();
+        when(taskAssignmentRepository.findAssignees(List.of(PARENT_TASK_ID, 101)))
+                .thenReturn(Map.of(PARENT_TASK_ID, List.of(mads)));
+
+        // Act
+        taskService.getAssigneesByTaskId(subProjects);
+
+        // Assert
+        verify(userService, times(1)).addCompetences(List.of(mads));
+    }
+
+    /** The Tildel page's employees → returned with their competences added. */
+    @Test
+    void getAssignableEmployees_manager_addsCompetences() {
+        // Arrange
+        List<EmployeeSummary> employees = List.of(mads());
+        when(userService.getAssignableEmployees()).thenReturn(employees);
+
+        // Act
+        List<EmployeeSummary> result = taskService.getAssignableEmployees(Role.MANAGER);
+
+        // Assert
+        assertSame(employees, result);
+        verify(userService).addCompetences(employees);
     }
 }
