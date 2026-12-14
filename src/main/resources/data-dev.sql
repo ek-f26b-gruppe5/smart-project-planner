@@ -40,12 +40,13 @@ INSERT IGNORE INTO task_user (task_id, user_id) VALUES
 
 -- US14: the employees from the case (Alpha Solutions, iteration 2), with the competences from the report's figure.
 -- Same password as the users above. Ids from 102, after Anna and Bo
-INSERT IGNORE INTO app_user (id, name, email, password_hash, role) VALUES
-    (102, 'Henrik', 'henrik@spp.dk', '$2a$10$LPFX4.jRD2abJ5JC32lbjOi0DDp0lVfaModAeJah9oA0fdE3tT2jC', 'EMPLOYEE'),
-    (103, 'Line',   'line@spp.dk',   '$2a$10$LPFX4.jRD2abJ5JC32lbjOi0DDp0lVfaModAeJah9oA0fdE3tT2jC', 'EMPLOYEE'),
-    (104, 'Tobias', 'tobias@spp.dk', '$2a$10$LPFX4.jRD2abJ5JC32lbjOi0DDp0lVfaModAeJah9oA0fdE3tT2jC', 'EMPLOYEE'),
-    (105, 'Sara',   'sara@spp.dk',   '$2a$10$LPFX4.jRD2abJ5JC32lbjOi0DDp0lVfaModAeJah9oA0fdE3tT2jC', 'EMPLOYEE'),
-    (106, 'Malik',  'malik@spp.dk',  '$2a$10$LPFX4.jRD2abJ5JC32lbjOi0DDp0lVfaModAeJah9oA0fdE3tT2jC', 'EMPLOYEE');
+-- US16: everyone gets the default 37 hours a week, except Line, who works part-time (20)
+INSERT IGNORE INTO app_user (id, name, email, password_hash, role, weekly_hours) VALUES
+    (102, 'Henrik', 'henrik@spp.dk', '$2a$10$LPFX4.jRD2abJ5JC32lbjOi0DDp0lVfaModAeJah9oA0fdE3tT2jC', 'EMPLOYEE', 37),
+    (103, 'Line',   'line@spp.dk',   '$2a$10$LPFX4.jRD2abJ5JC32lbjOi0DDp0lVfaModAeJah9oA0fdE3tT2jC', 'EMPLOYEE', 20),
+    (104, 'Tobias', 'tobias@spp.dk', '$2a$10$LPFX4.jRD2abJ5JC32lbjOi0DDp0lVfaModAeJah9oA0fdE3tT2jC', 'EMPLOYEE', 37),
+    (105, 'Sara',   'sara@spp.dk',   '$2a$10$LPFX4.jRD2abJ5JC32lbjOi0DDp0lVfaModAeJah9oA0fdE3tT2jC', 'EMPLOYEE', 37),
+    (106, 'Malik',  'malik@spp.dk',  '$2a$10$LPFX4.jRD2abJ5JC32lbjOi0DDp0lVfaModAeJah9oA0fdE3tT2jC', 'EMPLOYEE', 37);
 
 -- Competence ids: 1 Projektledelse, 2 UX-design, 3 Frontend, 4 Integration, 5 Test (seeded in schema.sql).
 -- Employee, Anna and Bo get one each, so every demo employee shows something

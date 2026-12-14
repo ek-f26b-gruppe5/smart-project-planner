@@ -143,7 +143,7 @@ class UserServiceTest {
 
         // Assert
         ArgumentCaptor<String> hash = ArgumentCaptor.forClass(String.class);
-        verify(repository).save(eq(NEW_EMPLOYEE_NAME), eq(NEW_EMPLOYEE_EMAIL), hash.capture(), eq(Role.EMPLOYEE));
+        verify(repository).save(eq(NEW_EMPLOYEE_NAME), eq(NEW_EMPLOYEE_EMAIL), hash.capture(), eq(Role.EMPLOYEE), eq(EmployeeSummary.DEFAULT_WEEKLY_HOURS));
         assertTrue(passwordEncoder.matches(VALID_PASSWORD, hash.getValue()));
     }
 
@@ -160,7 +160,7 @@ class UserServiceTest {
         service.createEmployee(Role.MANAGER, maxLengthName, NEW_EMPLOYEE_EMAIL, VALID_PASSWORD, List.of());
 
         // Assert
-        verify(repository).save(eq(maxLengthName), anyString(), anyString(), eq(Role.EMPLOYEE));
+        verify(repository).save(eq(maxLengthName), anyString(), anyString(), eq(Role.EMPLOYEE), eq(EmployeeSummary.DEFAULT_WEEKLY_HOURS));
     }
 
     /**
@@ -176,7 +176,7 @@ class UserServiceTest {
         service.createEmployee(Role.MANAGER, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, eightChars, List.of());
 
         // Assert
-        verify(repository).save(eq(NEW_EMPLOYEE_NAME), eq(NEW_EMPLOYEE_EMAIL), anyString(), eq(Role.EMPLOYEE));
+        verify(repository).save(eq(NEW_EMPLOYEE_NAME), eq(NEW_EMPLOYEE_EMAIL), anyString(), eq(Role.EMPLOYEE), eq(EmployeeSummary.DEFAULT_WEEKLY_HOURS));
     }
 
     // ---------- createEmployee: invalid input ----------
@@ -195,7 +195,7 @@ class UserServiceTest {
                 () -> service.createEmployee(Role.MANAGER, name, NEW_EMPLOYEE_EMAIL, VALID_PASSWORD, List.of()));
 
         assertEquals(UserService.NAME_REQUIRED, ex.getMessage());
-        verify(repository, never()).save(anyString(), anyString(), anyString(), any(Role.class));
+        verify(repository, never()).save(anyString(), anyString(), anyString(), any(Role.class), anyInt());
     }
 
     /**
@@ -211,7 +211,7 @@ class UserServiceTest {
                 () -> service.createEmployee(Role.MANAGER, tooLongName, NEW_EMPLOYEE_EMAIL, VALID_PASSWORD, List.of()));
 
         assertEquals(UserService.NAME_TOO_LONG, ex.getMessage());
-        verify(repository, never()).save(anyString(), anyString(), anyString(), any(Role.class));
+        verify(repository, never()).save(anyString(), anyString(), anyString(), any(Role.class), anyInt());
     }
 
     /**
@@ -228,7 +228,7 @@ class UserServiceTest {
                 () -> service.createEmployee(Role.MANAGER, NEW_EMPLOYEE_NAME, email, VALID_PASSWORD, List.of()));
 
         assertEquals(UserService.EMAIL_REQUIRED, ex.getMessage());
-        verify(repository, never()).save(anyString(), anyString(), anyString(), any(Role.class));
+        verify(repository, never()).save(anyString(), anyString(), anyString(), any(Role.class), anyInt());
     }
 
     /**
@@ -245,7 +245,7 @@ class UserServiceTest {
                 () -> service.createEmployee(Role.MANAGER, NEW_EMPLOYEE_NAME, tooLongEmail, VALID_PASSWORD, List.of()));
 
         assertEquals(UserService.EMAIL_TOO_LONG, ex.getMessage());
-        verify(repository, never()).save(anyString(), anyString(), anyString(), any(Role.class));
+        verify(repository, never()).save(anyString(), anyString(), anyString(), any(Role.class), anyInt());
     }
 
     /**
@@ -269,7 +269,7 @@ class UserServiceTest {
                 () -> service.createEmployee(Role.MANAGER, NEW_EMPLOYEE_NAME, email, VALID_PASSWORD, List.of()));
 
         assertEquals(UserService.EMAIL_INVALID, ex.getMessage());
-        verify(repository, never()).save(anyString(), anyString(), anyString(), any(Role.class));
+        verify(repository, never()).save(anyString(), anyString(), anyString(), any(Role.class), anyInt());
     }
 
     /**
@@ -285,7 +285,7 @@ class UserServiceTest {
                 () -> service.createEmployee(Role.MANAGER, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, password, List.of()));
 
         assertEquals(UserService.PASSWORD_REQUIRED, ex.getMessage());
-        verify(repository, never()).save(anyString(), anyString(), anyString(), any(Role.class));
+        verify(repository, never()).save(anyString(), anyString(), anyString(), any(Role.class), anyInt());
     }
 
     /**
@@ -300,7 +300,7 @@ class UserServiceTest {
                 () -> service.createEmployee(Role.MANAGER, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, "kort", List.of()));
 
         assertEquals(UserService.PASSWORD_TOO_SHORT, ex.getMessage());
-        verify(repository, never()).save(anyString(), anyString(), anyString(), any(Role.class));
+        verify(repository, never()).save(anyString(), anyString(), anyString(), any(Role.class), anyInt());
     }
 
     /**
@@ -316,7 +316,7 @@ class UserServiceTest {
                 () -> service.createEmployee(Role.MANAGER, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, sevenChars, List.of()));
 
         assertEquals(UserService.PASSWORD_TOO_SHORT, ex.getMessage());
-        verify(repository, never()).save(anyString(), anyString(), anyString(), any(Role.class));
+        verify(repository, never()).save(anyString(), anyString(), anyString(), any(Role.class), anyInt());
     }
 
     /**
@@ -333,7 +333,7 @@ class UserServiceTest {
                 () -> service.createEmployee(Role.MANAGER, NEW_EMPLOYEE_NAME, EMPLOYEE_EMAIL, VALID_PASSWORD, List.of()));
 
         assertEquals(UserService.EMAIL_TAKEN, ex.getMessage());
-        verify(repository, never()).save(anyString(), anyString(), anyString(), any(Role.class));
+        verify(repository, never()).save(anyString(), anyString(), anyString(), any(Role.class), anyInt());
     }
 
     /**
@@ -344,7 +344,7 @@ class UserServiceTest {
         // Arrange: findByEmail finds nothing, but the UNIQUE constraint rejects the INSERT
         when(repository.findByEmail(NEW_EMPLOYEE_EMAIL)).thenReturn(Optional.empty());
         doThrow(new DataIntegrityViolationException("Duplicate entry"))
-                .when(repository).save(anyString(), anyString(), anyString(), any(Role.class));
+                .when(repository).save(anyString(), anyString(), anyString(), any(Role.class), anyInt());
 
         // Act + Assert
         InvalidInputException ex = assertThrows(InvalidInputException.class,
@@ -630,7 +630,7 @@ class UserServiceTest {
                 " " + NEW_EMPLOYEE_EMAIL.toUpperCase() + " ", List.of(FRONTEND.getId()));
 
         // Assert
-        verify(repository).updateNameAndEmail(EMPLOYEE_ID, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL);
+        verify(repository).updateDetails(EMPLOYEE_ID, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, EmployeeSummary.DEFAULT_WEEKLY_HOURS);
         verify(competenceRepository).replaceForUser(EMPLOYEE_ID, List.of(FRONTEND.getId()));
     }
 
@@ -648,7 +648,7 @@ class UserServiceTest {
         service.updateEmployee(Role.MANAGER, EMPLOYEE_ID, NEW_EMPLOYEE_NAME, EMPLOYEE_EMAIL, null);
 
         // Assert
-        verify(repository).updateNameAndEmail(EMPLOYEE_ID, NEW_EMPLOYEE_NAME, EMPLOYEE_EMAIL);
+        verify(repository).updateDetails(EMPLOYEE_ID, NEW_EMPLOYEE_NAME, EMPLOYEE_EMAIL, EmployeeSummary.DEFAULT_WEEKLY_HOURS);
     }
 
     /**
@@ -665,7 +665,7 @@ class UserServiceTest {
         InvalidInputException e = assertThrows(InvalidInputException.class,
                 () -> service.updateEmployee(Role.MANAGER, EMPLOYEE_ID, EMPLOYEE_NAME, MANAGER_EMAIL, null));
         assertEquals(UserService.EMAIL_TAKEN, e.getMessage());
-        verify(repository, never()).updateNameAndEmail(anyInt(), anyString(), anyString());
+        verify(repository, never()).updateDetails(anyInt(), anyString(), anyString(), anyInt());
         verifyNoInteractions(competenceRepository);
     }
 
@@ -678,7 +678,7 @@ class UserServiceTest {
         givenEmployeeExists();
         when(repository.findByEmail(NEW_EMPLOYEE_EMAIL)).thenReturn(Optional.empty());
         doThrow(new DataIntegrityViolationException("duplicate"))
-                .when(repository).updateNameAndEmail(EMPLOYEE_ID, EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL);
+                .when(repository).updateDetails(EMPLOYEE_ID, EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, EmployeeSummary.DEFAULT_WEEKLY_HOURS);
 
         // Act + Assert
         InvalidInputException e = assertThrows(InvalidInputException.class,
@@ -700,7 +700,7 @@ class UserServiceTest {
         InvalidInputException e = assertThrows(InvalidInputException.class,
                 () -> service.updateEmployee(Role.MANAGER, EMPLOYEE_ID, "   ", EMPLOYEE_EMAIL, null));
         assertEquals(UserService.NAME_REQUIRED, e.getMessage());
-        verify(repository, never()).updateNameAndEmail(anyInt(), anyString(), anyString());
+        verify(repository, never()).updateDetails(anyInt(), anyString(), anyString(), anyInt());
     }
 
     /**
@@ -715,7 +715,7 @@ class UserServiceTest {
         InvalidInputException e = assertThrows(InvalidInputException.class,
                 () -> service.updateEmployee(Role.MANAGER, EMPLOYEE_ID, EMPLOYEE_NAME, "mads@", null));
         assertEquals(UserService.EMAIL_INVALID, e.getMessage());
-        verify(repository, never()).updateNameAndEmail(anyInt(), anyString(), anyString());
+        verify(repository, never()).updateDetails(anyInt(), anyString(), anyString(), anyInt());
     }
 
     /**
@@ -740,7 +740,7 @@ class UserServiceTest {
         // Act + Assert
         assertThrows(NotFoundException.class,
                 () -> service.updateEmployee(Role.MANAGER, UNKNOWN_USER_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, null));
-        verify(repository, never()).updateNameAndEmail(anyInt(), anyString(), anyString());
+        verify(repository, never()).updateDetails(anyInt(), anyString(), anyString(), anyInt());
     }
 
     /**
@@ -759,7 +759,7 @@ class UserServiceTest {
         service.updateEmployee(Role.MANAGER, MANAGER_ID, "Lea Ny", MANAGER_EMAIL, null);
 
         // Assert
-        verify(repository).updateNameAndEmail(MANAGER_ID, "Lea Ny", MANAGER_EMAIL);
+        verify(repository).updateDetails(MANAGER_ID, "Lea Ny", MANAGER_EMAIL, EmployeeSummary.DEFAULT_WEEKLY_HOURS);
         verifyNoInteractions(competenceRepository);
     }
 
@@ -875,7 +875,7 @@ class UserServiceTest {
         service.createEmployee(Role.MANAGER, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, VALID_PASSWORD, List.of(TEST.getId()));
 
         // Assert
-        verify(repository).save(eq(NEW_EMPLOYEE_NAME), eq(NEW_EMPLOYEE_EMAIL), anyString(), eq(Role.EMPLOYEE));
+        verify(repository).save(eq(NEW_EMPLOYEE_NAME), eq(NEW_EMPLOYEE_EMAIL), anyString(), eq(Role.EMPLOYEE), eq(EmployeeSummary.DEFAULT_WEEKLY_HOURS));
         verify(competenceRepository).replaceForUser(7, List.of(TEST.getId()));
     }
 
@@ -891,7 +891,7 @@ class UserServiceTest {
         InvalidInputException e = assertThrows(InvalidInputException.class,
                 () -> service.createEmployee(Role.MANAGER, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, VALID_PASSWORD, List.of(999)));
         assertEquals(UserService.COMPETENCE_NOT_IN_LIST, e.getMessage());
-        verify(repository, never()).save(anyString(), anyString(), anyString(), any());
+        verify(repository, never()).save(anyString(), anyString(), anyString(), any(), anyInt());
     }
 
     // ---------- US15: one competence, e.g. the one a task requires ----------

@@ -24,7 +24,7 @@ public class TaskAssignmentRepository {
             "INSERT INTO task_user (task_id, user_id) VALUES (?, ?)";
     // %s becomes one ? per task id; the ids are still bound as parameters, never written into the SQL
     private static final String SELECT_ASSIGNEES =
-            "SELECT tu.task_id, u.id, u.name, u.email, u.role "
+            "SELECT tu.task_id, u.id, u.name, u.email, u.role, u.weekly_hours "
                     + "FROM task_user tu JOIN app_user u ON u.id = tu.user_id "
                     + "WHERE tu.task_id IN (%s) ORDER BY u.name, u.id";
     // The other direction: the tasks each user is assigned to, finished ones included, earliest deadline first

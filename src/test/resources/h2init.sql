@@ -12,7 +12,9 @@ CREATE TABLE app_user (
                           email         VARCHAR(255) NOT NULL UNIQUE,
                           password_hash VARCHAR(100) NOT NULL,
                           role          VARCHAR(20)  NOT NULL DEFAULT 'EMPLOYEE',
-                          CONSTRAINT chk_app_user_role CHECK (role IN ('MANAGER', 'EMPLOYEE'))
+                          weekly_hours  INT          NOT NULL DEFAULT 37,   -- US16: capacity; Lea and Mads get the default
+                          CONSTRAINT chk_app_user_role CHECK (role IN ('MANAGER', 'EMPLOYEE')),
+                          CONSTRAINT chk_app_user_weekly_hours CHECK (weekly_hours BETWEEN 0 AND 60)
 );
 
 -- Same people, project, subprojects and tasks as TestData.java

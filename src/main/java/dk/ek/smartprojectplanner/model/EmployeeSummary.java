@@ -12,12 +12,17 @@ import java.util.List;
  * from the assigned tasks, so the page's columns can never disagree.
  */
 public class EmployeeSummary {
+
+    /** The capacity a user gets unless a manager sets another (US16): a full-time week, 5 × 7.4 hours. */
+    public static final int DEFAULT_WEEKLY_HOURS = 37;
+
     private final int id;
     private final String name;
     private final String email;
     private final Role role;
     private List<Competence> competences = List.of();   // set by the service; empty for managers
     private List<Task> assignedTasks = List.of();        // set by the service; tasks and subtasks, finished ones too
+    private int weeklyHours = DEFAULT_WEEKLY_HOURS;      // US16: read with the row; only used for employees
 
     public EmployeeSummary(int id, String name, String email, Role role) {
         this.id = id;
@@ -54,6 +59,21 @@ public class EmployeeSummary {
      */
     public void setCompetences(List<Competence> competences) {
         this.competences = competences == null ? List.of() : competences;
+    }
+
+    /** The hours per week the user can work (US16); 0 means unavailable, e.g. on holiday. */
+    public int getWeeklyHours() {
+        return weeklyHours;
+    }
+
+    /**
+     * Sets the capacity read from app_user.weekly_hours. Not in the constructor, so the many places
+     * that build a summary keep working, and get the default.
+     *
+     * @param weeklyHours the hours per week, 0–60 (the database checks the range)
+     */
+    public void setWeeklyHours(int weeklyHours) {
+        this.weeklyHours = weeklyHours;
     }
 
     /** Every task and subtask the user is assigned to, finished ones too, earliest deadline first. */

@@ -181,7 +181,8 @@ public class UserService {
         // The UNIQUE rule in the database then rejects the second INSERT with a
         // DataIntegrityViolationException - we catch it and show the error message
         try {
-            userRepository.save(cleanName, cleanEmail, passwordHash, Role.EMPLOYEE);
+            // US16: the default capacity until the create panel gets the field (next layer)
+            userRepository.save(cleanName, cleanEmail, passwordHash, Role.EMPLOYEE, EmployeeSummary.DEFAULT_WEEKLY_HOURS);
             log.info("New employee created");
         } catch (DataIntegrityViolationException ex) {
             throw new InvalidInputException(EMAIL_TAKEN);
@@ -222,7 +223,7 @@ public class UserService {
         requireManager(editorRole);
 
         // 1. The user must exist
-        userRepository.findSummaryById(id)
+        EmployeeSummary existing = userRepository.findSummaryById(id)
                 .orElseThrow(() -> new NotFoundException(EMPLOYEE_NOT_FOUND));
 
         // 2. Clean and check the input, by the same rules as createEmployee
@@ -238,7 +239,8 @@ public class UserService {
 
         // 4. Save. The UNIQUE rule catches two managers saving the same e-mail at the same time
         try {
-            userRepository.updateNameAndEmail(id, cleanName, cleanEmail);
+            // US16: the capacity is kept as it is until the edit panel gets the field (next layer)
+            userRepository.updateDetails(id, cleanName, cleanEmail, existing.getWeeklyHours());
         } catch (DataIntegrityViolationException ex) {
             throw new InvalidInputException(EMAIL_TAKEN);
         }
