@@ -1,7 +1,7 @@
 DROP TABLE IF EXISTS employee_competence;
-DROP TABLE IF EXISTS competence;
 DROP TABLE IF EXISTS task_user;
 DROP TABLE IF EXISTS task;
+DROP TABLE IF EXISTS competence;
 DROP TABLE IF EXISTS sub_project;
 DROP TABLE IF EXISTS project;
 DROP TABLE IF EXISTS app_user;
@@ -61,6 +61,23 @@ INSERT INTO sub_project (id, project_id, name, status, start_date, deadline) VAL
 
 ALTER TABLE sub_project ALTER COLUMN id RESTART WITH 100;
 
+-- The shared list of competences (US14), the same as in schema.sql.
+-- Created before task, because a task can require a competence (US15)
+CREATE TABLE competence (
+                            id   INT AUTO_INCREMENT PRIMARY KEY,
+                            name VARCHAR(100) NOT NULL,
+                            CONSTRAINT uq_competence_name UNIQUE (name)
+);
+
+INSERT INTO competence (id, name) VALUES
+                                      (1, 'Projektledelse'),
+                                      (2, 'UX-design'),
+                                      (3, 'Frontend'),
+                                      (4, 'Integration'),
+                                      (5, 'Test');
+
+ALTER TABLE competence ALTER COLUMN id RESTART WITH 100;
+
 -- Task table: a task has parent_task_id NULL; a subtask points to its task
 CREATE TABLE task (
                       id             INT AUTO_INCREMENT PRIMARY KEY,
@@ -71,20 +88,24 @@ CREATE TABLE task (
                       hours          INT           NOT NULL DEFAULT 0,
                       deadline       DATE          NOT NULL,
                       status         VARCHAR(30)   NOT NULL DEFAULT 'NOT_STARTED',
+                      competence_id  INT,
                       CONSTRAINT fk_task_sub_project
                           FOREIGN KEY (sub_project_id) REFERENCES sub_project (id) ON DELETE CASCADE,
                       CONSTRAINT fk_task_parent
                           FOREIGN KEY (parent_task_id) REFERENCES task (id) ON DELETE CASCADE,
+                      CONSTRAINT fk_task_competence
+                          FOREIGN KEY (competence_id) REFERENCES competence (id) ON DELETE SET NULL,
                       CONSTRAINT chk_task_hours
                           CHECK (hours >= 0),
                       CONSTRAINT chk_task_status
                           CHECK (status IN ('NOT_STARTED', 'IN_PROGRESS', 'DONE'))
 );
 
--- Task data: two tasks in "Design og prototype" (01.03–20.03); status left out, so the default is used
-INSERT INTO task (id, sub_project_id, parent_task_id, name, hours, deadline) VALUES
-                                                                                 (1, 1, NULL, 'Skitser af checkout-flow', 16, '2027-03-10'),
-                                                                                 (2, 1, NULL, 'Brugertest af prototype',   8, '2027-03-20');
+-- Task data: two tasks in "Design og prototype" (01.03–20.03); status left out, so the default is used.
+-- US15: task 1 requires UX-design, which its assignee Mads lacks (he has Frontend and Test); task 2 requires nothing
+INSERT INTO task (id, sub_project_id, parent_task_id, name, hours, deadline, competence_id) VALUES
+                                                                                                (1, 1, NULL, 'Skitser af checkout-flow', 16, '2027-03-10', 2),
+                                                                                                (2, 1, NULL, 'Brugertest af prototype',   8, '2027-03-20', NULL);
 
 ALTER TABLE task ALTER COLUMN id RESTART WITH 100;
 
@@ -103,22 +124,6 @@ CREATE TABLE task_user (
 -- Mads (employee) is assigned to task 1; task 2 has no assignees
 INSERT INTO task_user (task_id, user_id) VALUES
     (1, 2);
-
--- The shared list of competences (US14), the same as in schema.sql
-CREATE TABLE competence (
-                            id   INT AUTO_INCREMENT PRIMARY KEY,
-                            name VARCHAR(100) NOT NULL,
-                            CONSTRAINT uq_competence_name UNIQUE (name)
-);
-
-INSERT INTO competence (id, name) VALUES
-                                      (1, 'Projektledelse'),
-                                      (2, 'UX-design'),
-                                      (3, 'Frontend'),
-                                      (4, 'Integration'),
-                                      (5, 'Test');
-
-ALTER TABLE competence ALTER COLUMN id RESTART WITH 100;
 
 -- Which employees have which competences (US14)
 CREATE TABLE employee_competence (

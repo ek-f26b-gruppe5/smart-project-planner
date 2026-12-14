@@ -19,13 +19,16 @@ INSERT IGNORE INTO sub_project (id, project_id, name, status, start_date, deadli
     (100, 100, 'Design og prototype',   'IN_PROGRESS', '2027-01-04', '2027-01-29'),
     (101, 100, 'Udvikling af checkout', 'NOT_STARTED', '2027-02-01', '2027-03-19');
 
--- A task with two subtasks, a task without, and a task in the second subproject
-INSERT IGNORE INTO task (id, sub_project_id, parent_task_id, name, description, hours, deadline) VALUES
-    (100, 100, NULL, 'Skitser af checkout-flow', NULL, 16, '2027-01-15'),
-    (101, 100, 100,  'Skitse af kurven',         NULL,  6, '2027-01-12'),
-    (102, 100, 100,  'Skitse af betaling',       NULL, 10, '2027-01-15'),
-    (103, 100, NULL, 'Brugertest af prototype',  NULL,  8, '2027-01-29'),
-    (104, 101, NULL, 'Byg kurven',               NULL, 24, '2027-02-26');
+-- A task with two subtasks, a task without, and a task in the second subproject.
+-- US15 required competence (ids: 1 Projektledelse, 2 UX-design, 3 Frontend, 4 Integration, 5 Test):
+-- "Skitser af checkout-flow" needs UX-design, which Employee lacks, and "Skitse af betaling" needs Frontend,
+-- which Bo lacks, so both show the warning. "Byg kurven" needs Integration, which Bo has, so no warning
+INSERT IGNORE INTO task (id, sub_project_id, parent_task_id, name, description, hours, deadline, competence_id) VALUES
+    (100, 100, NULL, 'Skitser af checkout-flow', NULL, 16, '2027-01-15', 2),
+    (101, 100, 100,  'Skitse af kurven',         NULL,  6, '2027-01-12', NULL),
+    (102, 100, 100,  'Skitse af betaling',       NULL, 10, '2027-01-15', 3),
+    (103, 100, NULL, 'Brugertest af prototype',  NULL,  8, '2027-01-29', 5),
+    (104, 101, NULL, 'Byg kurven',               NULL, 24, '2027-02-26', 4);
 
 -- US13: assignees on tasks and subtasks. "Brugertest af prototype" has nobody, to show the dash
 INSERT IGNORE INTO task_user (task_id, user_id) VALUES

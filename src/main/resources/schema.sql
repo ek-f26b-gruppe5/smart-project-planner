@@ -28,6 +28,14 @@ CREATE TABLE IF NOT EXISTS sub_project (
     CONSTRAINT chk_sub_project_status CHECK (status IN ('NOT_STARTED', 'IN_PROGRESS', 'DONE'))
     );
 
+-- The shared list of competences (US14). It is fixed: new competences are added here, not in the app (decision log).
+-- Created before task, because a task can require a competence (US15)
+CREATE TABLE IF NOT EXISTS competence (
+                                          id   INT AUTO_INCREMENT PRIMARY KEY,
+                                          name VARCHAR(100) NOT NULL,
+    CONSTRAINT uq_competence_name UNIQUE (name)
+    );
+
 CREATE TABLE IF NOT EXISTS task (
                                     id             INT AUTO_INCREMENT PRIMARY KEY,
                                     sub_project_id INT           NOT NULL,
@@ -37,8 +45,11 @@ CREATE TABLE IF NOT EXISTS task (
     hours          INT           NOT NULL DEFAULT 0,
     deadline       DATE          NOT NULL,
     status         VARCHAR(30)   NOT NULL DEFAULT 'NOT_STARTED',
+    competence_id  INT,
     CONSTRAINT fk_task_sub_project FOREIGN KEY (sub_project_id) REFERENCES sub_project (id) ON DELETE CASCADE,
     CONSTRAINT fk_task_parent      FOREIGN KEY (parent_task_id) REFERENCES task (id) ON DELETE CASCADE,
+    -- US15: the competence the task requires (NULL = none). Removing it from the list keeps the task
+    CONSTRAINT fk_task_competence  FOREIGN KEY (competence_id) REFERENCES competence (id) ON DELETE SET NULL,
     CONSTRAINT chk_task_hours      CHECK (hours >= 0),
     CONSTRAINT chk_task_status     CHECK (status IN ('NOT_STARTED', 'IN_PROGRESS', 'DONE'))
     );
@@ -50,13 +61,6 @@ CREATE TABLE IF NOT EXISTS task_user (
                                          CONSTRAINT pk_task_user      PRIMARY KEY (task_id, user_id),
     CONSTRAINT fk_task_user_task FOREIGN KEY (task_id) REFERENCES task (id) ON DELETE CASCADE,
     CONSTRAINT fk_task_user_user FOREIGN KEY (user_id) REFERENCES app_user (id) ON DELETE CASCADE
-    );
-
--- The shared list of competences (US14). It is fixed: new competences are added here, not in the app (decision log)
-CREATE TABLE IF NOT EXISTS competence (
-                                          id   INT AUTO_INCREMENT PRIMARY KEY,
-                                          name VARCHAR(100) NOT NULL,
-    CONSTRAINT uq_competence_name UNIQUE (name)
     );
 
 -- Which employees have which competences (US14). An employee can have several, and a competence several employees
