@@ -5,6 +5,7 @@ import dk.ek.smartprojectplanner.model.EmployeeSummary;
 import dk.ek.smartprojectplanner.model.Role;
 import dk.ek.smartprojectplanner.model.Task;
 import dk.ek.smartprojectplanner.service.TaskService;
+import dk.ek.smartprojectplanner.service.UserService;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
@@ -48,6 +49,8 @@ public class TaskController {
     static final String PROJECT_ID = "projectId";
     static final String EMPLOYEES = "employees";
     static final String ASSIGNED_IDS = "assignedIds";   // the ids whose boxes are ticked
+    static final String COMPETENCES = "competences";   // US15: the list for the select and the chips
+    static final String LACKING_IDS = "lackingIds";     // US15: employees who lack the task's competence
     static final String ERROR = "error";
     static final String FLASH = "flash";
 
@@ -59,14 +62,17 @@ public class TaskController {
     static final String UNREADABLE_INPUT = "Timer eller deadline kunne ikke læses. Skriv et helt tal og vælg datoen i kalenderen.";
 
     private final TaskService taskService;
+    private final UserService userService;
 
     /**
-     * Creates the controller with the service it needs.
+     * Creates the controller with the services it needs.
      *
      * @param taskService the service that creates tasks
+     * @param userService owns the competence list (US15), reused here
      */
-    public TaskController(TaskService taskService) {
+    public TaskController(TaskService taskService, UserService userService) {
         this.taskService = taskService;
+        this.userService = userService;
     }
 
     /**
@@ -84,6 +90,7 @@ public class TaskController {
                                  Model model) {
         taskService.requireCanCreate(userRole);
         model.addAttribute(SUB_PROJECT, taskService.getSubProject(subProjectId));
+        model.addAttribute(COMPETENCES, userService.getCompetenceList(userRole));
         model.addAttribute(TASK, new Task());
         return FORM_VIEW;
     }
@@ -110,22 +117,23 @@ public class TaskController {
                          RedirectAttributes redirect) {
         taskService.requireCanCreate(userRole);   // first, so an employee never even gets an input message
         if (bindingResult.hasErrors()) {
-            return showFormAgain(subProjectId, UNREADABLE_INPUT, model);
+            return showFormAgain(subProjectId, userRole, UNREADABLE_INPUT, model);
         }
         try {
             taskService.create(userRole, subProjectId, form);
             redirect.addFlashAttribute(FLASH, CREATED);
             return "redirect:/projects/" + taskService.getSubProject(subProjectId).getProjectId();
         } catch (InvalidInputException e) {
-            return showFormAgain(subProjectId, e.getMessage(), model);
+            return showFormAgain(subProjectId, userRole, e.getMessage(), model);
         }
 
     }
 
     /** Shows the form again with a message; the typed values are already in the model as "task". */
-    private String showFormAgain(int subProjectId, String message, Model model) {
+    private String showFormAgain(int subProjectId, Role userRole, String message, Model model) {
         model.addAttribute(ERROR, message);
         model.addAttribute(SUB_PROJECT, taskService.getSubProject(subProjectId));
+        model.addAttribute(COMPETENCES, userService.getCompetenceList(userRole));
         return FORM_VIEW;
     }
 
@@ -143,7 +151,7 @@ public class TaskController {
                                         @SessionAttribute(name = "userRole", required = false) Role userRole,
                                         Model model) {
         taskService.requireCanCreate(userRole);
-        addSubtaskFormData(taskId, model);
+        addSubtaskFormData(taskId, userRole, model);
         model.addAttribute(TASK, new Task());
         return SUBTASK_FORM_VIEW;
     }
@@ -170,30 +178,31 @@ public class TaskController {
                                 RedirectAttributes redirect) {
         taskService.requireCanCreate(userRole);   // first, so an employee never even gets an input message
         if (bindingResult.hasErrors()) {
-            return showSubtaskFormAgain(taskId, UNREADABLE_INPUT, model);
+            return showSubtaskFormAgain(taskId, userRole, UNREADABLE_INPUT, model);
         }
         try {
             taskService.createSubtask(userRole, taskId, form);
             redirect.addFlashAttribute(FLASH, SUBTASK_CREATED);
             return "redirect:/projects/" + taskService.getProjectIdForTask(taskId);
         } catch (InvalidInputException e) {
-            return showSubtaskFormAgain(taskId, e.getMessage(), model);
+            return showSubtaskFormAgain(taskId, userRole, e.getMessage(), model);
         }
     }
 
     /** Shows the subtask form again with a message; the typed values are already in the model as "task". */
-    private String showSubtaskFormAgain(int taskId, String message, Model model) {
+    private String showSubtaskFormAgain(int taskId, Role userRole, String message, Model model) {
         model.addAttribute(ERROR, message);
-        addSubtaskFormData(taskId, model);
+        addSubtaskFormData(taskId, userRole, model);
         return SUBTASK_FORM_VIEW;
     }
 
-    /** Puts the parent task and its project id in the model, for the heading and the back link. */
-    private void addSubtaskFormData(int taskId, Model model) {
+    /** Puts the parent task, its project id (heading and back link) and the competence list (US15) in the model. */
+    private void addSubtaskFormData(int taskId, Role userRole, Model model) {
         Task parent = taskService.getTask(taskId);
         taskService.requireCanHaveSubtasks(parent);   // a subtask can't get subtasks, so no form for it
         model.addAttribute(PARENT_TASK, parent);
         model.addAttribute(PROJECT_ID, taskService.getProjectIdForTask(taskId));
+        model.addAttribute(COMPETENCES, userService.getCompetenceList(userRole));
     }
 
     // ---------- US13: assign employees to a task or subtask ----------
@@ -250,12 +259,19 @@ public class TaskController {
         }
     }
 
-    /** Puts what the assignment form shows in the model: the task, the back link, the employees and the ticks. */
+    /**
+     * Puts what the assignment form shows in the model: the task, the back link, the employees and the ticks,
+     * and for US15 the competence list and who lacks the task's competence. Lacking it only warns; it never blocks.
+     */
     private void addAssignFormData(int taskId, Role userRole, List<Integer> assignedIds, Model model) {
-        model.addAttribute(TASK, taskService.getTask(taskId));
+        Task task = taskService.getTask(taskId);
+        List<EmployeeSummary> employees = taskService.getAssignableEmployees(userRole);
+        model.addAttribute(TASK, task);
         model.addAttribute(PROJECT_ID, taskService.getProjectIdForTask(taskId));
-        model.addAttribute(EMPLOYEES, taskService.getAssignableEmployees(userRole));
+        model.addAttribute(EMPLOYEES, employees);
         model.addAttribute(ASSIGNED_IDS, assignedIds);
+        model.addAttribute(COMPETENCES, userService.getCompetenceList(userRole));
+        model.addAttribute(LACKING_IDS, taskService.findLackingCompetence(task, employees));
     }
 
     /**

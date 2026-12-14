@@ -3,6 +3,7 @@ package dk.ek.smartprojectplanner.controller;
 import dk.ek.smartprojectplanner.exception.InvalidInputException;
 import dk.ek.smartprojectplanner.exception.NotFoundException;
 import dk.ek.smartprojectplanner.model.DeletePreview;
+import dk.ek.smartprojectplanner.model.EmployeeSummary;
 import dk.ek.smartprojectplanner.model.Project;
 import dk.ek.smartprojectplanner.model.Role;
 import dk.ek.smartprojectplanner.model.SubProjectOverview;
@@ -11,6 +12,7 @@ import dk.ek.smartprojectplanner.model.Task;
 import dk.ek.smartprojectplanner.model.TaskOverview;
 import dk.ek.smartprojectplanner.service.ProjectService;
 import dk.ek.smartprojectplanner.service.TaskService;
+import dk.ek.smartprojectplanner.service.UserService;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
@@ -23,6 +25,7 @@ import org.springframework.web.bind.annotation.SessionAttribute;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * Handles the web requests for the project list, the project page, and for creating and updating a project.
@@ -53,6 +56,9 @@ public class ProjectController {
     static final String PROJECT_DAILY_NEED = "projectDailyNeed";
     static final String SUB_PROJECT_DAILY_NEEDS = "subProjectDailyNeeds";   // subproject id → hours per day
     static final String TASK_DAILY_NEEDS = "taskDailyNeeds";                // task id → hours per day, tasks and subtasks
+    // US15: the competence list (chips and the edit panel's select) and who lacks a task's competence. Managers only
+    static final String COMPETENCES = "competences";
+    static final String LACKING_COMPETENCE = "lackingCompetence";       // task id → ids of assignees who lack it
 
     // US7 edit panels (UI only): what the open panel shows. At most one is in the model
     static final String EDIT_PROJECT = "editProject";
@@ -78,16 +84,19 @@ public class ProjectController {
 
     private final ProjectService projectService;
     private final TaskService taskService;
+    private final UserService userService;
 
     /**
      * Creates the controller with the services it needs.
      *
      * @param projectService the service that creates, finds and lists projects
      * @param taskService    builds the subprojects with their tasks and hours (for the project page)
+     * @param userService    owns the competence list (US15), reused here
      */
-    public ProjectController(ProjectService projectService, TaskService taskService) {
+    public ProjectController(ProjectService projectService, TaskService taskService, UserService userService) {
         this.projectService = projectService;
         this.taskService = taskService;
+        this.userService = userService;
     }
 
     /**
@@ -117,7 +126,8 @@ public class ProjectController {
      * @param deleteSubProject the id of a subproject on this project to open the delete dialog for, or null
      * @param deleteTask       the id of a task or subtask on this project to open the delete dialog for, or null
      * @param userRole         the logged-in user's role from the session; only managers may open a panel or dialog
-     * @param model            gets the project, its subprojects with tasks, hours and assignees, and what is open
+     * @param model            gets the project, its subprojects with tasks, hours and assignees, the competences
+     *                         and warnings for a manager (US15), and what is open
      * @return the project page template
      */
     @GetMapping(DETAIL_PATH)
@@ -135,13 +145,29 @@ public class ProjectController {
         List<SubProjectOverview> subProjects = taskService.getSubProjectOverviews(id);
         model.addAttribute(SUB_PROJECTS, subProjects);
         model.addAttribute(TOTAL_HOURS, taskService.getTotalHours(subProjects));
-        model.addAttribute(ASSIGNEES, taskService.getAssigneesByTaskId(subProjects));
+        Map<Integer, List<EmployeeSummary>> assignees = taskService.getAssigneesByTaskId(subProjects);
+        model.addAttribute(ASSIGNEES, assignees);
         model.addAttribute(PROJECT_DAILY_NEED, taskService.getProjectDailyNeed(project, subProjects));
         model.addAttribute(SUB_PROJECT_DAILY_NEEDS, taskService.getSubProjectDailyNeeds(subProjects));
         model.addAttribute(TASK_DAILY_NEEDS, taskService.getTaskDailyNeeds(subProjects));
+        addCompetences(subProjects, assignees, userRole, model);
         addEditPanel(project, subProjects, editProject, editSubProject, editTask, userRole, model);
         addDeleteDialog(project, subProjects, deleteProject, deleteSubProject, deleteTask, userRole, model);
         return DETAIL_VIEW;
+    }
+
+    /**
+     * US15: puts the competence list and the assignees who lack their task's competence in the model.
+     * Only for managers: the warning is for the project manager, and only managers may see the list.
+     * Employees see the page as before.
+     */
+    private void addCompetences(List<SubProjectOverview> subProjects, Map<Integer, List<EmployeeSummary>> assignees,
+                                Role userRole, Model model) {
+        if (userRole != Role.MANAGER) {
+            return;
+        }
+        model.addAttribute(COMPETENCES, userService.getCompetenceList(userRole));
+        model.addAttribute(LACKING_COMPETENCE, taskService.findLackingCompetenceByTaskId(subProjects, assignees));
     }
 
     /**

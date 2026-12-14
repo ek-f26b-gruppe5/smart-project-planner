@@ -9,6 +9,8 @@ import dk.ek.smartprojectplanner.model.SubProject;
 import dk.ek.smartprojectplanner.model.SubProjectStatus;
 import dk.ek.smartprojectplanner.model.Task;
 import dk.ek.smartprojectplanner.service.TaskService;
+import dk.ek.smartprojectplanner.service.UserService;
+import dk.ek.smartprojectplanner.model.Competence;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -19,12 +21,14 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Set;
 
 import static dk.ek.smartprojectplanner.TestData.*;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasProperty;
 import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
@@ -57,6 +61,9 @@ class TaskControllerTest {
 
     @MockitoBean
     private TaskService taskService;
+
+    @MockitoBean
+    private UserService userService;   // US15: the competence list; returns an empty list unless a test stubs it
 
     /** The design subproject exists, so the form can show its name and period. */
     @BeforeEach
@@ -640,5 +647,125 @@ class TaskControllerTest {
                 .andExpect(status().isNotFound())
                 .andExpect(view().name("error/404"));
         verify(taskService, never()).delete(any(), anyInt());
+    }
+
+    // =====================================================================
+    // US15: the competence a task requires
+    // =====================================================================
+
+    private static final Competence UX_DESIGN = new Competence(2, "UX-design");
+    private static final Competence FRONTEND = new Competence(3, "Frontend");
+
+    /** The list holds UX-design and Frontend. */
+    private void givenCompetenceList() {
+        when(userService.getCompetenceList(Role.MANAGER)).thenReturn(List.of(UX_DESIGN, FRONTEND));
+    }
+
+    /** A manager opens the task form → a competence select with "Ingen" first and the list after. */
+    @Test
+    void showCreateForm_manager_showsCompetenceSelect() throws Exception {
+        // Arrange
+        givenCompetenceList();
+
+        // Act
+        mockMvc.perform(get(NEW_URL).sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER))
+                // Assert
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("name=\"competenceId\"")))
+                .andExpect(content().string(containsString("<option value=\"\" selected=\"selected\">Ingen</option>")))
+                .andExpect(content().string(containsString("<option value=\"2\">UX-design</option>")));
+    }
+
+    /** A manager opens the subtask form → the same competence select. */
+    @Test
+    void showCreateSubtaskForm_manager_showsCompetenceSelect() throws Exception {
+        // Arrange
+        givenCompetenceList();
+
+        // Act
+        mockMvc.perform(get(NEW_SUBTASK_URL).sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER))
+                // Assert
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("name=\"competenceId\"")))
+                .andExpect(content().string(containsString("<option value=\"3\">Frontend</option>")));
+    }
+
+    /** A chosen competence → passed on to the service with the other values. */
+    @Test
+    void create_withCompetence_passesItToService() throws Exception {
+        // Act
+        mockMvc.perform(post(CREATE_URL).sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER)
+                        .param("name", NEW_TASK_NAME)
+                        .param("hours", "12")
+                        .param("deadline", TASK_DEADLINE.toString())
+                        .param("competenceId", "3"))
+                .andExpect(redirectedUrl(PROJECT_URL));
+
+        // Assert
+        ArgumentCaptor<Task> form = ArgumentCaptor.forClass(Task.class);
+        verify(taskService).create(eq(Role.MANAGER), eq(DESIGN_SUBPROJECT_ID), form.capture());
+        assertEquals(FRONTEND.getId(), form.getValue().getCompetenceId());
+    }
+
+    /** "Ingen" sends an empty value → the service gets null, so the task requires none. */
+    @Test
+    void create_noCompetence_passesNullToService() throws Exception {
+        // Act
+        mockMvc.perform(post(CREATE_URL).sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER)
+                        .param("name", NEW_TASK_NAME)
+                        .param("hours", "12")
+                        .param("deadline", TASK_DEADLINE.toString())
+                        .param("competenceId", ""))
+                .andExpect(redirectedUrl(PROJECT_URL));
+
+        // Assert
+        ArgumentCaptor<Task> form = ArgumentCaptor.forClass(Task.class);
+        verify(taskService).create(eq(Role.MANAGER), eq(DESIGN_SUBPROJECT_ID), form.capture());
+        assertNull(form.getValue().getCompetenceId());
+    }
+
+    /** The edit panel's competence → passed on to the update. */
+    @Test
+    void update_withCompetence_passesItToService() throws Exception {
+        // Act
+        mockMvc.perform(post(UPDATE_URL).sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER)
+                        .param("name", SKETCH_TASK_NAME)
+                        .param("hours", "16")
+                        .param("deadline", TASK_DEADLINE.toString())
+                        .param("competenceId", "2"))
+                .andExpect(redirectedUrl("/projects/" + PROJECT_ID));
+
+        // Assert
+        ArgumentCaptor<Task> form = ArgumentCaptor.forClass(Task.class);
+        verify(taskService).update(eq(Role.MANAGER), eq(PARENT_TASK_ID), form.capture());
+        assertEquals(UX_DESIGN.getId(), form.getValue().getCompetenceId());
+    }
+
+    /**
+     * The Tildel page for a task that requires UX-design → the requirement at the top, each employee's competences,
+     * and a warning next to Mads, who lacks it. His box can still be ticked.
+     */
+    @Test
+    void showAssignForm_taskWithCompetence_showsRequirementAndWhoLacksIt() throws Exception {
+        // Arrange
+        Task task = new Task(PARENT_TASK_ID, DESIGN_SUBPROJECT_ID, null, SKETCH_TASK_NAME, null,
+                16, TASK_DEADLINE, SubProjectStatus.NOT_STARTED);
+        task.setCompetenceId(UX_DESIGN.getId());
+        EmployeeSummary mads = mads();
+        mads.setCompetences(List.of(FRONTEND));
+        when(taskService.getTask(PARENT_TASK_ID)).thenReturn(task);
+        when(taskService.getAssignableEmployees(Role.MANAGER)).thenReturn(List.of(mads));
+        when(taskService.findLackingCompetence(task, List.of(mads))).thenReturn(Set.of(EMPLOYEE_ID));
+        givenCompetenceList();
+
+        // Act
+        mockMvc.perform(get(ASSIGN_URL).sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER))
+                // Assert
+                .andExpect(status().isOk())
+                .andExpect(model().attribute(TaskController.LACKING_IDS, Set.of(EMPLOYEE_ID)))
+                .andExpect(content().string(containsString("Opgaven kræver:")))
+                .andExpect(content().string(containsString("<span class=\"competence\">Frontend</span>")))
+                .andExpect(content().string(containsString("<span class=\"warning-text\">Mangler UX-design</span>")))
+                .andExpect(content().string(containsString("name=\"userIds\" value=\"" + EMPLOYEE_ID + "\"")));
     }
 }
