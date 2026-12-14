@@ -7,6 +7,8 @@ import dk.ek.smartprojectplanner.exception.NotFoundException;
 import dk.ek.smartprojectplanner.model.Competence;
 import dk.ek.smartprojectplanner.model.EmployeeSummary;
 import dk.ek.smartprojectplanner.model.Role;
+import dk.ek.smartprojectplanner.model.SubProjectStatus;
+import dk.ek.smartprojectplanner.model.Task;
 import dk.ek.smartprojectplanner.model.User;
 import dk.ek.smartprojectplanner.service.UserService;
 import org.junit.jupiter.api.Test;
@@ -15,6 +17,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.time.LocalDate;
 import java.util.List;
 
 import static dk.ek.smartprojectplanner.TestData.*;
@@ -738,5 +741,83 @@ class UserControllerTest {
                 .andExpect(status().isOk())
                 // the panel's delete link would point to the dialog for this manager
                 .andExpect(content().string(not(containsString("/employees?delete=" + MANAGER_ID + "\""))));
+    }
+
+    // =====================================================================
+    // Medarbejdere page: active tasks, next deadline and status
+    // =====================================================================
+
+    /** A task (parentId null) or subtask with the given deadline and status. */
+    private static Task task(int id, Integer parentId, String deadline, SubProjectStatus status) {
+        return new Task(id, 1, parentId, "Opgave " + id, null, 4, LocalDate.parse(deadline), status);
+    }
+
+    /** A new Mads with the given tasks, so the shared EMPLOYEE_SUMMARY is never changed. */
+    private static EmployeeSummary madsWith(List<Task> tasks) {
+        EmployeeSummary mads = new EmployeeSummary(EMPLOYEE_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, Role.EMPLOYEE);
+        mads.setAssignedTasks(tasks);
+        return mads;
+    }
+
+    /**
+     * Mads has a task, a subtask and a finished task → 2 active, the subtask's earlier deadline, and "Tildelt".
+     * The finished task's even earlier deadline is not the next one.
+     */
+    @Test
+    void listEmployees_employeeWithTasks_showsCountDeadlineAndTildelt() throws Exception {
+        // Arrange
+        EmployeeSummary mads = madsWith(List.of(
+                task(1, null, "2027-03-01", SubProjectStatus.DONE),
+                task(101, 2, "2027-03-05", SubProjectStatus.NOT_STARTED),
+                task(2, null, "2027-03-10", SubProjectStatus.IN_PROGRESS)));
+        when(userService.getEmployees(Role.MANAGER)).thenReturn(List.of(mads, MANAGER_SUMMARY));
+
+        // Act
+        mockMvc.perform(get(UserController.LIST_EMPLOYEES_PATH)
+                        .sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER))
+                // Assert
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Aktive opgaver")))
+                .andExpect(content().string(containsString("<span>2</span>")))
+                .andExpect(content().string(containsString("<span>05.03.2027</span>")))
+                .andExpect(content().string(containsString("<span class=\"pill\">Tildelt</span>")))
+                .andExpect(content().string(not(containsString("pill--active"))));
+    }
+
+    /** Mads has no tasks → 0, a dash for the deadline, and "Ledig". */
+    @Test
+    void listEmployees_employeeWithoutTasks_showsZeroDashAndLedig() throws Exception {
+        // Arrange
+        when(userService.getEmployees(Role.MANAGER)).thenReturn(List.of(madsWith(List.of()), MANAGER_SUMMARY));
+
+        // Act
+        mockMvc.perform(get(UserController.LIST_EMPLOYEES_PATH)
+                        .sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER))
+                // Assert
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("<span>0</span>")))
+                .andExpect(content().string(containsString("<span class=\"pill pill--active\">Ledig</span>")))
+                .andExpect(content().string(not(containsString(">Tildelt<"))));
+    }
+
+    /**
+     * Busy Mads, a free employee and the manager → the subtitle counts 1 free; the manager isn't counted.
+     * No placeholder data is left on the page.
+     */
+    @Test
+    void listEmployees_subtitle_countsOnlyFreeEmployees() throws Exception {
+        // Arrange
+        EmployeeSummary busy = madsWith(List.of(task(1, null, "2027-03-10", SubProjectStatus.NOT_STARTED)));
+        EmployeeSummary free = new EmployeeSummary(7, "Carla", "carla@example.com", Role.EMPLOYEE);
+        when(userService.getEmployees(Role.MANAGER)).thenReturn(List.of(busy, free, MANAGER_SUMMARY));
+
+        // Act
+        mockMvc.perform(get(UserController.LIST_EMPLOYEES_PATH)
+                        .sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER))
+                // Assert
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("3 brugere · 2 medarbejdere")))
+                .andExpect(content().string(containsString("<span> · 1 ledig</span>")))
+                .andExpect(content().string(not(containsString("PLACEHOLDER"))));
     }
 }
