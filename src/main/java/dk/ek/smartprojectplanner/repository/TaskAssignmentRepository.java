@@ -1,6 +1,7 @@
 package dk.ek.smartprojectplanner.repository;
 
 import dk.ek.smartprojectplanner.model.EmployeeSummary;
+import dk.ek.smartprojectplanner.model.Task;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
@@ -26,6 +27,12 @@ public class TaskAssignmentRepository {
             "SELECT tu.task_id, u.id, u.name, u.email, u.role "
                     + "FROM task_user tu JOIN app_user u ON u.id = tu.user_id "
                     + "WHERE tu.task_id IN (%s) ORDER BY u.name, u.id";
+    // The other direction: the tasks each user is assigned to, finished ones included, earliest deadline first
+    private static final String SELECT_TASKS_BY_USER =
+            "SELECT tu.user_id, t.id, t.sub_project_id, t.parent_task_id, t.name, t.description, t.hours, "
+                    + "t.deadline, t.status, t.competence_id "
+                    + "FROM task_user tu JOIN task t ON t.id = tu.task_id "
+                    + "WHERE tu.user_id IN (%s) ORDER BY t.deadline, t.id";
 
     private final JdbcTemplate jdbcTemplate;
 
@@ -70,5 +77,27 @@ public class TaskAssignmentRepository {
             assigneesByTaskId.computeIfAbsent(taskId, id -> new ArrayList<>()).add(assignee);
         }, taskIds.toArray());
         return assigneesByTaskId;
+    }
+
+    /**
+     * Finds the tasks and subtasks several users are assigned to, in one query, for the Medarbejdere page.
+     * Finished tasks are included: the page counts only the active ones, but the delete dialog lists them all.
+     *
+     * @param userIds the users' ids
+     * @return each user's tasks by user id, earliest deadline first; a user with no tasks is not in the map
+     */
+    public Map<Integer, List<Task>> findTasksByUserIds(List<Integer> userIds) {
+        Map<Integer, List<Task>> tasksByUserId = new HashMap<>();
+        if (userIds.isEmpty()) {
+            return tasksByUserId;   // "IN ()" is not valid SQL
+        }
+
+        String placeholders = String.join(", ", Collections.nCopies(userIds.size(), "?"));
+        jdbcTemplate.query(String.format(SELECT_TASKS_BY_USER, placeholders), rs -> {
+            int userId = rs.getInt("user_id");
+            Task task = TaskRepository.TASK_MAPPER.mapRow(rs, 0);
+            tasksByUserId.computeIfAbsent(userId, id -> new ArrayList<>()).add(task);
+        }, userIds.toArray());
+        return tasksByUserId;
     }
 }

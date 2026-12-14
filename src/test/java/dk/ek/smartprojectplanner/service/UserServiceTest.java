@@ -9,6 +9,9 @@ import dk.ek.smartprojectplanner.model.EmployeeSummary;
 import dk.ek.smartprojectplanner.model.Role;
 import dk.ek.smartprojectplanner.model.User;
 import dk.ek.smartprojectplanner.repository.CompetenceRepository;
+import dk.ek.smartprojectplanner.repository.TaskAssignmentRepository;
+import dk.ek.smartprojectplanner.model.SubProjectStatus;
+import dk.ek.smartprojectplanner.model.Task;
 import dk.ek.smartprojectplanner.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -24,6 +27,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
+import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -48,6 +52,9 @@ class UserServiceTest {
 
     @Mock
     private CompetenceRepository competenceRepository;   // returns an empty list or map unless a test stubs it
+
+    @Mock
+    private TaskAssignmentRepository taskAssignmentRepository;   // returns an empty map unless a test stubs it
 
     @InjectMocks
     private UserService service;
@@ -917,5 +924,87 @@ class UserServiceTest {
         InvalidInputException e = assertThrows(InvalidInputException.class,
                 () -> service.requireCompetenceInList(999));
         assertEquals(UserService.COMPETENCE_NOT_IN_LIST, e.getMessage());
+    }
+
+    // =====================================================================
+    // Medarbejdere page: the tasks each employee is assigned to
+    // =====================================================================
+
+    /** Task 1, "Skitser af checkout-flow", not started. */
+    private static Task sketchTask() {
+        return new Task(1, 1, null, "Skitser af checkout-flow", null, 16, LocalDate.of(2027, 3, 10),
+                SubProjectStatus.NOT_STARTED);
+    }
+
+    private static EmployeeSummary mads() {
+        return new EmployeeSummary(EMPLOYEE_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, Role.EMPLOYEE);
+    }
+
+    private static EmployeeSummary lea() {
+        return new EmployeeSummary(MANAGER_ID, MANAGER_NAME, MANAGER_EMAIL, Role.MANAGER);
+    }
+
+    /** The list → the employees' tasks in one query, with only the employees' ids; Lea (manager) keeps none. */
+    @Test
+    void getEmployees_addsAssignedTasksInOneQueryForEmployeesOnly() {
+        // Arrange: Mads is on task 1; Lea is a manager
+        EmployeeSummary mads = mads();
+        EmployeeSummary lea = lea();
+        when(repository.findAllSummaries()).thenReturn(List.of(mads, lea));
+        when(taskAssignmentRepository.findTasksByUserIds(List.of(EMPLOYEE_ID)))
+                .thenReturn(Map.of(EMPLOYEE_ID, List.of(sketchTask())));
+
+        // Act
+        service.getEmployees(Role.MANAGER);
+
+        // Assert
+        assertEquals(1, mads.getActiveTaskCount());
+        assertTrue(lea.getAssignedTasks().isEmpty());
+        verify(taskAssignmentRepository, times(1)).findTasksByUserIds(any());
+    }
+
+    /** An employee with no tasks → not in the repository's map, so an empty list: "Ledig". */
+    @Test
+    void getEmployees_employeeWithoutTasks_isFree() {
+        // Arrange
+        EmployeeSummary mads = mads();
+        when(repository.findAllSummaries()).thenReturn(List.of(mads));
+        when(taskAssignmentRepository.findTasksByUserIds(List.of(EMPLOYEE_ID))).thenReturn(Map.of());
+
+        // Act
+        service.getEmployees(Role.MANAGER);
+
+        // Assert
+        assertTrue(mads.getAssignedTasks().isEmpty());
+        assertTrue(mads.isFree());
+    }
+
+    /** One employee for the edit panel or the delete dialog → their tasks are added too. */
+    @Test
+    void getEmployee_employee_addsAssignedTasks() {
+        // Arrange
+        when(repository.findSummaryById(EMPLOYEE_ID)).thenReturn(Optional.of(mads()));
+        when(taskAssignmentRepository.findTasksByUserIds(List.of(EMPLOYEE_ID)))
+                .thenReturn(Map.of(EMPLOYEE_ID, List.of(sketchTask())));
+
+        // Act
+        EmployeeSummary result = service.getEmployee(Role.MANAGER, EMPLOYEE_ID);
+
+        // Assert
+        assertEquals(List.of(1), result.getAssignedTasks().stream().map(Task::getId).toList());
+    }
+
+    /** A manager's edit panel → no task lookup at all, because managers can't be assigned. */
+    @Test
+    void getEmployee_manager_makesNoTaskLookup() {
+        // Arrange
+        when(repository.findSummaryById(MANAGER_ID)).thenReturn(Optional.of(lea()));
+
+        // Act
+        EmployeeSummary result = service.getEmployee(Role.MANAGER, MANAGER_ID);
+
+        // Assert
+        assertTrue(result.getAssignedTasks().isEmpty());
+        verifyNoInteractions(taskAssignmentRepository);
     }
 }

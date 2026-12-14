@@ -5,16 +5,13 @@
 <!--
   Medarbejdere (wireframe 5 · Medarbejdere, 5b · Slet medarbejder).
 
-  Real data: the users (name, initials, e-mail, role), the counts in the subtitle, "(dig)" on your own row,
-  the create panel (?new=true, and again after invalid input), the edit panel's name, e-mail and role (?edit=<id>),
-  the name in the delete dialog (?delete=<id>), and competences (US14): in the list, ticked when creating,
-  and ticked in the edit panel, where "Gem" saves them with the name and e-mail (US18).
+  All data is real: the users (name, initials, e-mail, role), the counts in the subtitle, "(dig)" on your own row,
+  the create panel (?new=true, and again after invalid input), the edit panel (?edit=<id>), the delete dialog
+  (?delete=<id>), competences (US14), and the assignments (US13).
 
-  PLACEHOLDER DATA: what needs US13 (assignments) is still static. Every
-  placeholder sits between
-      <!- - PLACEHOLDER: what · Connect: how - -> ... <!- - /PLACEHOLDER - ->
-  Search for "PLACEHOLDER" to find them all. When the data exists, replace the block with the
-  th: version described in its Connect note, and delete the comments.
+  Assignments: an active task is a task or subtask the employee is assigned to that isn't "Færdig"
+  (decision by Isak, 11.12). The count, the next deadline, "Ledig"/"Tildelt" and the free count in the subtitle
+  all come from EmployeeSummary's assigned tasks, so they can't disagree. Managers can't be assigned, so they show "–".
 -->
 <div class="app">
     <aside th:replace="~{fragments/page :: sidebar('employees')}"></aside>
@@ -33,9 +30,7 @@
                     <h1 class="page__title">Medarbejdere</h1>
                     <p class="page__subtitle">
                         <span th:text="|${employees.size()} brugere · ${employees.?[role.name() == 'EMPLOYEE'].size()} medarbejdere|">7 brugere · 6 medarbejdere</span>
-                        <!-- PLACEHOLDER: free employees (US13) · Connect: th:text="| · ${employees.?[activeSubtasks == 0 and role.name() == 'EMPLOYEE'].size()} ledig|" -->
-                        <span> · 1 ledig</span>
-                        <!-- /PLACEHOLDER -->
+                        <span th:text="| · ${employees.?[role.name() == 'EMPLOYEE' and free].size()} ledig|"> · 1 ledig</span>
                     </p>
                 </div>
                 <div class="page__actions">
@@ -60,7 +55,7 @@
                             <th class="table__head" scope="col">Kompetencer</th>
                             <th class="table__head table__col--secondary" scope="col">E-mail</th>
                             <th class="table__head table__col--secondary" scope="col">Rolle</th>
-                            <th class="table__head" scope="col">Aktive delopgaver</th>
+                            <th class="table__head" scope="col">Aktive opgaver</th>
                             <th class="table__head" scope="col">Næste deadline</th>
                             <th class="table__head" scope="col">Status</th>
                             <th class="table__head" scope="col"><span class="visually-hidden">Handlinger</span></th>
@@ -86,20 +81,16 @@
                             <td class="table__cell table__col--secondary text-muted" th:text="${e.email}">carla@spp.dk</td>
                             <td class="table__cell table__col--secondary" th:text="${e.role.label}">Medarbejder</td>
                             <td class="table__cell">
-                                <!-- PLACEHOLDER: active subtasks (US13) · Connect: th:text="${e.activeSubtasks}" -->
-                                <span th:if="${isEmployee}">0</span>
-                                <!-- /PLACEHOLDER -->
+                                <span th:if="${isEmployee}" th:text="${e.activeTaskCount}">2</span>
                                 <span class="text-muted" th:unless="${isEmployee}">–</span>
                             </td>
                             <td class="table__cell">
-                                <!-- PLACEHOLDER: next deadline (US13) · Connect: th:text="${#temporals.format(e.nextDeadline, 'dd.MM')}", "–" when null -->
-                                <span class="text-muted">–</span>
-                                <!-- /PLACEHOLDER -->
+                                <span th:if="${isEmployee and e.nextDeadline != null}" th:text="${#temporals.format(e.nextDeadline, 'dd.MM.yyyy')}">10.03.2027</span>
+                                <span class="text-muted" th:unless="${isEmployee and e.nextDeadline != null}">–</span>
                             </td>
                             <td class="table__cell">
-                                <!-- PLACEHOLDER: status (US13) · Connect: "Ledig" (pill--active) when e.activeSubtasks == 0, otherwise "Tildelt" -->
-                                <span class="pill pill--active" th:if="${isEmployee}">Ledig</span>
-                                <!-- /PLACEHOLDER -->
+                                <span class="pill pill--active" th:if="${isEmployee and e.free}">Ledig</span>
+                                <span class="pill" th:if="${isEmployee and !e.free}">Tildelt</span>
                                 <span class="text-muted" th:unless="${isEmployee}">–</span>
                             </td>
                             <td class="table__cell">
@@ -198,9 +189,11 @@
 
                         <div class="panel__group" th:if="${selected.role.name() == 'EMPLOYEE'}">
                             <h3 class="panel__group-title">Tildelt</h3>
-                            <!-- PLACEHOLDER: assigned subtasks (US13) · Connect: <li th:each="t : ${selected.assignedSubtasks}" th:text="${t.name}"> -->
-                            <p class="text-muted">Ingen delopgaver endnu.</p>
-                            <!-- /PLACEHOLDER -->
+                            <!-- The active tasks and subtasks, earliest deadline first; a subtask gets "↳" as on the project page -->
+                            <ul class="panel__list" th:unless="${selected.activeTasks.isEmpty()}">
+                                <li th:each="t : ${selected.activeTasks}" th:text="|${t.parentTaskId != null ? '↳ ' : ''}${t.name} (${#temporals.format(t.deadline, 'dd.MM.yyyy')})|">Skitser af checkout-flow (10.03.2027)</li>
+                            </ul>
+                            <p class="text-muted" th:if="${selected.activeTasks.isEmpty()}">Ingen opgaver endnu.</p>
                         </div>
 
                         <div class="form__actions panel__actions">
@@ -220,12 +213,16 @@
                 <form class="dialog__box" role="dialog" aria-modal="true" aria-labelledby="dialog-title"
                       method="post" th:action="@{/employees/{id}/delete(id=${toDelete.id})}">
                     <h2 id="dialog-title" th:text="|Slet ${toDelete.name}?|">Slet Carla?</h2>
-                    <!-- PLACEHOLDER: the subtasks they are assigned to (US13) · Connect: list ${toDelete.assignedSubtasks}; say "ikke tildelt nogen delopgaver" when empty -->
-                    <p th:text="|${toDelete.name} bliver fjernet fra alle delopgaver, de er tildelt.|">
-                        Carla bliver fjernet fra alle delopgaver, de er tildelt.</p>
-                    <!-- /PLACEHOLDER -->
-                    <p class="alert alert--warning">Delopgaver, hvor de er den eneste medarbejder, får en advarsel om
-                        manglende medarbejder. Det kan ikke fortrydes.</p>
+                    <!-- Every task they are removed from, finished ones too; the tasks themselves stay -->
+                    <th:block th:unless="${toDelete.assignedTasks.isEmpty()}">
+                        <p th:text="|${toDelete.name} bliver fjernet fra disse opgaver:|">Carla bliver fjernet fra disse opgaver:</p>
+                        <ul class="panel__list">
+                            <li th:each="t : ${toDelete.assignedTasks}" th:text="|${t.parentTaskId != null ? '↳ ' : ''}${t.name}|">Skitser af checkout-flow</li>
+                        </ul>
+                    </th:block>
+                    <p th:if="${toDelete.assignedTasks.isEmpty()}"
+                       th:text="|${toDelete.name} er ikke tildelt nogen opgaver.|">Carla er ikke tildelt nogen opgaver.</p>
+                    <p class="alert alert--warning">Det kan ikke fortrydes.</p>
                     <div class="dialog__actions">
                         <a class="btn" th:href="@{/employees}">Annuller</a>
                         <!-- US19: posts to /employees/{id}/delete -->
