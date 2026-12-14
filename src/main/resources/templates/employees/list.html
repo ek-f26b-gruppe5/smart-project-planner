@@ -34,6 +34,8 @@
                     </p>
                 </div>
                 <div class="page__actions">
+                    <!-- US16: the week's workload lives on the dashboard; capacity is edited here, in the panels -->
+                    <a class="btn" th:href="@{/}">Se arbejdsbelastning →</a>
                     <a class="btn btn--primary" th:href="@{/employees?new=true}"
                        th:classappend="${creating != null} ? 'btn--pressed'">+ Ny medarbejder</a>
                 </div>

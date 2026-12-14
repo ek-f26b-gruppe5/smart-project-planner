@@ -9,16 +9,23 @@ import java.util.Locale;
 public class EmployeeLoad {
     private static final Locale DANISH = Locale.forLanguageTag("da-DK");
 
+    private final EmployeeSummary employee;
     private final double hours;
     private final double capacity;
 
     /**
+     * @param employee the employee, for the name on the dashboard
      * @param hours    the hours in the period, shared tasks split between their assignees
      * @param capacity the hours the employee can work in the period
      */
-    public EmployeeLoad(double hours, double capacity) {
+    public EmployeeLoad(EmployeeSummary employee, double hours, double capacity) {
+        this.employee = employee;
         this.hours = hours;
         this.capacity = capacity;
+    }
+
+    public EmployeeSummary getEmployee() {
+        return employee;
     }
 
     public double getHours() {
@@ -29,9 +36,32 @@ public class EmployeeLoad {
         return capacity;
     }
 
+    /** The hours left this week, for suggesting who could help on a task; 0 if over capacity. */
+    public double getFreeHours() {
+        return Math.max(0, capacity - hours);
+    }
+
+    /** The free hours as the dashboard shows them, e.g. "32,6 t fri". */
+    public String getFreeLabel() {
+        return String.format(DANISH, "%.1f t fri", getFreeHours());
+    }
+
     /** More hours than capacity: the row is marked on the page. */
     public boolean isOverCapacity() {
         return hours > capacity;
+    }
+
+    /**
+     * How full the employee is, for sorting the most loaded first: hours ÷ capacity.
+     * With no capacity (0 hours a week), any work counts as fuller than anyone else.
+     *
+     * @return e.g. 1.35 for 50 of 37 hours; 0 with nothing to do
+     */
+    public double getUtilisation() {
+        if (capacity > 0) {
+            return hours / capacity;
+        }
+        return hours > 0 ? Double.MAX_VALUE : 0;
     }
 
     /**
