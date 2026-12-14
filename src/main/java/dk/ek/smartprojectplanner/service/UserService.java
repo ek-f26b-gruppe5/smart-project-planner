@@ -377,6 +377,19 @@ public class UserService {
     }
 
     /**
+     * Checks one competence id against the shared list, e.g. the competence a task requires (US15).
+     * Uses the same check and message as the employees' competences, so the rule only exists here.
+     *
+     * @param competenceId the chosen id; null means none and is always accepted
+     * @throws InvalidInputException if the id isn't in the list
+     */
+    public void requireCompetenceInList(Integer competenceId) {
+        if (competenceId != null) {
+            cleanCompetenceIds(List.of(competenceId));
+        }
+    }
+
+    /**
      * Cleans the ticked competence ids and checks them against the shared list:
      * null means none, empty entries and duplicates are skipped, and every id must be in the list.
      *
@@ -435,8 +448,13 @@ public class UserService {
         }
     }
 
-    /** Gives each summary its competences, read for all of them in one query. */
-    private void addCompetences(List<EmployeeSummary> employees) {
+    /**
+     * Gives each summary its competences, read for all of them in one query.
+     * Public so TaskService can reuse it for assignees (US15) instead of reading competences itself.
+     *
+     * @param employees the summaries to fill in; an empty list does nothing
+     */
+    public void addCompetences(List<EmployeeSummary> employees) {
         List<Integer> ids = new ArrayList<>();
         for (EmployeeSummary employee : employees) {
             ids.add(employee.getId());
