@@ -7,8 +7,10 @@ import dk.ek.smartprojectplanner.exception.NotFoundException;
 import dk.ek.smartprojectplanner.model.Competence;
 import dk.ek.smartprojectplanner.model.EmployeeSummary;
 import dk.ek.smartprojectplanner.model.Role;
+import dk.ek.smartprojectplanner.model.Task;
 import dk.ek.smartprojectplanner.model.User;
 import dk.ek.smartprojectplanner.repository.CompetenceRepository;
+import dk.ek.smartprojectplanner.repository.TaskAssignmentRepository;
 import dk.ek.smartprojectplanner.repository.UserRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -38,6 +40,7 @@ public class UserService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final CompetenceRepository competenceRepository;
+    private final TaskAssignmentRepository taskAssignmentRepository;
 
     static final String INVALID_LOGIN = "Forkert e-mail eller adgangskode";
 
@@ -68,12 +71,14 @@ public class UserService {
 
 
     // Constructor injection: Spring sees that this class needs a UserRepository
-    // (and the competences' repository, US14), creates them, and passes them in.
+    // (the competences' repository, US14, and the assignments', for the Medarbejdere page), creates them, and passes them in.
+    // The assignments come from the repository, not TaskService, because TaskService already depends on this class
     public UserService(UserRepository userRepository, PasswordEncoder passwordEncoder,
-                       CompetenceRepository competenceRepository) {
+                       CompetenceRepository competenceRepository, TaskAssignmentRepository taskAssignmentRepository) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.competenceRepository = competenceRepository;
+        this.taskAssignmentRepository = taskAssignmentRepository;
     }
 
 
@@ -286,13 +291,14 @@ public class UserService {
      * Lists every user for the Medarbejdere page. Only a manager may see it.
      *
      * @param role the logged-in user's role; may be null
-     * @return the users, employees first
+     * @return the users, employees first, with their competences and assigned tasks
      * @throws ForbiddenException if the role isn't MANAGER
      */
     public List<EmployeeSummary> getEmployees(Role role) {
         requireManager(role);
         List<EmployeeSummary> employees = userRepository.findAllSummaries();
         addCompetences(employees);
+        addAssignedTasks(employees);
         return employees;
     }
 
@@ -310,6 +316,7 @@ public class UserService {
         EmployeeSummary employee = userRepository.findSummaryById(id)
                 .orElseThrow(() -> new NotFoundException(EMPLOYEE_NOT_FOUND));
         addCompetences(List.of(employee));
+        addAssignedTasks(List.of(employee));   // for the edit panel's "Tildelt" and the delete dialog
         return employee;
     }
 
@@ -445,6 +452,30 @@ public class UserService {
         // to make sure that it fits the standard email pattern.
         if (!cleanEmail.matches("^[^@\\s]+@[^@\\s.]+(\\.[^@\\s.]+)+$")) {
             throw new InvalidInputException(EMAIL_INVALID);
+        }
+    }
+
+    /**
+     * Gives each employee the tasks and subtasks they are assigned to, read for all of them in one query.
+     * From these, EmployeeSummary works out the active tasks, the next deadline and "Ledig".
+     * Only employees are looked up: managers can't be assigned to tasks, so they keep an empty list,
+     * and with no employees there is no query at all.
+     */
+    private void addAssignedTasks(List<EmployeeSummary> users) {
+        List<Integer> employeeIds = new ArrayList<>();
+        for (EmployeeSummary user : users) {
+            if (user.getRole() == Role.EMPLOYEE) {
+                employeeIds.add(user.getId());
+            }
+        }
+        if (employeeIds.isEmpty()) {
+            return;
+        }
+        Map<Integer, List<Task>> tasks = taskAssignmentRepository.findTasksByUserIds(employeeIds);
+        for (EmployeeSummary user : users) {
+            if (user.getRole() == Role.EMPLOYEE) {
+                user.setAssignedTasks(tasks.getOrDefault(user.getId(), List.of()));
+            }
         }
     }
 
