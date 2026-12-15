@@ -1,7 +1,7 @@
 package dk.ek.smartprojectplanner.repository;
 
 import dk.ek.smartprojectplanner.model.SubProject;
-import dk.ek.smartprojectplanner.model.SubProjectStatus;
+import dk.ek.smartprojectplanner.model.WorkStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.jdbc.support.KeyHolder;
@@ -39,7 +39,7 @@ public class SubProjectRepository {
             rs.getInt("id"),
             rs.getInt("project_id"),
             rs.getString("name"),
-            SubProjectStatus.valueOf(rs.getString("status")),
+            WorkStatus.valueOf(rs.getString("status")),
             rs.getObject("start_date", LocalDate.class),
             rs.getObject("deadline", LocalDate.class));
 

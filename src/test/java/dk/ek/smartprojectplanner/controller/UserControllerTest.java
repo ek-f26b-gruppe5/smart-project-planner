@@ -7,7 +7,7 @@ import dk.ek.smartprojectplanner.exception.NotFoundException;
 import dk.ek.smartprojectplanner.model.Competence;
 import dk.ek.smartprojectplanner.model.EmployeeSummary;
 import dk.ek.smartprojectplanner.model.Role;
-import dk.ek.smartprojectplanner.model.SubProjectStatus;
+import dk.ek.smartprojectplanner.model.WorkStatus;
 import dk.ek.smartprojectplanner.model.Task;
 import dk.ek.smartprojectplanner.model.User;
 import dk.ek.smartprojectplanner.service.UserService;
@@ -748,7 +748,7 @@ class UserControllerTest {
     // =====================================================================
 
     /** A task (parentId null) or subtask with the given deadline and status. */
-    private static Task task(int id, Integer parentId, String deadline, SubProjectStatus status) {
+    private static Task task(int id, Integer parentId, String deadline, WorkStatus status) {
         return new Task(id, 1, parentId, "Opgave " + id, null, 4, LocalDate.parse(deadline), status);
     }
 
@@ -767,9 +767,9 @@ class UserControllerTest {
     void listEmployees_employeeWithTasks_showsCountDeadlineAndTildelt() throws Exception {
         // Arrange
         EmployeeSummary mads = madsWith(List.of(
-                task(1, null, "2027-03-01", SubProjectStatus.DONE),
-                task(101, 2, "2027-03-05", SubProjectStatus.NOT_STARTED),
-                task(2, null, "2027-03-10", SubProjectStatus.IN_PROGRESS)));
+                task(1, null, "2027-03-01", WorkStatus.DONE),
+                task(101, 2, "2027-03-05", WorkStatus.NOT_STARTED),
+                task(2, null, "2027-03-10", WorkStatus.IN_PROGRESS)));
         when(userService.getEmployees(Role.MANAGER)).thenReturn(List.of(mads, MANAGER_SUMMARY));
 
         // Act
@@ -807,7 +807,7 @@ class UserControllerTest {
     @Test
     void listEmployees_subtitle_countsOnlyFreeEmployees() throws Exception {
         // Arrange
-        EmployeeSummary busy = madsWith(List.of(task(1, null, "2027-03-10", SubProjectStatus.NOT_STARTED)));
+        EmployeeSummary busy = madsWith(List.of(task(1, null, "2027-03-10", WorkStatus.NOT_STARTED)));
         EmployeeSummary free = new EmployeeSummary(7, "Carla", "carla@example.com", Role.EMPLOYEE);
         when(userService.getEmployees(Role.MANAGER)).thenReturn(List.of(busy, free, MANAGER_SUMMARY));
 

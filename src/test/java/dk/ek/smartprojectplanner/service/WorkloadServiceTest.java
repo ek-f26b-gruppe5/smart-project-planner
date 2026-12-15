@@ -7,7 +7,7 @@ import dk.ek.smartprojectplanner.model.EmployeeSummary;
 import dk.ek.smartprojectplanner.model.MyWeek;
 import dk.ek.smartprojectplanner.model.OpenTask;
 import dk.ek.smartprojectplanner.model.Role;
-import dk.ek.smartprojectplanner.model.SubProjectStatus;
+import dk.ek.smartprojectplanner.model.WorkStatus;
 import dk.ek.smartprojectplanner.model.Task;
 import dk.ek.smartprojectplanner.model.TaskWarning;
 import dk.ek.smartprojectplanner.model.Workload;
@@ -90,7 +90,7 @@ class WorkloadServiceTest {
 
     /** An open task due this Friday, requiring the competence (null for none), assigned to the given people. */
     private void givenTask(int id, int hours, Competence competence, EmployeeSummary... people) {
-        Task task = new Task(id, 1, null, "Opgave " + id, null, hours, FRIDAY, SubProjectStatus.IN_PROGRESS);
+        Task task = new Task(id, 1, null, "Opgave " + id, null, hours, FRIDAY, WorkStatus.IN_PROGRESS);
         task.setCompetenceId(competence == null ? null : competence.getId());
         openWork.add(new OpenTask(task, SUB_START));
         if (people.length > 0) {
@@ -249,7 +249,7 @@ class WorkloadServiceTest {
     @Test
     void getWeek_overdueTask_isNotInALaterWeek() {
         // Arrange: 20 hours, due Friday 11.12, on Mads
-        Task overdue = new Task(1, 1, null, "Forsinket", null, 20, LocalDate.of(2026, 12, 11), SubProjectStatus.IN_PROGRESS);
+        Task overdue = new Task(1, 1, null, "Forsinket", null, 20, LocalDate.of(2026, 12, 11), WorkStatus.IN_PROGRESS);
         openWork.add(new OpenTask(overdue, SUB_START));
         assignees.put(1, List.of(mads()));
 
@@ -396,7 +396,7 @@ class WorkloadServiceTest {
     void getThisWeek_noCompetenceOrNoHoursInWeek_isNotListed() {
         // Arrange
         givenTask(1, 10, null);
-        Task later = new Task(2, 1, null, "Senere", null, 10, LocalDate.of(2027, 1, 15), SubProjectStatus.NOT_STARTED);
+        Task later = new Task(2, 1, null, "Senere", null, 10, LocalDate.of(2027, 1, 15), WorkStatus.NOT_STARTED);
         later.setCompetenceId(UX_DESIGN.getId());
         openWork.add(new OpenTask(later, LocalDate.of(2027, 1, 4)));
 
@@ -450,7 +450,7 @@ class WorkloadServiceTest {
     @Test
     void getMyWeek_overdueTask_isInThisWeekOnly() {
         // Arrange
-        Task overdue = new Task(1, 1, null, "Forsinket", null, 20, LocalDate.of(2026, 12, 11), SubProjectStatus.IN_PROGRESS);
+        Task overdue = new Task(1, 1, null, "Forsinket", null, 20, LocalDate.of(2026, 12, 11), WorkStatus.IN_PROGRESS);
         openWork.add(new OpenTask(overdue, SUB_START));
         assignees.put(1, List.of(mads()));
 

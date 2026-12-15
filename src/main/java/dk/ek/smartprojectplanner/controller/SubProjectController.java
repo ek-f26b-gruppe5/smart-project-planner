@@ -4,7 +4,7 @@ import dk.ek.smartprojectplanner.exception.InvalidInputException;
 import dk.ek.smartprojectplanner.model.Project;
 import dk.ek.smartprojectplanner.model.Role;
 import dk.ek.smartprojectplanner.model.SubProject;
-import dk.ek.smartprojectplanner.model.SubProjectStatus;
+import dk.ek.smartprojectplanner.model.WorkStatus;
 import dk.ek.smartprojectplanner.service.ProjectService;
 import dk.ek.smartprojectplanner.service.SubProjectService;
 import dk.ek.smartprojectplanner.service.UserService;
@@ -80,7 +80,7 @@ public class SubProjectController {
 
         SubProject subProject = new SubProject();
         subProject.setProjectId(projectId);
-        subProject.setStatus(SubProjectStatus.NOT_STARTED);       // the default choice
+        subProject.setStatus(WorkStatus.NOT_STARTED);       // the default choice
 
         model.addAttribute(SUB_PROJECT, subProject);
         addFormData(model, project);
@@ -192,6 +192,6 @@ public class SubProjectController {
      */
     private void addFormData(Model model, Project project) {
         model.addAttribute(PROJECT, project);
-        model.addAttribute(STATUSES, SubProjectStatus.values());
+        model.addAttribute(STATUSES, WorkStatus.values());
     }
 }

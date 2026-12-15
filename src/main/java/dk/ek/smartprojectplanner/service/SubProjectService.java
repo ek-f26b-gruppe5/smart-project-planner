@@ -5,7 +5,7 @@ import dk.ek.smartprojectplanner.exception.NotFoundException;
 import dk.ek.smartprojectplanner.model.Project;
 import dk.ek.smartprojectplanner.model.Role;
 import dk.ek.smartprojectplanner.model.SubProject;
-import dk.ek.smartprojectplanner.model.SubProjectStatus;
+import dk.ek.smartprojectplanner.model.WorkStatus;
 import dk.ek.smartprojectplanner.model.Task;
 import dk.ek.smartprojectplanner.repository.ProjectRepository;
 import dk.ek.smartprojectplanner.repository.SubProjectRepository;
@@ -76,7 +76,7 @@ public class SubProjectService {
         requireInsideProject(cleaned);
 
         // 3. save; without a chosen status it starts as NOT_STARTED
-        if (cleaned.getStatus() == null) cleaned.setStatus(SubProjectStatus.NOT_STARTED);
+        if (cleaned.getStatus() == null) cleaned.setStatus(WorkStatus.NOT_STARTED);
         return spr.save(cleaned);
     }
 

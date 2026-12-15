@@ -6,7 +6,7 @@ import dk.ek.smartprojectplanner.exception.NotFoundException;
 import dk.ek.smartprojectplanner.model.EmployeeSummary;
 import dk.ek.smartprojectplanner.model.Role;
 import dk.ek.smartprojectplanner.model.SubProject;
-import dk.ek.smartprojectplanner.model.SubProjectStatus;
+import dk.ek.smartprojectplanner.model.WorkStatus;
 import dk.ek.smartprojectplanner.model.Task;
 import dk.ek.smartprojectplanner.service.TaskService;
 import dk.ek.smartprojectplanner.service.UserService;
@@ -69,7 +69,7 @@ class TaskControllerTest {
     @BeforeEach
     void givenSubProjectExists() {
         SubProject subProject = new SubProject(DESIGN_SUBPROJECT_ID, PROJECT_ID, DESIGN_SUBPROJECT_NAME,
-                SubProjectStatus.NOT_STARTED, LocalDate.of(2027, 3, 1), LocalDate.of(2027, 3, 20));
+                WorkStatus.NOT_STARTED, LocalDate.of(2027, 3, 1), LocalDate.of(2027, 3, 20));
         lenient().when(taskService.getSubProject(DESIGN_SUBPROJECT_ID)).thenReturn(subProject);
     }
 
@@ -77,7 +77,7 @@ class TaskControllerTest {
     @BeforeEach
     void givenParentTaskExists() {
         Task parent = new Task(PARENT_TASK_ID, DESIGN_SUBPROJECT_ID, null, SKETCH_TASK_NAME, null,
-                16, TASK_DEADLINE, SubProjectStatus.NOT_STARTED);
+                16, TASK_DEADLINE, WorkStatus.NOT_STARTED);
         lenient().when(taskService.getTask(PARENT_TASK_ID)).thenReturn(parent);
         lenient().when(taskService.getProjectIdForTask(PARENT_TASK_ID)).thenReturn(PROJECT_ID);
     }
@@ -271,7 +271,7 @@ class TaskControllerTest {
     void showCreateSubtaskForm_parentIsSubtask_shows404Page() throws Exception {
         // Arrange: 101 is a subtask of task 1
         Task subtask = new Task(101, DESIGN_SUBPROJECT_ID, PARENT_TASK_ID, "Wireframes", null,
-                4, SUBTASK_DEADLINE, SubProjectStatus.NOT_STARTED);
+                4, SUBTASK_DEADLINE, WorkStatus.NOT_STARTED);
         when(taskService.getTask(101)).thenReturn(subtask);
         doThrow(new NotFoundException("En delopgave kan ikke have sine egne delopgaver."))
                 .when(taskService).requireCanHaveSubtasks(subtask);
@@ -529,7 +529,7 @@ class TaskControllerTest {
         verify(taskService).update(eq(Role.MANAGER), eq(PARENT_TASK_ID), form.capture());
         assertEquals("Nyt navn", form.getValue().getName());
         assertEquals(20, form.getValue().getHours());
-        assertEquals(SubProjectStatus.IN_PROGRESS, form.getValue().getStatus());
+        assertEquals(WorkStatus.IN_PROGRESS, form.getValue().getStatus());
     }
 
     /**
@@ -749,7 +749,7 @@ class TaskControllerTest {
     void showAssignForm_taskWithCompetence_showsRequirementAndWhoLacksIt() throws Exception {
         // Arrange
         Task task = new Task(PARENT_TASK_ID, DESIGN_SUBPROJECT_ID, null, SKETCH_TASK_NAME, null,
-                16, TASK_DEADLINE, SubProjectStatus.NOT_STARTED);
+                16, TASK_DEADLINE, WorkStatus.NOT_STARTED);
         task.setCompetenceId(UX_DESIGN.getId());
         EmployeeSummary mads = mads();
         mads.setCompetences(List.of(FRONTEND));

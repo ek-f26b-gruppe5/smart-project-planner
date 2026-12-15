@@ -10,7 +10,7 @@ import dk.ek.smartprojectplanner.model.ProjectSummary;
 import dk.ek.smartprojectplanner.model.Role;
 import dk.ek.smartprojectplanner.model.SubProject;
 import dk.ek.smartprojectplanner.model.SubProjectOverview;
-import dk.ek.smartprojectplanner.model.SubProjectStatus;
+import dk.ek.smartprojectplanner.model.WorkStatus;
 import dk.ek.smartprojectplanner.model.Task;
 import dk.ek.smartprojectplanner.model.TaskOverview;
 import dk.ek.smartprojectplanner.repository.SubProjectRepository;
@@ -129,7 +129,7 @@ public class TaskService {
 
         // 3. save; the subproject id comes from the URL and the parent is always null (subtasks have their own method)
         Task task = new Task(null, subProjectId, null, cleaned.getName(), cleaned.getDescription(),
-                cleaned.getHours(), cleaned.getDeadline(), SubProjectStatus.NOT_STARTED);
+                cleaned.getHours(), cleaned.getDeadline(), WorkStatus.NOT_STARTED);
         task.setCompetenceId(cleaned.getCompetenceId());   // US15, already checked against the list
         return taskRepository.save(task);
     }
@@ -180,8 +180,8 @@ public class TaskService {
                 throw new InvalidInputException(DEADLINE_AFTER_PARENT_TASK);
             }
             // 7a. a finished subtask can't be reopened while its task is "Færdig" (decision log: Færdig bottom-up)
-            if (existing.getStatus() == SubProjectStatus.DONE && cleaned.getStatus() != SubProjectStatus.DONE
-                    && parent.getStatus() == SubProjectStatus.DONE) {
+            if (existing.getStatus() == WorkStatus.DONE && cleaned.getStatus() != WorkStatus.DONE
+                    && parent.getStatus() == WorkStatus.DONE) {
                 throw new InvalidInputException(PARENT_DONE_REOPEN_SUBTASK);
             }
         } else {
@@ -191,7 +191,7 @@ public class TaskService {
                 }
             }
             // 7b. a task can only become "Færdig" when all its subtasks are
-            if (existing.getStatus() != SubProjectStatus.DONE && cleaned.getStatus() == SubProjectStatus.DONE
+            if (existing.getStatus() != WorkStatus.DONE && cleaned.getStatus() == WorkStatus.DONE
                     && countOpenSubtasks(subtasks) > 0) {
                 throw new InvalidInputException(SUBTASKS_NOT_DONE);
             }
@@ -337,11 +337,11 @@ public class TaskService {
      */
     public int getRemainingHours(Task task, List<Task> subtasks) {
         if (subtasks.isEmpty()) {
-            return task.getStatus() == SubProjectStatus.DONE ? 0 : task.getHours();
+            return task.getStatus() == WorkStatus.DONE ? 0 : task.getHours();
         }
         int remaining = 0;
         for (Task subtask : subtasks) {
-            if (subtask.getStatus() != SubProjectStatus.DONE) {
+            if (subtask.getStatus() != WorkStatus.DONE) {
                 remaining = remaining + subtask.getHours();
             }
         }
@@ -396,7 +396,7 @@ public class TaskService {
     public int countOpenSubtasks(List<Task> subtasks) {
         int open = 0;
         for (Task subtask : subtasks) {
-            if (subtask.getStatus() != SubProjectStatus.DONE) {
+            if (subtask.getStatus() != WorkStatus.DONE) {
                 open++;
             }
         }
@@ -603,7 +603,7 @@ public class TaskService {
         requireCanHaveSubtasks(parent);
 
         // 2b. no new subtask under a task that is "Færdig": it would be done with unfinished work under it
-        if (parent.getStatus() == SubProjectStatus.DONE) {
+        if (parent.getStatus() == WorkStatus.DONE) {
             throw new InvalidInputException(PARENT_DONE_NEW_SUBTASK);
         }
 
@@ -616,7 +616,7 @@ public class TaskService {
 
         // 4. save; subproject and parent come from the parent task, never from the form
         Task subtask = new Task(null, parent.getSubProjectId(), parent.getId(), cleaned.getName(),
-                cleaned.getDescription(), cleaned.getHours(), cleaned.getDeadline(), SubProjectStatus.NOT_STARTED);
+                cleaned.getDescription(), cleaned.getHours(), cleaned.getDeadline(), WorkStatus.NOT_STARTED);
         subtask.setCompetenceId(cleaned.getCompetenceId());   // US15, already checked against the list
         return taskRepository.save(subtask);
     }

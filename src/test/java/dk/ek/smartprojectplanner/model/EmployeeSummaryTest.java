@@ -43,7 +43,7 @@ class EmployeeSummaryTest {
     // ---------- active tasks, next deadline and "Ledig" ----------
 
     /** A task (parentId null) or subtask with the given deadline and status. */
-    private static Task task(int id, Integer parentId, String deadline, SubProjectStatus status) {
+    private static Task task(int id, Integer parentId, String deadline, WorkStatus status) {
         return new Task(id, 1, parentId, "Opgave " + id, null, 4, LocalDate.parse(deadline), status);
     }
 
@@ -74,9 +74,9 @@ class EmployeeSummaryTest {
     void doneTask_isSkippedInCountAndDeadline() {
         // Arrange: the finished task has the earliest deadline
         EmployeeSummary summary = employeeWith(List.of(
-                task(1, null, "2027-03-01", SubProjectStatus.DONE),
-                task(2, null, "2027-03-05", SubProjectStatus.IN_PROGRESS),
-                task(3, null, "2027-03-10", SubProjectStatus.NOT_STARTED)));
+                task(1, null, "2027-03-01", WorkStatus.DONE),
+                task(2, null, "2027-03-05", WorkStatus.IN_PROGRESS),
+                task(3, null, "2027-03-10", WorkStatus.NOT_STARTED)));
 
         // Act
         int count = summary.getActiveTaskCount();
@@ -92,7 +92,7 @@ class EmployeeSummaryTest {
     @Test
     void onlyDoneTasks_isFree() {
         // Arrange
-        EmployeeSummary summary = employeeWith(List.of(task(1, null, "2027-03-01", SubProjectStatus.DONE)));
+        EmployeeSummary summary = employeeWith(List.of(task(1, null, "2027-03-01", WorkStatus.DONE)));
 
         // Act
         boolean free = summary.isFree();
@@ -106,7 +106,7 @@ class EmployeeSummaryTest {
     @Test
     void subtask_countsLikeATask() {
         // Arrange
-        EmployeeSummary summary = employeeWith(List.of(task(101, 1, "2027-03-05", SubProjectStatus.NOT_STARTED)));
+        EmployeeSummary summary = employeeWith(List.of(task(101, 1, "2027-03-05", WorkStatus.NOT_STARTED)));
 
         // Act
         int count = summary.getActiveTaskCount();

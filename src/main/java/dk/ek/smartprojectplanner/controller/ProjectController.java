@@ -7,7 +7,7 @@ import dk.ek.smartprojectplanner.model.EmployeeSummary;
 import dk.ek.smartprojectplanner.model.Project;
 import dk.ek.smartprojectplanner.model.Role;
 import dk.ek.smartprojectplanner.model.SubProjectOverview;
-import dk.ek.smartprojectplanner.model.SubProjectStatus;
+import dk.ek.smartprojectplanner.model.WorkStatus;
 import dk.ek.smartprojectplanner.model.Task;
 import dk.ek.smartprojectplanner.model.TaskOverview;
 import dk.ek.smartprojectplanner.service.ProjectService;
@@ -261,7 +261,7 @@ public class ProjectController {
             return;   // no panel asked for
         }
         taskService.requireCanCreate(userRole);
-        model.addAttribute(STATUSES, SubProjectStatus.values());
+        model.addAttribute(STATUSES, WorkStatus.values());
 
         if (wantsProject) {
             model.addAttribute(EDIT_PROJECT, project);

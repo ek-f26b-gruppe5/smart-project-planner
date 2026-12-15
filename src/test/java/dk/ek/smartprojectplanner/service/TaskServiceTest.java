@@ -11,7 +11,7 @@ import dk.ek.smartprojectplanner.model.ProjectSummary;
 import dk.ek.smartprojectplanner.model.Role;
 import dk.ek.smartprojectplanner.model.SubProject;
 import dk.ek.smartprojectplanner.model.SubProjectOverview;
-import dk.ek.smartprojectplanner.model.SubProjectStatus;
+import dk.ek.smartprojectplanner.model.WorkStatus;
 import dk.ek.smartprojectplanner.model.Task;
 import dk.ek.smartprojectplanner.model.TaskOverview;
 import dk.ek.smartprojectplanner.repository.SubProjectRepository;
@@ -76,7 +76,7 @@ class TaskServiceTest {
     /** The design subproject (01.03–20.03) exists, so valid input can be saved. */
     private void givenSubProjectExists() {
         SubProject subProject = new SubProject(DESIGN_SUBPROJECT_ID, PROJECT_ID, DESIGN_SUBPROJECT_NAME,
-                SubProjectStatus.NOT_STARTED, SUB_START, SUB_DEADLINE);
+                WorkStatus.NOT_STARTED, SUB_START, SUB_DEADLINE);
         when(subProjectRepository.findById(DESIGN_SUBPROJECT_ID)).thenReturn(Optional.of(subProject));
     }
 
@@ -120,7 +120,7 @@ class TaskServiceTest {
         assertEquals("Kurv og betaling", saved.getDescription());
         assertEquals(12, saved.getHours());
         assertEquals(INSIDE, saved.getDeadline());
-        assertEquals(SubProjectStatus.NOT_STARTED, saved.getStatus());
+        assertEquals(WorkStatus.NOT_STARTED, saved.getStatus());
     }
 
     /**
@@ -318,13 +318,13 @@ class TaskServiceTest {
     /** Task 1, "Skitser af checkout-flow": a task (no parent) with 16 hours and deadline 10.03. */
     private Task parentTask() {
         return new Task(PARENT_TASK_ID, DESIGN_SUBPROJECT_ID, null, SKETCH_TASK_NAME, null,
-                16, PARENT_DEADLINE, SubProjectStatus.NOT_STARTED);
+                16, PARENT_DEADLINE, WorkStatus.NOT_STARTED);
     }
 
     /** A subtask of task 1 with the given id and hours. */
     private Task subtask(int id, int hours) {
         return new Task(id, DESIGN_SUBPROJECT_ID, PARENT_TASK_ID, "Delopgave " + id, null,
-                hours, BEFORE_PARENT_DEADLINE, SubProjectStatus.NOT_STARTED);
+                hours, BEFORE_PARENT_DEADLINE, WorkStatus.NOT_STARTED);
     }
 
     /** Task 1 exists, and so does its subproject, so a valid subtask can be saved. */
@@ -348,14 +348,14 @@ class TaskServiceTest {
     /** Task 5 exists in the design subproject: a task (no parent), 8 hours, in progress. */
     private void givenTaskToEditExists() {
         Task task = new Task(EDIT_TASK_ID, DESIGN_SUBPROJECT_ID, null, SKETCH_TASK_NAME, null, 8, INSIDE,
-                SubProjectStatus.IN_PROGRESS);
+                WorkStatus.IN_PROGRESS);
         when(taskRepository.findById(EDIT_TASK_ID)).thenReturn(Optional.of(task));
     }
 
     /** Subtask 6 of task 1 exists, and so does task 1 (deadline 10.03) and the design subproject. */
     private void givenSubtaskToEditExists() {
         Task subtask = new Task(EDIT_SUBTASK_ID, DESIGN_SUBPROJECT_ID, PARENT_TASK_ID, NEW_TASK_NAME, null, 4,
-                BEFORE_PARENT_DEADLINE, SubProjectStatus.NOT_STARTED);
+                BEFORE_PARENT_DEADLINE, WorkStatus.NOT_STARTED);
         when(taskRepository.findById(EDIT_SUBTASK_ID)).thenReturn(Optional.of(subtask));
         givenParentTaskExists();
     }
@@ -363,7 +363,7 @@ class TaskServiceTest {
     /** Task 5 has one subtask with the given deadline. */
     private void givenTaskHasSubtaskWithDeadline(LocalDate deadline) {
         Task subtask = new Task(EDIT_SUBTASK_ID, DESIGN_SUBPROJECT_ID, EDIT_TASK_ID, NEW_TASK_NAME, null, 4,
-                deadline, SubProjectStatus.NOT_STARTED);
+                deadline, WorkStatus.NOT_STARTED);
         when(taskRepository.findByParentTaskId(EDIT_TASK_ID)).thenReturn(List.of(subtask));
     }
 
@@ -404,7 +404,7 @@ class TaskServiceTest {
         givenSubProjectExists();
         Task form = validForm();
         form.setName("  Nyt navn ");
-        form.setStatus(SubProjectStatus.DONE);
+        form.setStatus(WorkStatus.DONE);
         form.setId(9999);
         form.setSubProjectId(9999);
         form.setParentTaskId(9999);
@@ -422,7 +422,7 @@ class TaskServiceTest {
         assertEquals("Nyt navn", updated.getName());
         assertEquals(12, updated.getHours());
         assertEquals(INSIDE, updated.getDeadline());
-        assertEquals(SubProjectStatus.DONE, updated.getStatus());
+        assertEquals(WorkStatus.DONE, updated.getStatus());
     }
 
     /**
@@ -440,7 +440,7 @@ class TaskServiceTest {
         // Assert
         ArgumentCaptor<Task> updated = ArgumentCaptor.forClass(Task.class);
         verify(taskRepository).update(updated.capture());
-        assertEquals(SubProjectStatus.IN_PROGRESS, updated.getValue().getStatus());
+        assertEquals(WorkStatus.IN_PROGRESS, updated.getValue().getStatus());
     }
 
     /**
@@ -578,7 +578,7 @@ class TaskServiceTest {
     // ---------- update: "Færdig" goes bottom-up (decision log) ----------
 
     /** Task 5 has one subtask with the given status. */
-    private void givenTaskHasSubtaskWithStatus(SubProjectStatus status) {
+    private void givenTaskHasSubtaskWithStatus(WorkStatus status) {
         Task subtask = new Task(EDIT_SUBTASK_ID, DESIGN_SUBPROJECT_ID, EDIT_TASK_ID, NEW_TASK_NAME, null, 4,
                 INSIDE, status);
         when(taskRepository.findByParentTaskId(EDIT_TASK_ID)).thenReturn(List.of(subtask));
@@ -592,9 +592,9 @@ class TaskServiceTest {
         // Arrange
         givenTaskToEditExists();
         givenSubProjectExists();
-        givenTaskHasSubtaskWithStatus(SubProjectStatus.IN_PROGRESS);
+        givenTaskHasSubtaskWithStatus(WorkStatus.IN_PROGRESS);
         Task form = validForm();
-        form.setStatus(SubProjectStatus.DONE);
+        form.setStatus(WorkStatus.DONE);
 
         // Act + Assert
         InvalidInputException e = assertThrows(InvalidInputException.class,
@@ -611,9 +611,9 @@ class TaskServiceTest {
         // Arrange
         givenTaskToEditExists();
         givenSubProjectExists();
-        givenTaskHasSubtaskWithStatus(SubProjectStatus.DONE);
+        givenTaskHasSubtaskWithStatus(WorkStatus.DONE);
         Task form = validForm();
-        form.setStatus(SubProjectStatus.DONE);
+        form.setStatus(WorkStatus.DONE);
 
         // Act
         taskService.update(Role.MANAGER, EDIT_TASK_ID, form);
@@ -621,7 +621,7 @@ class TaskServiceTest {
         // Assert
         ArgumentCaptor<Task> updated = ArgumentCaptor.forClass(Task.class);
         verify(taskRepository).update(updated.capture());
-        assertEquals(SubProjectStatus.DONE, updated.getValue().getStatus());
+        assertEquals(WorkStatus.DONE, updated.getValue().getStatus());
     }
 
     /**
@@ -631,14 +631,14 @@ class TaskServiceTest {
     void update_subtaskReopenedUnderDoneTask_throwsAndUpdatesNothing() {
         // Arrange: subtask 6 is done, and so is its task 1
         Task doneSubtask = new Task(EDIT_SUBTASK_ID, DESIGN_SUBPROJECT_ID, PARENT_TASK_ID, NEW_TASK_NAME, null, 4,
-                BEFORE_PARENT_DEADLINE, SubProjectStatus.DONE);
+                BEFORE_PARENT_DEADLINE, WorkStatus.DONE);
         Task doneParent = parentTask();
-        doneParent.setStatus(SubProjectStatus.DONE);
+        doneParent.setStatus(WorkStatus.DONE);
         when(taskRepository.findById(EDIT_SUBTASK_ID)).thenReturn(Optional.of(doneSubtask));
         when(taskRepository.findById(PARENT_TASK_ID)).thenReturn(Optional.of(doneParent));
         givenSubProjectExists();
         Task form = validSubtaskForm();
-        form.setStatus(SubProjectStatus.IN_PROGRESS);
+        form.setStatus(WorkStatus.IN_PROGRESS);
 
         // Act + Assert
         InvalidInputException e = assertThrows(InvalidInputException.class,
@@ -654,11 +654,11 @@ class TaskServiceTest {
     void update_subtaskReopenedUnderOpenTask_isAccepted() {
         // Arrange: subtask 6 is done; its task 1 is not started
         Task doneSubtask = new Task(EDIT_SUBTASK_ID, DESIGN_SUBPROJECT_ID, PARENT_TASK_ID, NEW_TASK_NAME, null, 4,
-                BEFORE_PARENT_DEADLINE, SubProjectStatus.DONE);
+                BEFORE_PARENT_DEADLINE, WorkStatus.DONE);
         when(taskRepository.findById(EDIT_SUBTASK_ID)).thenReturn(Optional.of(doneSubtask));
         givenParentTaskExists();
         Task form = validSubtaskForm();
-        form.setStatus(SubProjectStatus.IN_PROGRESS);
+        form.setStatus(WorkStatus.IN_PROGRESS);
 
         // Act
         taskService.update(Role.MANAGER, EDIT_SUBTASK_ID, form);
@@ -666,7 +666,7 @@ class TaskServiceTest {
         // Assert
         ArgumentCaptor<Task> updated = ArgumentCaptor.forClass(Task.class);
         verify(taskRepository).update(updated.capture());
-        assertEquals(SubProjectStatus.IN_PROGRESS, updated.getValue().getStatus());
+        assertEquals(WorkStatus.IN_PROGRESS, updated.getValue().getStatus());
     }
     // ---------- getEffectiveHours ----------
 
@@ -838,7 +838,7 @@ class TaskServiceTest {
         assertEquals(NEW_TASK_NAME, saved.getName());
         assertEquals(12, saved.getHours());
         assertEquals(BEFORE_PARENT_DEADLINE, saved.getDeadline());
-        assertEquals(SubProjectStatus.NOT_STARTED, saved.getStatus());
+        assertEquals(WorkStatus.NOT_STARTED, saved.getStatus());
     }
 
     /**
@@ -912,7 +912,7 @@ class TaskServiceTest {
     void createSubtask_parentIsDone_throwsAndSavesNothing() {
         // Arrange: task 1 is done
         Task doneParent = parentTask();
-        doneParent.setStatus(SubProjectStatus.DONE);
+        doneParent.setStatus(WorkStatus.DONE);
         when(taskRepository.findById(PARENT_TASK_ID)).thenReturn(Optional.of(doneParent));
 
         // Act + Assert
@@ -991,13 +991,13 @@ class TaskServiceTest {
     /** Task 2: 8 hours, no subtasks. */
     private Task userTestTask() {
         return new Task(2, DESIGN_SUBPROJECT_ID, null, USER_TEST_TASK_NAME, null,
-                8, SUB_DEADLINE, SubProjectStatus.NOT_STARTED);
+                8, SUB_DEADLINE, WorkStatus.NOT_STARTED);
     }
 
     /** The design subproject, as the repository returns it. */
     private SubProject designSubProject() {
         return new SubProject(DESIGN_SUBPROJECT_ID, PROJECT_ID, DESIGN_SUBPROJECT_NAME,
-                SubProjectStatus.NOT_STARTED, SUB_START, SUB_DEADLINE);
+                WorkStatus.NOT_STARTED, SUB_START, SUB_DEADLINE);
     }
 
     /**
@@ -1246,7 +1246,7 @@ class TaskServiceTest {
         // Arrange: task 1 with subtask 101 in the design subproject
         TaskOverview task = new TaskOverview(parentTask(), List.of(subtask(101, 4)), 4, 4);
         SubProject subProject = new SubProject(DESIGN_SUBPROJECT_ID, PROJECT_ID, DESIGN_SUBPROJECT_NAME,
-                SubProjectStatus.NOT_STARTED, SUB_START, SUB_DEADLINE);
+                WorkStatus.NOT_STARTED, SUB_START, SUB_DEADLINE);
         List<SubProjectOverview> subProjects = List.of(new SubProjectOverview(subProject, List.of(task), 4, 4));
         Map<Integer, List<EmployeeSummary>> found = Map.of(101, List.of(mads()));
         when(taskAssignmentRepository.findAssignees(List.of(PARENT_TASK_ID, 101))).thenReturn(found);
@@ -1283,7 +1283,7 @@ class TaskServiceTest {
     void countOpenSubtasks_mixedStatuses_countsOnlyOpen() {
         // Arrange
         Task done = subtask(101, 4);
-        done.setStatus(SubProjectStatus.DONE);
+        done.setStatus(WorkStatus.DONE);
 
         // Act
         int open = taskService.countOpenSubtasks(List.of(done, subtask(102, 2), subtask(103, 3)));
@@ -1299,7 +1299,7 @@ class TaskServiceTest {
     void getRemainingHours_doneTaskWithoutSubtasks_isZero() {
         // Arrange
         Task task = parentTask();
-        task.setStatus(SubProjectStatus.DONE);
+        task.setStatus(WorkStatus.DONE);
 
         // Act
         int remaining = taskService.getRemainingHours(task, List.of());
@@ -1327,7 +1327,7 @@ class TaskServiceTest {
     void getRemainingHours_taskWithSubtasks_countsOnlyOpenSubtasks() {
         // Arrange: 4 hours done, 2 + 3 hours open
         Task done = subtask(101, 4);
-        done.setStatus(SubProjectStatus.DONE);
+        done.setStatus(WorkStatus.DONE);
 
         // Act
         int remaining = taskService.getRemainingHours(parentTask(), List.of(done, subtask(102, 2), subtask(103, 3)));
@@ -1344,9 +1344,9 @@ class TaskServiceTest {
         // Arrange: task 1 with one done and one open subtask, and a done task 2 without subtasks
         SubProject subProject = designSubProject();
         Task task2 = userTestTask();
-        task2.setStatus(SubProjectStatus.DONE);
+        task2.setStatus(WorkStatus.DONE);
         Task doneSubtask = subtask(101, 4);
-        doneSubtask.setStatus(SubProjectStatus.DONE);
+        doneSubtask.setStatus(WorkStatus.DONE);
         when(subProjectRepository.findSubProjectByProjectId(PROJECT_ID)).thenReturn(List.of(subProject));
         when(taskRepository.findBySubProjectId(DESIGN_SUBPROJECT_ID))
                 .thenReturn(List.of(parentTask(), task2, doneSubtask, subtask(102, 2)));
@@ -1373,9 +1373,9 @@ class TaskServiceTest {
      */
     private List<SubProjectOverview> overviewsWithTaskAndSubtasks() {
         Task open = new Task(101, DESIGN_SUBPROJECT_ID, PARENT_TASK_ID, "Åben", null, 6, SUBTASK_DEADLINE,
-                SubProjectStatus.IN_PROGRESS);
+                WorkStatus.IN_PROGRESS);
         Task done = new Task(102, DESIGN_SUBPROJECT_ID, PARENT_TASK_ID, "Færdig", null, 4, SUBTASK_DEADLINE,
-                SubProjectStatus.DONE);
+                WorkStatus.DONE);
         TaskOverview task = new TaskOverview(parentTask(), List.of(open, done), 10, 6);
         return List.of(new SubProjectOverview(designSubProject(), List.of(task), 10, 6));
     }
@@ -1529,7 +1529,7 @@ class TaskServiceTest {
     void update_noCompetenceInForm_clearsIt() {
         // Arrange: task 5 requires UX-design
         Task existing = new Task(EDIT_TASK_ID, DESIGN_SUBPROJECT_ID, null, SKETCH_TASK_NAME, null, 8, INSIDE,
-                SubProjectStatus.IN_PROGRESS);
+                WorkStatus.IN_PROGRESS);
         existing.setCompetenceId(UX_DESIGN.getId());
         when(taskRepository.findById(EDIT_TASK_ID)).thenReturn(Optional.of(existing));
         givenSubProjectExists();
@@ -1595,7 +1595,7 @@ class TaskServiceTest {
         Task subtask = subtask(101, 4);
         TaskOverview task = new TaskOverview(parentTaskRequiring(UX_DESIGN.getId()), List.of(subtask), 4, 4);
         SubProject subProject = new SubProject(DESIGN_SUBPROJECT_ID, PROJECT_ID, DESIGN_SUBPROJECT_NAME,
-                SubProjectStatus.NOT_STARTED, SUB_START, SUB_DEADLINE);
+                WorkStatus.NOT_STARTED, SUB_START, SUB_DEADLINE);
         List<SubProjectOverview> subProjects = List.of(new SubProjectOverview(subProject, List.of(task), 4, 4));
         Map<Integer, List<EmployeeSummary>> assignees = Map.of(
                 PARENT_TASK_ID, List.of(madsWith(FRONTEND)),
@@ -1614,7 +1614,7 @@ class TaskServiceTest {
         // Arrange
         TaskOverview task = new TaskOverview(parentTask(), List.of(subtask(101, 4)), 4, 4);
         SubProject subProject = new SubProject(DESIGN_SUBPROJECT_ID, PROJECT_ID, DESIGN_SUBPROJECT_NAME,
-                SubProjectStatus.NOT_STARTED, SUB_START, SUB_DEADLINE);
+                WorkStatus.NOT_STARTED, SUB_START, SUB_DEADLINE);
         List<SubProjectOverview> subProjects = List.of(new SubProjectOverview(subProject, List.of(task), 4, 4));
         EmployeeSummary mads = mads();
         when(taskAssignmentRepository.findAssignees(List.of(PARENT_TASK_ID, 101)))

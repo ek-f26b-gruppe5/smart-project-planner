@@ -10,7 +10,7 @@ import dk.ek.smartprojectplanner.model.Role;
 import dk.ek.smartprojectplanner.model.User;
 import dk.ek.smartprojectplanner.repository.CompetenceRepository;
 import dk.ek.smartprojectplanner.repository.TaskAssignmentRepository;
-import dk.ek.smartprojectplanner.model.SubProjectStatus;
+import dk.ek.smartprojectplanner.model.WorkStatus;
 import dk.ek.smartprojectplanner.model.Task;
 import dk.ek.smartprojectplanner.repository.UserRepository;
 import org.junit.jupiter.api.Test;
@@ -933,7 +933,7 @@ class UserServiceTest {
     /** Task 1, "Skitser af checkout-flow", not started. */
     private static Task sketchTask() {
         return new Task(1, 1, null, "Skitser af checkout-flow", null, 16, LocalDate.of(2027, 3, 10),
-                SubProjectStatus.NOT_STARTED);
+                WorkStatus.NOT_STARTED);
     }
 
     private static EmployeeSummary mads() {

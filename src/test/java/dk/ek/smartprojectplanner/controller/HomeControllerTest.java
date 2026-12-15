@@ -11,7 +11,7 @@ import dk.ek.smartprojectplanner.model.OpenTask;
 import dk.ek.smartprojectplanner.model.Project;
 import dk.ek.smartprojectplanner.model.ProjectSummary;
 import dk.ek.smartprojectplanner.model.Role;
-import dk.ek.smartprojectplanner.model.SubProjectStatus;
+import dk.ek.smartprojectplanner.model.WorkStatus;
 import dk.ek.smartprojectplanner.model.Task;
 import dk.ek.smartprojectplanner.model.TaskWarning;
 import dk.ek.smartprojectplanner.model.Workload;
@@ -23,7 +23,6 @@ import dk.ek.smartprojectplanner.service.WorkloadService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -186,7 +185,7 @@ class HomeControllerTest {
         LocalDate monday = LocalDate.of(2026, 12, 21);
         EmployeeLoad carlaLoad = new EmployeeLoad(carla, 10, 37);
         Competence ux = new Competence(2, "UX-design");
-        Task design = new Task(9, 1, null, "Nyt designsystem", null, 100, monday.plusDays(4), SubProjectStatus.IN_PROGRESS);
+        Task design = new Task(9, 1, null, "Nyt designsystem", null, 100, monday.plusDays(4), WorkStatus.IN_PROGRESS);
         TaskWarning warning = new TaskWarning(design, ux, TaskWarning.Reason.NOBODY_ASSIGNED, List.of(carlaLoad));
         Workload workload = new Workload(monday, monday, monday.plusDays(4), true,
                 Map.of(EMPLOYEE_ID, new EmployeeLoad(mads, 50, 37), 7, carlaLoad),
@@ -220,7 +219,7 @@ class HomeControllerTest {
     private static MyWeek madsWeek52() {
         EmployeeSummary mads = new EmployeeSummary(EMPLOYEE_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, Role.EMPLOYEE);
         LocalDate monday = LocalDate.of(2026, 12, 21);
-        Task subtask = new Task(101, 1, 1, "Skitse af kurven", null, 6, monday.plusDays(3), SubProjectStatus.IN_PROGRESS);
+        Task subtask = new Task(101, 1, 1, "Skitse af kurven", null, 6, monday.plusDays(3), WorkStatus.IN_PROGRESS);
         MyTask row = new MyTask(new OpenTask(subtask, monday, PROJECT_ID, PROJECT_NAME, "Frontend"), 12.5);
         return new MyWeek(monday, monday, monday.plusDays(4), false,
                 new EmployeeLoad(mads, 12.5, 37), List.of(row), null);

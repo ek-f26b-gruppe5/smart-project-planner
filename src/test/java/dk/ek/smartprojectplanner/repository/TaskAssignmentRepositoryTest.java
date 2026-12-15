@@ -2,7 +2,7 @@ package dk.ek.smartprojectplanner.repository;
 
 import dk.ek.smartprojectplanner.model.EmployeeSummary;
 import dk.ek.smartprojectplanner.model.Role;
-import dk.ek.smartprojectplanner.model.SubProjectStatus;
+import dk.ek.smartprojectplanner.model.WorkStatus;
 import dk.ek.smartprojectplanner.model.Task;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -206,7 +206,7 @@ class TaskAssignmentRepositoryTest {
         List<Task> madsTasks = tasks.get(EMPLOYEE_ID);
         assertEquals(List.of(SKETCH_TASK_ID), ids(madsTasks));
         assertEquals(SKETCH_TASK_NAME, madsTasks.get(0).getName());
-        assertEquals(SubProjectStatus.NOT_STARTED, madsTasks.get(0).getStatus());
+        assertEquals(WorkStatus.NOT_STARTED, madsTasks.get(0).getStatus());
     }
 
     /** Mads on task 1 and Lea on task 2, asked for together → each user gets only their own task. */
@@ -235,7 +235,7 @@ class TaskAssignmentRepositoryTest {
 
         // Assert
         assertEquals(2, madsTasks.size());
-        assertEquals(SubProjectStatus.DONE, madsTasks.get(1).getStatus());
+        assertEquals(WorkStatus.DONE, madsTasks.get(1).getStatus());
     }
 
     /** Task 2 gets an earlier deadline than task 1 → it comes first. */

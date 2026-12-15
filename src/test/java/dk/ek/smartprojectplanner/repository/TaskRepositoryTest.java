@@ -1,7 +1,7 @@
 package dk.ek.smartprojectplanner.repository;
 
 import dk.ek.smartprojectplanner.model.OpenTask;
-import dk.ek.smartprojectplanner.model.SubProjectStatus;
+import dk.ek.smartprojectplanner.model.WorkStatus;
 import dk.ek.smartprojectplanner.model.Task;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -39,7 +39,7 @@ class TaskRepositoryTest {
     /** A new task in the design subproject, with a deadline inside its period. */
     private Task newTask(Integer parentTaskId, int hours) {
         return new Task(null, DESIGN_SUBPROJECT_ID, parentTaskId, NEW_TASK_NAME, "Kurv og betaling",
-                hours, LocalDate.of(2027, 3, 15), SubProjectStatus.NOT_STARTED);
+                hours, LocalDate.of(2027, 3, 15), WorkStatus.NOT_STARTED);
     }
 
     // ---------- findBySubProjectId ----------
@@ -66,7 +66,7 @@ class TaskRepositoryTest {
         assertNull(first.getDescription());
         assertEquals(16, first.getHours());
         assertEquals(LocalDate.of(2027, 3, 10), first.getDeadline());
-        assertEquals(SubProjectStatus.NOT_STARTED, first.getStatus());   // the column default
+        assertEquals(WorkStatus.NOT_STARTED, first.getStatus());   // the column default
 
         Task second = result.get(1);
         assertEquals(2, second.getId());
@@ -239,7 +239,7 @@ class TaskRepositoryTest {
         subtask.setDescription("Ny beskrivelse");
         subtask.setHours(12);
         subtask.setDeadline(LocalDate.of(2027, 3, 8));
-        subtask.setStatus(SubProjectStatus.DONE);
+        subtask.setStatus(WorkStatus.DONE);
 
         // Act
         taskRepository.update(subtask);
@@ -250,7 +250,7 @@ class TaskRepositoryTest {
         assertEquals("Ny beskrivelse", updated.getDescription());
         assertEquals(12, updated.getHours());
         assertEquals(LocalDate.of(2027, 3, 8), updated.getDeadline());
-        assertEquals(SubProjectStatus.DONE, updated.getStatus());
+        assertEquals(WorkStatus.DONE, updated.getStatus());
         assertEquals(DESIGN_SUBPROJECT_ID, updated.getSubProjectId());
         assertEquals(1, updated.getParentTaskId());
 

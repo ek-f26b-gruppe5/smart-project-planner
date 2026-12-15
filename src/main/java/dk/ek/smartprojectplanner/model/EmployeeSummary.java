@@ -99,7 +99,7 @@ public class EmployeeSummary {
     public List<Task> getActiveTasks() {
         List<Task> active = new ArrayList<>();
         for (Task task : assignedTasks) {
-            if (task.getStatus() != SubProjectStatus.DONE) {
+            if (task.getStatus() != WorkStatus.DONE) {
                 active.add(task);
             }
         }
