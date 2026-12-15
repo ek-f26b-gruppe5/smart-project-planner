@@ -1,7 +1,5 @@
 package dk.ek.smartprojectplanner.model.view;
 
-import java.util.Locale;
-
 /**
  * How many hours per working day are needed to reach a deadline (US10), or why there is no number:
  * the deadline has passed with work left, or there is nothing left to do.
@@ -15,8 +13,6 @@ public class DailyNeed {
         OVERDUE,        // the deadline has passed, and there is still work left
         NOTHING_LEFT    // nothing left to do (no hours, or everything is "Færdig")
     }
-
-    private static final Locale DANISH = Locale.forLanguageTag("da-DK");
 
     private final State state;
     private final double hoursPerDay;
@@ -62,7 +58,7 @@ public class DailyNeed {
      */
     public String getLabel() {
         return switch (state) {
-            case PER_DAY -> String.format(DANISH, "%.1f t/dag", hoursPerDay);
+            case PER_DAY -> HourFormat.hours(hoursPerDay) + " t/dag";
             case OVERDUE -> "Overskredet";
             case NOTHING_LEFT -> "–";
         };

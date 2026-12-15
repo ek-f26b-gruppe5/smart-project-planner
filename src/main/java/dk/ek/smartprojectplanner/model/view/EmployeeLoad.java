@@ -2,14 +2,11 @@ package dk.ek.smartprojectplanner.model.view;
 
 import dk.ek.smartprojectplanner.model.User;
 
-import java.util.Locale;
-
 /**
  * One employee's workload in a period (US16): the hours of their open work that fall in it,
  * and the capacity they have in it. Over capacity means more hours than capacity.
  */
 public class EmployeeLoad {
-    private static final Locale DANISH = Locale.forLanguageTag("da-DK");
 
     private final User employee;
     private final double hours;
@@ -45,7 +42,7 @@ public class EmployeeLoad {
 
     /** The free hours as the dashboard shows them, e.g. "32,6 t fri". */
     public String getFreeLabel() {
-        return String.format(DANISH, "%.1f t fri", getFreeHours());
+        return HourFormat.hours(getFreeHours()) + " t fri";
     }
 
     /** More hours than capacity: the row is marked on the page. */
@@ -72,6 +69,6 @@ public class EmployeeLoad {
      * @return e.g. "12,5 / 22,2 t"
      */
     public String getLabel() {
-        return String.format(DANISH, "%.1f / %.1f t", hours, capacity);
+        return HourFormat.hours(hours) + " / " + HourFormat.hours(capacity) + " t";
     }
 }
