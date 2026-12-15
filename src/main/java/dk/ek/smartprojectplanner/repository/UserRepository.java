@@ -19,15 +19,15 @@ public class UserRepository {
     private static final String SELECT_PASSWORD_HASH =
             "SELECT password_hash FROM app_user WHERE id = ?";
     // ORDER BY role: 'EMPLOYEE' comes before 'MANAGER', so the employees are listed first
-    private static final String SELECT_ALL_SUMMARIES =
+    private static final String SELECT_ALL =
             "SELECT id, name, email, role, weekly_hours FROM app_user ORDER BY role, name";
-    private static final String SELECT_SUMMARY_BY_ID =
+    private static final String SELECT_BY_ID =
             "SELECT id, name, email, role, weekly_hours FROM app_user WHERE id = ?";
     private static final String UPDATE_DETAILS =
             "UPDATE app_user SET name = ?, email = ?, weekly_hours = ? WHERE id = ?";
     private static final String DELETE_BY_ID =
             "DELETE FROM app_user WHERE id = ?";
-    private static final String SELECT_EMPLOYEE_SUMMARIES =
+    private static final String SELECT_ALL_EMPLOYEES =
             "SELECT id, name, email, role, weekly_hours FROM app_user WHERE role = 'EMPLOYEE' ORDER BY name";
 
     // Turns one row into one User, without the password hash; the column names must match schema.sql.
@@ -117,8 +117,8 @@ public class UserRepository {
      *
      * @return the users without their password hashes; an empty list if there are none
      */
-    public List<User> findAllSummaries() {
-        return jdbcTemplate.query(SELECT_ALL_SUMMARIES, USER_MAPPER);
+    public List<User> findAll() {
+        return jdbcTemplate.query(SELECT_ALL, USER_MAPPER);
     }
 
     /**
@@ -127,8 +127,8 @@ public class UserRepository {
      * @param id the user's id
      * @return the user without the password hash, or empty if no user has that id
      */
-    public Optional<User> findSummaryById(int id) {
-        return jdbcTemplate.query(SELECT_SUMMARY_BY_ID, USER_MAPPER, id)
+    public Optional<User> findById(int id) {
+        return jdbcTemplate.query(SELECT_BY_ID, USER_MAPPER, id)
                 .stream()
                 .findFirst();
     }
@@ -138,7 +138,7 @@ public class UserRepository {
      *
      * @return the employees without their password hashes, sorted by name; an empty list if there are none
      */
-    public List<User> findAllEmployeeSummaries() {
-        return jdbcTemplate.query(SELECT_EMPLOYEE_SUMMARIES, USER_MAPPER);
+    public List<User> findAllEmployees() {
+        return jdbcTemplate.query(SELECT_ALL_EMPLOYEES, USER_MAPPER);
     }
 }

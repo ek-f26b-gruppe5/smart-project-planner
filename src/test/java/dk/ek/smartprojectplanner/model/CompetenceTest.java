@@ -21,17 +21,17 @@ class CompetenceTest {
     }
 
     /**
-     * An employee summary without competences set → an empty list, never null.
+     * A user without competences set → an empty list, never null.
      */
     @Test
-    void employeeSummary_noCompetencesSet_isEmptyList() {
+    void user_noCompetencesSet_isEmptyList() {
         // Arrange
-        User summary = new User(2, "Mads Medarbejder", "mads@example.com", Role.EMPLOYEE);
+        User user = new User(2, "Mads Medarbejder", "mads@example.com", Role.EMPLOYEE);
 
         // Act
-        summary.setCompetences(null);
+        user.setCompetences(null);
 
         // Assert
-        assertEquals(List.of(), summary.getCompetences());
+        assertEquals(List.of(), user.getCompetences());
     }
 }

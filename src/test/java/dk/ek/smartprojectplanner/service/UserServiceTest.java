@@ -445,7 +445,7 @@ class UserServiceTest {
         List<User> users = List.of(
                 new User(EMPLOYEE_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, Role.EMPLOYEE),
                 new User(MANAGER_ID, MANAGER_NAME, MANAGER_EMAIL, Role.MANAGER));
-        when(repository.findAllSummaries()).thenReturn(users);
+        when(repository.findAll()).thenReturn(users);
 
         // Act
         List<User> result = service.getEmployees(Role.MANAGER);
@@ -471,7 +471,7 @@ class UserServiceTest {
     void getEmployee_existingId_returnsUser() {
         // Arrange
         User employee = new User(EMPLOYEE_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, Role.EMPLOYEE);
-        when(repository.findSummaryById(EMPLOYEE_ID)).thenReturn(Optional.of(employee));
+        when(repository.findById(EMPLOYEE_ID)).thenReturn(Optional.of(employee));
 
         // Act
         User result = service.getEmployee(Role.MANAGER, EMPLOYEE_ID);
@@ -486,7 +486,7 @@ class UserServiceTest {
     @Test
     void getEmployee_unknownId_throwsNotFound() {
         // Arrange
-        when(repository.findSummaryById(UNKNOWN_USER_ID)).thenReturn(Optional.empty());
+        when(repository.findById(UNKNOWN_USER_ID)).thenReturn(Optional.empty());
 
         // Act + Assert
         NotFoundException ex = assertThrows(NotFoundException.class,
@@ -508,7 +508,7 @@ class UserServiceTest {
 
     /** Mads exists and is an employee. */
     private void givenEmployeeExists() {
-        when(repository.findSummaryById(EMPLOYEE_ID))
+        when(repository.findById(EMPLOYEE_ID))
                 .thenReturn(Optional.of(new User(EMPLOYEE_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, Role.EMPLOYEE)));
     }
 
@@ -578,7 +578,7 @@ class UserServiceTest {
     @Test
     void setCompetences_unknownUser_throwsNotFoundAndSavesNothing() {
         // Arrange
-        when(repository.findSummaryById(UNKNOWN_USER_ID)).thenReturn(Optional.empty());
+        when(repository.findById(UNKNOWN_USER_ID)).thenReturn(Optional.empty());
 
         // Act + Assert
         assertThrows(NotFoundException.class,
@@ -592,7 +592,7 @@ class UserServiceTest {
     @Test
     void setCompetences_managerUser_throwsInvalidAndSavesNothing() {
         // Arrange
-        when(repository.findSummaryById(MANAGER_ID))
+        when(repository.findById(MANAGER_ID))
                 .thenReturn(Optional.of(new User(MANAGER_ID, MANAGER_NAME, MANAGER_EMAIL, Role.MANAGER)));
 
         // Act + Assert
@@ -609,7 +609,7 @@ class UserServiceTest {
     @NullAndEmptySource
     void setCompetences_managerUserWithNoIds_doesNothing(List<Integer> noIds) {
         // Arrange
-        when(repository.findSummaryById(MANAGER_ID))
+        when(repository.findById(MANAGER_ID))
                 .thenReturn(Optional.of(new User(MANAGER_ID, MANAGER_NAME, MANAGER_EMAIL, Role.MANAGER)));
 
         // Act
@@ -757,7 +757,7 @@ class UserServiceTest {
     @Test
     void updateEmployee_unknownUser_throwsNotFoundAndSavesNothing() {
         // Arrange
-        when(repository.findSummaryById(UNKNOWN_USER_ID)).thenReturn(Optional.empty());
+        when(repository.findById(UNKNOWN_USER_ID)).thenReturn(Optional.empty());
 
         // Act + Assert
         assertThrows(NotFoundException.class,
@@ -772,7 +772,7 @@ class UserServiceTest {
     @Test
     void updateEmployee_manager_savesWithoutTouchingCompetences() {
         // Arrange
-        when(repository.findSummaryById(MANAGER_ID))
+        when(repository.findById(MANAGER_ID))
                 .thenReturn(Optional.of(new User(MANAGER_ID, MANAGER_NAME, MANAGER_EMAIL, Role.MANAGER)));
         when(repository.findByEmail(MANAGER_EMAIL))
                 .thenReturn(Optional.of(new User(MANAGER_ID, MANAGER_NAME, MANAGER_EMAIL, Role.MANAGER)));
@@ -808,7 +808,7 @@ class UserServiceTest {
     @Test
     void deleteEmployee_self_throwsAndDeletesNothing() {
         // Arrange
-        when(repository.findSummaryById(MANAGER_ID))
+        when(repository.findById(MANAGER_ID))
                 .thenReturn(Optional.of(new User(MANAGER_ID, MANAGER_NAME, MANAGER_EMAIL, Role.MANAGER)));
 
         // Act + Assert
@@ -825,7 +825,7 @@ class UserServiceTest {
     void deleteEmployee_otherManager_throwsAndDeletesNothing() {
         // Arrange: someone else is logged in, so it's not the self-check that stops it
         int otherManagerId = 50;
-        when(repository.findSummaryById(MANAGER_ID))
+        when(repository.findById(MANAGER_ID))
                 .thenReturn(Optional.of(new User(MANAGER_ID, MANAGER_NAME, MANAGER_EMAIL, Role.MANAGER)));
 
         // Act + Assert
@@ -852,7 +852,7 @@ class UserServiceTest {
     @Test
     void deleteEmployee_unknownUser_throwsNotFound() {
         // Arrange
-        when(repository.findSummaryById(UNKNOWN_USER_ID)).thenReturn(Optional.empty());
+        when(repository.findById(UNKNOWN_USER_ID)).thenReturn(Optional.empty());
 
         // Act + Assert
         assertThrows(NotFoundException.class,
@@ -870,7 +870,7 @@ class UserServiceTest {
         // Arrange: Mads has Frontend; Lea has none
         User mads = new User(EMPLOYEE_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, Role.EMPLOYEE);
         User lea = new User(MANAGER_ID, MANAGER_NAME, MANAGER_EMAIL, Role.MANAGER);
-        when(repository.findAllSummaries()).thenReturn(List.of(mads, lea));
+        when(repository.findAll()).thenReturn(List.of(mads, lea));
         when(competenceRepository.findByUserIds(List.of(EMPLOYEE_ID, MANAGER_ID)))
                 .thenReturn(Map.of(EMPLOYEE_ID, List.of(FRONTEND)));
 
@@ -972,7 +972,7 @@ class UserServiceTest {
         // Arrange: Mads is on task 1; Lea is a manager
         User mads = mads();
         User lea = lea();
-        when(repository.findAllSummaries()).thenReturn(List.of(mads, lea));
+        when(repository.findAll()).thenReturn(List.of(mads, lea));
         when(taskAssignmentRepository.findTasksByUserIds(List.of(EMPLOYEE_ID)))
                 .thenReturn(Map.of(EMPLOYEE_ID, List.of(sketchTask())));
 
@@ -990,7 +990,7 @@ class UserServiceTest {
     void getEmployees_employeeWithoutTasks_isFree() {
         // Arrange
         User mads = mads();
-        when(repository.findAllSummaries()).thenReturn(List.of(mads));
+        when(repository.findAll()).thenReturn(List.of(mads));
         when(taskAssignmentRepository.findTasksByUserIds(List.of(EMPLOYEE_ID))).thenReturn(Map.of());
 
         // Act
@@ -1005,7 +1005,7 @@ class UserServiceTest {
     @Test
     void getEmployee_employee_addsAssignedTasks() {
         // Arrange
-        when(repository.findSummaryById(EMPLOYEE_ID)).thenReturn(Optional.of(mads()));
+        when(repository.findById(EMPLOYEE_ID)).thenReturn(Optional.of(mads()));
         when(taskAssignmentRepository.findTasksByUserIds(List.of(EMPLOYEE_ID)))
                 .thenReturn(Map.of(EMPLOYEE_ID, List.of(sketchTask())));
 
@@ -1020,7 +1020,7 @@ class UserServiceTest {
     @Test
     void getEmployee_manager_makesNoTaskLookup() {
         // Arrange
-        when(repository.findSummaryById(MANAGER_ID)).thenReturn(Optional.of(lea()));
+        when(repository.findById(MANAGER_ID)).thenReturn(Optional.of(lea()));
 
         // Act
         User result = service.getEmployee(Role.MANAGER, MANAGER_ID);
@@ -1072,7 +1072,7 @@ class UserServiceTest {
     @Test
     void updateEmployee_employeeWeeklyHours_areSaved() {
         // Arrange
-        when(repository.findSummaryById(EMPLOYEE_ID))
+        when(repository.findById(EMPLOYEE_ID))
                 .thenReturn(Optional.of(new User(EMPLOYEE_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, Role.EMPLOYEE)));
         when(repository.findByEmail(EMPLOYEE_EMAIL)).thenReturn(Optional.empty());
 
@@ -1087,7 +1087,7 @@ class UserServiceTest {
     @Test
     void updateEmployee_manager_keepsStoredWeeklyHours() {
         // Arrange
-        when(repository.findSummaryById(MANAGER_ID))
+        when(repository.findById(MANAGER_ID))
                 .thenReturn(Optional.of(new User(MANAGER_ID, MANAGER_NAME, MANAGER_EMAIL, Role.MANAGER)));
         when(repository.findByEmail(MANAGER_EMAIL)).thenReturn(Optional.empty());
 
@@ -1098,18 +1098,18 @@ class UserServiceTest {
         verify(repository).updateDetails(MANAGER_ID, MANAGER_NAME, MANAGER_EMAIL, User.DEFAULT_WEEKLY_HOURS);
     }
 
-    // ---------- getOwnSummary (US16: "Min uge") ----------
+    // ---------- getLoggedInUser (US16: "Min uge") ----------
 
-    /** The logged-in user's own summary, with their weekly hours, and no role check. */
+    /** The logged-in user, with their weekly hours, and no role check. */
     @Test
-    void getOwnSummary_existingUser_returnsIt() {
+    void getLoggedInUser_existingUser_returnsIt() {
         // Arrange
         User mads = new User(EMPLOYEE_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, Role.EMPLOYEE);
         mads.setWeeklyHours(30);
-        when(repository.findSummaryById(EMPLOYEE_ID)).thenReturn(Optional.of(mads));
+        when(repository.findById(EMPLOYEE_ID)).thenReturn(Optional.of(mads));
 
         // Act
-        User result = service.getOwnSummary(EMPLOYEE_ID);
+        User result = service.getLoggedInUser(EMPLOYEE_ID);
 
         // Assert
         assertEquals(30, result.getWeeklyHours());
@@ -1117,11 +1117,11 @@ class UserServiceTest {
 
     /** An id no user has (e.g. deleted while logged in) → NotFoundException. */
     @Test
-    void getOwnSummary_unknownUser_throwsNotFound() {
+    void getLoggedInUser_unknownUser_throwsNotFound() {
         // Arrange
-        when(repository.findSummaryById(UNKNOWN_USER_ID)).thenReturn(Optional.empty());
+        when(repository.findById(UNKNOWN_USER_ID)).thenReturn(Optional.empty());
 
         // Act + Assert
-        assertThrows(NotFoundException.class, () -> service.getOwnSummary(UNKNOWN_USER_ID));
+        assertThrows(NotFoundException.class, () -> service.getLoggedInUser(UNKNOWN_USER_ID));
     }
 }

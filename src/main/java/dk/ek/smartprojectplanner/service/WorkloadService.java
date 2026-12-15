@@ -185,7 +185,7 @@ public class WorkloadService {
      * @throws dk.ek.smartprojectplanner.exception.NotFoundException if no user has that id
      */
     public MyWeek getMyWeek(int userId, Integer week, Integer year) {
-        User me = userService.getOwnSummary(userId);
+        User me = userService.getLoggedInUser(userId);
         Period period = resolvePeriod(week, year);
         WeekWork work = openWorkIn(period);
 

@@ -54,7 +54,7 @@ public class User {
     }
 
     /**
-     * Gives the summary its competences, read from employee_competence in one query for all employees.
+     * Gives the user their competences, read from employee_competence in one query for all employees.
      *
      * @param competences the competences, sorted by name; null counts as none
      */
@@ -69,7 +69,7 @@ public class User {
 
     /**
      * Sets the capacity read from app_user.weekly_hours. Not in the constructor, so the many places
-     * that build a summary keep working, and get the default.
+     * that build a user keep working, and get the default.
      *
      * @param weeklyHours the hours per week, 0–60 (the database checks the range)
      */
@@ -83,7 +83,7 @@ public class User {
     }
 
     /**
-     * Gives the summary its assigned tasks, read from task_user in one query for all users.
+     * Gives the user their assigned tasks, read from task_user in one query for all users.
      *
      * @param assignedTasks the tasks and subtasks, earliest deadline first; null counts as none
      */

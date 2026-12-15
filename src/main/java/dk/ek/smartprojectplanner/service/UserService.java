@@ -229,7 +229,7 @@ public class UserService {
         requireManager(editorRole);
 
         // 1. The user must exist
-        User existing = userRepository.findSummaryById(id)
+        User existing = userRepository.findById(id)
                 .orElseThrow(() -> new NotFoundException(EMPLOYEE_NOT_FOUND));
 
         // 2. Clean and check the input, by the same rules as createEmployee
@@ -283,7 +283,7 @@ public class UserService {
         requireManager(role);
 
         // 1. The user must exist
-        User user = userRepository.findSummaryById(id)
+        User user = userRepository.findById(id)
                 .orElseThrow(() -> new NotFoundException(EMPLOYEE_NOT_FOUND));
 
         // 2. Not yourself. Checked here too, not only hidden in the page, so a hand-made POST is refused
@@ -310,7 +310,7 @@ public class UserService {
      */
     public List<User> getEmployees(Role role) {
         requireManager(role);
-        List<User> employees = userRepository.findAllSummaries();
+        List<User> employees = userRepository.findAll();
         addCompetences(employees);
         addAssignedTasks(employees);
         return employees;
@@ -327,7 +327,7 @@ public class UserService {
      */
     public User getEmployee(Role role, int id) {
         requireManager(role);
-        User employee = userRepository.findSummaryById(id)
+        User employee = userRepository.findById(id)
                 .orElseThrow(() -> new NotFoundException(EMPLOYEE_NOT_FOUND));
         addCompetences(List.of(employee));
         addAssignedTasks(List.of(employee));   // for the edit panel's "Tildelt" and the delete dialog
@@ -335,15 +335,15 @@ public class UserService {
     }
 
     /**
-     * The logged-in user's own summary, e.g. for their weekly hours in "Min uge" (US16).
+     * The logged-in user, e.g. for their weekly hours in "Min uge" (US16).
      * No role check: the id comes from the session, so a user only ever gets themselves.
      *
      * @param userId the logged-in user's id, from the session
-     * @return the user's summary, with their weekly hours
+     * @return the user, with their weekly hours
      * @throws NotFoundException if no user has that id
      */
-    public User getOwnSummary(int userId) {
-        return userRepository.findSummaryById(userId)
+    public User getLoggedInUser(int userId) {
+        return userRepository.findById(userId)
                 .orElseThrow(() -> new NotFoundException(EMPLOYEE_NOT_FOUND));
     }
 
@@ -354,7 +354,7 @@ public class UserService {
      * @return the employees, sorted by name; an empty list if there are none
      */
     public List<User> getAssignableEmployees() {
-        return userRepository.findAllEmployeeSummaries();
+        return userRepository.findAllEmployees();
     }
 
     // ---------- US14: competences ----------
@@ -394,7 +394,7 @@ public class UserService {
         requireManager(role);
 
         // 1. the user must exist
-        User user = userRepository.findSummaryById(userId)
+        User user = userRepository.findById(userId)
                 .orElseThrow(() -> new NotFoundException(EMPLOYEE_NOT_FOUND));
 
         // Managers have no competences: nothing ticked is fine and changes nothing,
@@ -522,10 +522,10 @@ public class UserService {
     }
 
     /**
-     * Gives each summary its competences, read for all of them in one query.
+     * Gives each user their competences, read for all of them in one query.
      * Public so TaskService can reuse it for assignees (US15) instead of reading competences itself.
      *
-     * @param employees the summaries to fill in; an empty list does nothing
+     * @param employees the users to fill in; an empty list does nothing
      */
     public void addCompetences(List<User> employees) {
         List<Integer> ids = new ArrayList<>();

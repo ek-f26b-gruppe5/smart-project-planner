@@ -409,9 +409,9 @@ class WorkloadServiceTest {
 
     // ---------- getMyWeek: the employee's own week ----------
 
-    /** Mads's own week, with "today" on the given date; his summary has 37 weekly hours. */
+    /** Mads's own week, with "today" on the given date; he has 37 weekly hours. */
     private MyWeek myWeekOn(LocalDate today, Integer week, Integer year) {
-        when(userService.getOwnSummary(EMPLOYEE_ID)).thenReturn(mads());
+        when(userService.getLoggedInUser(EMPLOYEE_ID)).thenReturn(mads());
         when(taskRepository.findOpenWork()).thenReturn(openWork);
         lenient().when(taskAssignmentRepository.findAssignees(any())).thenReturn(assignees);
         return serviceOn(today).getMyWeek(EMPLOYEE_ID, week, year);
