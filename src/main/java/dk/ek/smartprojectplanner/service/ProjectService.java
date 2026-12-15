@@ -16,7 +16,6 @@ import java.util.Optional;
 @Service
 public class ProjectService {
 
-
     static final String NAME_REQUIRED = "Giv projektet et navn.";
     static final String PROJECT_NOT_FOUND = "Projektet findes ikke.";
     static final String SUB_PROJECT_OUTSIDE = "Delprojektet '%s' ligger uden for den nye periode. Ret det først.";

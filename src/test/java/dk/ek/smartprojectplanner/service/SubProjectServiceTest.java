@@ -212,7 +212,7 @@ class SubProjectServiceTest {
         // Act + Assert
         NotFoundException e = assertThrows(NotFoundException.class,
                 () -> subProjectService.create(Role.MANAGER, subProject));
-        assertEquals(SubProjectService.PROJECT_NOT_FOUND, e.getMessage());
+        assertEquals(ProjectService.PROJECT_NOT_FOUND, e.getMessage());
         verify(subProjectRepository, never()).save(any());
     }
 

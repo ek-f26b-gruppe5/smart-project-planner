@@ -35,8 +35,6 @@ import java.util.Set;
 @Service
 public class TaskService {
 
-
-    static final String SUB_PROJECT_NOT_FOUND = "Delprojektet findes ikke.";
     static final String NAME_REQUIRED = "Giv opgaven et navn.";
     static final String HOURS_REQUIRED = "Angiv det estimerede antal timer.";
     static final String HOURS_NEGATIVE = "Timerne kan ikke være negative.";
@@ -85,7 +83,7 @@ public class TaskService {
      */
     public SubProject getSubProject(int subProjectId) {
         return subProjectRepository.findById(subProjectId)
-                .orElseThrow(() -> new NotFoundException(SUB_PROJECT_NOT_FOUND));
+                .orElseThrow(() -> new NotFoundException(SubProjectService.SUB_PROJECT_NOT_FOUND));
     }
 
     /**
@@ -160,9 +158,7 @@ public class TaskService {
         // 6. a subtask must fit its task; a task must still fit its subtasks
         if (existing.getParentTaskId() != null) {
             Task parent = getTask(existing.getParentTaskId());
-            if (cleaned.getDeadline().isAfter(parent.getDeadline())) {
-                throw new InvalidInputException(DEADLINE_AFTER_PARENT_TASK);
-            }
+            requireDeadlineNotAfterParent(parent, cleaned.getDeadline());
             // 7a. a finished subtask can't be reopened while its task is "Færdig" (decision log: Færdig bottom-up)
             if (existing.getStatus() == WorkStatus.DONE && cleaned.getStatus() != WorkStatus.DONE
                     && parent.getStatus() == WorkStatus.DONE) {
@@ -594,9 +590,7 @@ public class TaskService {
         // 3. the deadline must lie inside the subproject's period and not after the parent's deadline
         SubProject subProject = getSubProject(parent.getSubProjectId());
         requireDeadlineInside(subProject, cleaned.getDeadline());
-        if (cleaned.getDeadline().isAfter(parent.getDeadline())) {
-            throw new InvalidInputException(DEADLINE_AFTER_PARENT_TASK);
-        }
+        requireDeadlineNotAfterParent(parent, cleaned.getDeadline());
 
         // 4. save; subproject and parent come from the parent task, never from the form
         Task subtask = new Task(null, parent.getSubProjectId(), parent.getId(), cleaned.getName(),
@@ -716,6 +710,19 @@ public class TaskService {
     private void requireDeadlineInside(SubProject subProject, LocalDate deadline) {
         if (deadline.isBefore(subProject.getStartDate()) || deadline.isAfter(subProject.getDeadline())) {
             throw new InvalidInputException(DEADLINE_OUTSIDE_SUB_PROJECT);
+        }
+    }
+
+    /**
+     * A subtask's deadline may not lie after its task's deadline (used when a subtask is created or changed).
+     *
+     * @param parent   the task the subtask belongs to
+     * @param deadline the subtask's new deadline
+     * @throws InvalidInputException if the deadline is after the task's deadline
+     */
+    private void requireDeadlineNotAfterParent(Task parent, LocalDate deadline) {
+        if (deadline.isAfter(parent.getDeadline())) {
+            throw new InvalidInputException(DEADLINE_AFTER_PARENT_TASK);
         }
     }
 }

@@ -18,8 +18,6 @@ import java.util.List;
 @Service
 public class SubProjectService {
 
-
-    final static String PROJECT_NOT_FOUND = "Projektet findes ikke";
     final static String PROJECT_ID_REQUIRED = "Delprojektet mangler sit projekt.";
     final static String NAME_REQUIRED = "Giv delprojektet et navn.";
     static final String START_BEFORE_PROJECT = "Delprojektet kan ikke starte før projektet.";
@@ -180,7 +178,7 @@ public class SubProjectService {
      */
     private void requireInsideProject(SubProject cleaned) {
         Project project = projectRepository.findById(cleaned.getProjectId())
-                .orElseThrow(() -> new NotFoundException(PROJECT_NOT_FOUND));
+                .orElseThrow(() -> new NotFoundException(ProjectService.PROJECT_NOT_FOUND));
         if (cleaned.getStartDate().isBefore(project.getStartDate())) throw new InvalidInputException(START_BEFORE_PROJECT);
         if (cleaned.getDeadline().isAfter(project.getDeadline())) throw new InvalidInputException(DEADLINE_AFTER_PROJECT);
     }
