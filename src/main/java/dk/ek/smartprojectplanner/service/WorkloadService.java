@@ -101,73 +101,15 @@ public class WorkloadService {
         // 1. The period, and 2. every piece of open work's hours in it, with its assignees (two queries)
         Period period = resolvePeriod(week, year);
         WeekWork work = openWorkIn(period);
+        List<Competence> competences = userService.getCompetenceList(role);
 
-        // The employees with their competences, by id: the assignees from the query above have none loaded
-        Map<Integer, User> employeeById = new HashMap<>();
-        for (User employee : employees) {
-            employeeById.put(employee.getId(), employee);
-        }
-        Map<Integer, Competence> competenceById = new HashMap<>();
-        List<Competence> competenceList = userService.getCompetenceList(role);
-        for (Competence competence : competenceList) {
-            competenceById.put(competence.getId(), competence);
-        }
-        List<Task> tasksNeedingCompetence = new ArrayList<>();
-        Map<Integer, List<User>> assignees = work.assignees();
-        double weekShare = period.weekShare();
-
-        // 3. Each task's hours in the period go to its assignees (split evenly) and to its competence's demand
-        Map<Integer, Double> hoursByEmployee = new HashMap<>();
-        Map<Integer, Double> demandByCompetence = new HashMap<>();
-        for (OpenTask openTask : work.openWork()) {
-            Task task = openTask.getTask();
-            double hours = work.hoursOf(task);
-            if (hours == 0) {
-                continue;
-            }
-            List<User> people = assignees.getOrDefault(task.getId(), List.of());
-            if (task.getCompetenceId() != null) {
-                demandByCompetence.merge(task.getCompetenceId(), hours, Double::sum);
-                tasksNeedingCompetence.add(task);   // checked in step 6, once everyone's hours are known
-            }
-            for (User person : people) {
-                hoursByEmployee.merge(person.getId(), hours / people.size(), Double::sum);
-            }
-        }
-
-        // 4. A row per employee, with the capacity left in the week
-        Map<Integer, EmployeeLoad> employeeLoads = new HashMap<>();
-        for (User employee : employees) {
-            if (employee.getRole() == Role.EMPLOYEE) {
-                employeeLoads.put(employee.getId(), new EmployeeLoad(employee,
-                        hoursByEmployee.getOrDefault(employee.getId(), 0.0), employee.getWeeklyHours() * weekShare));
-            }
-        }
-
-        // 5. A row per competence: demand against the capacity of the employees who have it
-        List<CompetenceLoad> competenceLoads = new ArrayList<>();
-        for (Competence competence : competenceList) {
-            double available = 0;
-            for (User employee : employees) {
-                if (employee.getRole() == Role.EMPLOYEE && employee.getCompetences().contains(competence)) {
-                    available += employee.getWeeklyHours() * weekShare;
-                }
-            }
-            competenceLoads.add(new CompetenceLoad(competence,
-                    demandByCompetence.getOrDefault(competence.getId(), 0.0), available));
-        }
-
-        // 6. The week's tasks that don't have enough of their competence on them, to act on
-        List<TaskWarning> taskWarnings = new ArrayList<>();
-        for (Task task : tasksNeedingCompetence) {
-            List<User> people = assignees.getOrDefault(task.getId(), List.of());
-            TaskWarning.Reason reason = reasonToWarn(task, people, employeeById, employeeLoads);
-            Competence competence = competenceById.get(task.getCompetenceId());
-            if (reason != null && competence != null) {
-                taskWarnings.add(new TaskWarning(task, competence, reason,
-                        suggestHelpers(task, people, employees, employeeLoads)));
-            }
-        }
+        // 3. Each task's hours go to its assignees and to its competence's demand
+        Spread spread = spreadHours(work);
+        // 4. A row per employee, and 5. a row per competence, against the capacity left in the week
+        Map<Integer, EmployeeLoad> employeeLoads = employeeRows(employees, spread, period.weekShare());
+        List<CompetenceLoad> competenceLoads = competenceRows(competences, employees, spread, period.weekShare());
+        // 6. The week's tasks that don't have enough of their competence on them
+        List<TaskWarning> taskWarnings = taskWarnings(spread, work, employees, employeeLoads, competences);
 
         return new Workload(period.monday(), period.from(), period.to(), period.current(),
                 employeeLoads, competenceLoads, taskWarnings, nextWorkDay(work.openWork(), work, period));
@@ -212,6 +154,14 @@ public class WorkloadService {
 
     /** The week being shown, and the share of a full week's capacity its days make up. */
     private record Period(LocalDate monday, LocalDate from, LocalDate to, boolean current, double weekShare) {
+    }
+
+    /**
+     * The week's hours spread out: each employee's share of their tasks, each competence's demand,
+     * and the tasks that need a competence (checked for warnings once everyone's hours are known).
+     */
+    private record Spread(Map<Integer, Double> hoursByEmployee, Map<Integer, Double> demandByCompetence,
+                          List<Task> tasksNeedingCompetence) {
     }
 
     /** All open work, its assignees, and each piece's hours in the period (by task id). */
@@ -271,6 +221,87 @@ public class WorkloadService {
             }
         }
         return next;
+    }
+
+    /** Step 3: each task's hours in the period go to its assignees (split evenly) and to its competence's demand. */
+    private Spread spreadHours(WeekWork work) {
+        Map<Integer, Double> hoursByEmployee = new HashMap<>();
+        Map<Integer, Double> demandByCompetence = new HashMap<>();
+        List<Task> tasksNeedingCompetence = new ArrayList<>();
+        for (OpenTask openTask : work.openWork()) {
+            Task task = openTask.getTask();
+            double hours = work.hoursOf(task);
+            if (hours == 0) {
+                continue;
+            }
+            List<User> people = work.assignees().getOrDefault(task.getId(), List.of());
+            if (task.getCompetenceId() != null) {
+                demandByCompetence.merge(task.getCompetenceId(), hours, Double::sum);
+                tasksNeedingCompetence.add(task);
+            }
+            for (User person : people) {
+                hoursByEmployee.merge(person.getId(), hours / people.size(), Double::sum);
+            }
+        }
+        return new Spread(hoursByEmployee, demandByCompetence, tasksNeedingCompetence);
+    }
+
+    /** Step 4: a row per employee (not managers), with their hours against the capacity left in the week. */
+    private Map<Integer, EmployeeLoad> employeeRows(List<User> employees, Spread spread, double weekShare) {
+        Map<Integer, EmployeeLoad> employeeLoads = new HashMap<>();
+        for (User employee : employees) {
+            if (employee.getRole() == Role.EMPLOYEE) {
+                employeeLoads.put(employee.getId(), new EmployeeLoad(employee,
+                        spread.hoursByEmployee().getOrDefault(employee.getId(), 0.0),
+                        employee.getWeeklyHours() * weekShare));
+            }
+        }
+        return employeeLoads;
+    }
+
+    /** Step 5: a row per competence in the list: demand against the capacity of the employees who have it. */
+    private List<CompetenceLoad> competenceRows(List<Competence> competences, List<User> employees, Spread spread,
+                                                double weekShare) {
+        List<CompetenceLoad> competenceLoads = new ArrayList<>();
+        for (Competence competence : competences) {
+            double available = 0;
+            for (User employee : employees) {
+                if (employee.getRole() == Role.EMPLOYEE && employee.getCompetences().contains(competence)) {
+                    available += employee.getWeeklyHours() * weekShare;
+                }
+            }
+            competenceLoads.add(new CompetenceLoad(competence,
+                    spread.demandByCompetence().getOrDefault(competence.getId(), 0.0), available));
+        }
+        return competenceLoads;
+    }
+
+    /**
+     * Step 6: the week's tasks that need a competence but have nobody assigned, nobody who has it,
+     * or only people who have it and are over capacity, each with who could help.
+     * The employees on the page have their competences loaded; the assignees from the query don't.
+     */
+    private List<TaskWarning> taskWarnings(Spread spread, WeekWork work, List<User> employees,
+                                           Map<Integer, EmployeeLoad> employeeLoads, List<Competence> competences) {
+        Map<Integer, User> employeeById = new HashMap<>();
+        for (User employee : employees) {
+            employeeById.put(employee.getId(), employee);
+        }
+        Map<Integer, Competence> competenceById = new HashMap<>();
+        for (Competence competence : competences) {
+            competenceById.put(competence.getId(), competence);
+        }
+        List<TaskWarning> taskWarnings = new ArrayList<>();
+        for (Task task : spread.tasksNeedingCompetence()) {
+            List<User> people = work.assignees().getOrDefault(task.getId(), List.of());
+            TaskWarning.Reason reason = reasonToWarn(task, people, employeeById, employeeLoads);
+            Competence competence = competenceById.get(task.getCompetenceId());
+            if (reason != null && competence != null) {
+                taskWarnings.add(new TaskWarning(task, competence, reason,
+                        suggestHelpers(task, people, employees, employeeLoads)));
+            }
+        }
+        return taskWarnings;
     }
 
     /**
