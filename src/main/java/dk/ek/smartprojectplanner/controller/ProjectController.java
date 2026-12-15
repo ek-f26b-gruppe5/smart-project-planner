@@ -3,7 +3,7 @@ package dk.ek.smartprojectplanner.controller;
 import dk.ek.smartprojectplanner.exception.InvalidInputException;
 import dk.ek.smartprojectplanner.exception.NotFoundException;
 import dk.ek.smartprojectplanner.model.DeletePreview;
-import dk.ek.smartprojectplanner.model.EmployeeSummary;
+import dk.ek.smartprojectplanner.model.User;
 import dk.ek.smartprojectplanner.model.Project;
 import dk.ek.smartprojectplanner.model.Role;
 import dk.ek.smartprojectplanner.model.SubProjectOverview;
@@ -150,7 +150,7 @@ public class ProjectController {
         List<SubProjectOverview> subProjects = taskService.getSubProjectOverviews(id);
         model.addAttribute(SUB_PROJECTS, subProjects);
         model.addAttribute(TOTAL_HOURS, taskService.getTotalHours(subProjects));
-        Map<Integer, List<EmployeeSummary>> assignees = taskService.getAssigneesByTaskId(subProjects);
+        Map<Integer, List<User>> assignees = taskService.getAssigneesByTaskId(subProjects);
         model.addAttribute(ASSIGNEES, assignees);
         model.addAttribute(PROJECT_DAILY_NEED, taskService.getProjectDailyNeed(project, subProjects));
         model.addAttribute(SUB_PROJECT_DAILY_NEEDS, taskService.getSubProjectDailyNeeds(subProjects));
@@ -166,7 +166,7 @@ public class ProjectController {
      * Only for managers: the warning is for the project manager, and only managers may see the list.
      * Employees see the page as before.
      */
-    private void addCompetences(List<SubProjectOverview> subProjects, Map<Integer, List<EmployeeSummary>> assignees,
+    private void addCompetences(List<SubProjectOverview> subProjects, Map<Integer, List<User>> assignees,
                                 Role userRole, Model model) {
         if (userRole != Role.MANAGER) {
             return;

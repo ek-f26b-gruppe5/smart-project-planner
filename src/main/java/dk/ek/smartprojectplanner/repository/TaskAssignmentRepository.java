@@ -1,6 +1,6 @@
 package dk.ek.smartprojectplanner.repository;
 
-import dk.ek.smartprojectplanner.model.EmployeeSummary;
+import dk.ek.smartprojectplanner.model.User;
 import dk.ek.smartprojectplanner.model.Task;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -64,8 +64,8 @@ public class TaskAssignmentRepository {
      * @param taskIds the tasks' ids
      * @return each task's assignees by task id; a task with no assignees is not in the map
      */
-    public Map<Integer, List<EmployeeSummary>> findAssignees(List<Integer> taskIds) {
-        Map<Integer, List<EmployeeSummary>> assigneesByTaskId = new HashMap<>();
+    public Map<Integer, List<User>> findAssignees(List<Integer> taskIds) {
+        Map<Integer, List<User>> assigneesByTaskId = new HashMap<>();
         if (taskIds.isEmpty()) {
             return assigneesByTaskId;   // "IN ()" is not valid SQL
         }
@@ -73,7 +73,7 @@ public class TaskAssignmentRepository {
         String placeholders = String.join(", ", Collections.nCopies(taskIds.size(), "?"));
         jdbcTemplate.query(String.format(SELECT_ASSIGNEES, placeholders), rs -> {
             int taskId = rs.getInt("task_id");
-            EmployeeSummary assignee = UserRepository.SUMMARY_MAPPER.mapRow(rs, 0);
+            User assignee = UserRepository.USER_MAPPER.mapRow(rs, 0);
             assigneesByTaskId.computeIfAbsent(taskId, id -> new ArrayList<>()).add(assignee);
         }, taskIds.toArray());
         return assigneesByTaskId;

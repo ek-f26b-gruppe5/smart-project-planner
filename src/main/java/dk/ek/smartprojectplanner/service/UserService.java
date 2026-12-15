@@ -5,10 +5,9 @@ import dk.ek.smartprojectplanner.exception.InvalidInputException;
 import dk.ek.smartprojectplanner.exception.InvalidLoginException;
 import dk.ek.smartprojectplanner.exception.NotFoundException;
 import dk.ek.smartprojectplanner.model.Competence;
-import dk.ek.smartprojectplanner.model.EmployeeSummary;
+import dk.ek.smartprojectplanner.model.User;
 import dk.ek.smartprojectplanner.model.Role;
 import dk.ek.smartprojectplanner.model.Task;
-import dk.ek.smartprojectplanner.model.User;
 import dk.ek.smartprojectplanner.repository.CompetenceRepository;
 import dk.ek.smartprojectplanner.repository.TaskAssignmentRepository;
 import dk.ek.smartprojectplanner.repository.UserRepository;
@@ -230,7 +229,7 @@ public class UserService {
         requireManager(editorRole);
 
         // 1. The user must exist
-        EmployeeSummary existing = userRepository.findSummaryById(id)
+        User existing = userRepository.findSummaryById(id)
                 .orElseThrow(() -> new NotFoundException(EMPLOYEE_NOT_FOUND));
 
         // 2. Clean and check the input, by the same rules as createEmployee
@@ -284,7 +283,7 @@ public class UserService {
         requireManager(role);
 
         // 1. The user must exist
-        EmployeeSummary user = userRepository.findSummaryById(id)
+        User user = userRepository.findSummaryById(id)
                 .orElseThrow(() -> new NotFoundException(EMPLOYEE_NOT_FOUND));
 
         // 2. Not yourself. Checked here too, not only hidden in the page, so a hand-made POST is refused
@@ -309,9 +308,9 @@ public class UserService {
      * @return the users, employees first, with their competences and assigned tasks
      * @throws ForbiddenException if the role isn't MANAGER
      */
-    public List<EmployeeSummary> getEmployees(Role role) {
+    public List<User> getEmployees(Role role) {
         requireManager(role);
-        List<EmployeeSummary> employees = userRepository.findAllSummaries();
+        List<User> employees = userRepository.findAllSummaries();
         addCompetences(employees);
         addAssignedTasks(employees);
         return employees;
@@ -326,9 +325,9 @@ public class UserService {
      * @throws ForbiddenException if the role isn't MANAGER
      * @throws NotFoundException  if no user has that id
      */
-    public EmployeeSummary getEmployee(Role role, int id) {
+    public User getEmployee(Role role, int id) {
         requireManager(role);
-        EmployeeSummary employee = userRepository.findSummaryById(id)
+        User employee = userRepository.findSummaryById(id)
                 .orElseThrow(() -> new NotFoundException(EMPLOYEE_NOT_FOUND));
         addCompetences(List.of(employee));
         addAssignedTasks(List.of(employee));   // for the edit panel's "Tildelt" and the delete dialog
@@ -343,7 +342,7 @@ public class UserService {
      * @return the user's summary, with their weekly hours
      * @throws NotFoundException if no user has that id
      */
-    public EmployeeSummary getOwnSummary(int userId) {
+    public User getOwnSummary(int userId) {
         return userRepository.findSummaryById(userId)
                 .orElseThrow(() -> new NotFoundException(EMPLOYEE_NOT_FOUND));
     }
@@ -354,7 +353,7 @@ public class UserService {
      *
      * @return the employees, sorted by name; an empty list if there are none
      */
-    public List<EmployeeSummary> getAssignableEmployees() {
+    public List<User> getAssignableEmployees() {
         return userRepository.findAllEmployeeSummaries();
     }
 
@@ -395,7 +394,7 @@ public class UserService {
         requireManager(role);
 
         // 1. the user must exist
-        EmployeeSummary user = userRepository.findSummaryById(userId)
+        User user = userRepository.findSummaryById(userId)
                 .orElseThrow(() -> new NotFoundException(EMPLOYEE_NOT_FOUND));
 
         // Managers have no competences: nothing ticked is fine and changes nothing,
@@ -500,13 +499,13 @@ public class UserService {
 
     /**
      * Gives each employee the tasks and subtasks they are assigned to, read for all of them in one query.
-     * From these, EmployeeSummary works out the active tasks, the next deadline and "Ledig".
+     * From these, User works out the active tasks, the next deadline and "Ledig".
      * Only employees are looked up: managers can't be assigned to tasks, so they keep an empty list,
      * and with no employees there is no query at all.
      */
-    private void addAssignedTasks(List<EmployeeSummary> users) {
+    private void addAssignedTasks(List<User> users) {
         List<Integer> employeeIds = new ArrayList<>();
-        for (EmployeeSummary user : users) {
+        for (User user : users) {
             if (user.getRole() == Role.EMPLOYEE) {
                 employeeIds.add(user.getId());
             }
@@ -515,7 +514,7 @@ public class UserService {
             return;
         }
         Map<Integer, List<Task>> tasks = taskAssignmentRepository.findTasksByUserIds(employeeIds);
-        for (EmployeeSummary user : users) {
+        for (User user : users) {
             if (user.getRole() == Role.EMPLOYEE) {
                 user.setAssignedTasks(tasks.getOrDefault(user.getId(), List.of()));
             }
@@ -528,13 +527,13 @@ public class UserService {
      *
      * @param employees the summaries to fill in; an empty list does nothing
      */
-    public void addCompetences(List<EmployeeSummary> employees) {
+    public void addCompetences(List<User> employees) {
         List<Integer> ids = new ArrayList<>();
-        for (EmployeeSummary employee : employees) {
+        for (User employee : employees) {
             ids.add(employee.getId());
         }
         Map<Integer, List<Competence>> competences = competenceRepository.findByUserIds(ids);
-        for (EmployeeSummary employee : employees) {
+        for (User employee : employees) {
             employee.setCompetences(competences.getOrDefault(employee.getId(), List.of()));
         }
     }

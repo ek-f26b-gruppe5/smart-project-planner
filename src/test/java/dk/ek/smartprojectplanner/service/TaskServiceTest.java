@@ -5,7 +5,7 @@ import dk.ek.smartprojectplanner.exception.InvalidInputException;
 import dk.ek.smartprojectplanner.exception.NotFoundException;
 import dk.ek.smartprojectplanner.model.Competence;
 import dk.ek.smartprojectplanner.model.DailyNeed;
-import dk.ek.smartprojectplanner.model.EmployeeSummary;
+import dk.ek.smartprojectplanner.model.User;
 import dk.ek.smartprojectplanner.model.Project;
 import dk.ek.smartprojectplanner.model.ProjectSummary;
 import dk.ek.smartprojectplanner.model.Role;
@@ -1120,8 +1120,8 @@ class TaskServiceTest {
     // =====================================================================
 
     /** Mads, the employee from h2init.sql. */
-    private EmployeeSummary mads() {
-        return new EmployeeSummary(EMPLOYEE_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, Role.EMPLOYEE);
+    private User mads() {
+        return new User(EMPLOYEE_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, Role.EMPLOYEE);
     }
 
     /** Task 1 exists, and Mads is the only employee that can be assigned. */
@@ -1248,11 +1248,11 @@ class TaskServiceTest {
         SubProject subProject = new SubProject(DESIGN_SUBPROJECT_ID, PROJECT_ID, DESIGN_SUBPROJECT_NAME,
                 WorkStatus.NOT_STARTED, SUB_START, SUB_DEADLINE);
         List<SubProjectOverview> subProjects = List.of(new SubProjectOverview(subProject, List.of(task), 4, 4));
-        Map<Integer, List<EmployeeSummary>> found = Map.of(101, List.of(mads()));
+        Map<Integer, List<User>> found = Map.of(101, List.of(mads()));
         when(taskAssignmentRepository.findAssignees(List.of(PARENT_TASK_ID, 101))).thenReturn(found);
 
         // Act
-        Map<Integer, List<EmployeeSummary>> assignees = taskService.getAssigneesByTaskId(subProjects);
+        Map<Integer, List<User>> assignees = taskService.getAssigneesByTaskId(subProjects);
 
         // Assert
         assertSame(found, assignees);
@@ -1440,8 +1440,8 @@ class TaskServiceTest {
     private static final Competence FRONTEND = new Competence(3, "Frontend");
 
     /** Mads with the given competences. */
-    private EmployeeSummary madsWith(Competence... competences) {
-        EmployeeSummary mads = mads();
+    private User madsWith(Competence... competences) {
+        User mads = mads();
         mads.setCompetences(List.of(competences));
         return mads;
     }
@@ -1597,7 +1597,7 @@ class TaskServiceTest {
         SubProject subProject = new SubProject(DESIGN_SUBPROJECT_ID, PROJECT_ID, DESIGN_SUBPROJECT_NAME,
                 WorkStatus.NOT_STARTED, SUB_START, SUB_DEADLINE);
         List<SubProjectOverview> subProjects = List.of(new SubProjectOverview(subProject, List.of(task), 4, 4));
-        Map<Integer, List<EmployeeSummary>> assignees = Map.of(
+        Map<Integer, List<User>> assignees = Map.of(
                 PARENT_TASK_ID, List.of(madsWith(FRONTEND)),
                 101, List.of(madsWith(FRONTEND)));
 
@@ -1616,7 +1616,7 @@ class TaskServiceTest {
         SubProject subProject = new SubProject(DESIGN_SUBPROJECT_ID, PROJECT_ID, DESIGN_SUBPROJECT_NAME,
                 WorkStatus.NOT_STARTED, SUB_START, SUB_DEADLINE);
         List<SubProjectOverview> subProjects = List.of(new SubProjectOverview(subProject, List.of(task), 4, 4));
-        EmployeeSummary mads = mads();
+        User mads = mads();
         when(taskAssignmentRepository.findAssignees(List.of(PARENT_TASK_ID, 101)))
                 .thenReturn(Map.of(PARENT_TASK_ID, List.of(mads)));
 
@@ -1631,11 +1631,11 @@ class TaskServiceTest {
     @Test
     void getAssignableEmployees_manager_addsCompetences() {
         // Arrange
-        List<EmployeeSummary> employees = List.of(mads());
+        List<User> employees = List.of(mads());
         when(userService.getAssignableEmployees()).thenReturn(employees);
 
         // Act
-        List<EmployeeSummary> result = taskService.getAssignableEmployees(Role.MANAGER);
+        List<User> result = taskService.getAssignableEmployees(Role.MANAGER);
 
         // Assert
         assertSame(employees, result);

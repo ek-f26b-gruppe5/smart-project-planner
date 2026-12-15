@@ -3,7 +3,7 @@ package dk.ek.smartprojectplanner.service;
 import dk.ek.smartprojectplanner.model.Competence;
 import dk.ek.smartprojectplanner.model.CompetenceLoad;
 import dk.ek.smartprojectplanner.model.EmployeeLoad;
-import dk.ek.smartprojectplanner.model.EmployeeSummary;
+import dk.ek.smartprojectplanner.model.User;
 import dk.ek.smartprojectplanner.model.MyTask;
 import dk.ek.smartprojectplanner.model.MyWeek;
 import dk.ek.smartprojectplanner.model.OpenTask;
@@ -75,7 +75,7 @@ public class WorkloadService {
      *
      * @see #getWeek(Role, List, Integer, Integer)
      */
-    public Workload getThisWeek(Role role, List<EmployeeSummary> employees) {
+    public Workload getThisWeek(Role role, List<User> employees) {
         return getWeek(role, employees, null, null);
     }
 
@@ -95,7 +95,7 @@ public class WorkloadService {
      * @return a row per employee (not managers) and a row per competence in the list
      * @throws dk.ek.smartprojectplanner.exception.ForbiddenException if the role isn't MANAGER
      */
-    public Workload getWeek(Role role, List<EmployeeSummary> employees, Integer week, Integer year) {
+    public Workload getWeek(Role role, List<User> employees, Integer week, Integer year) {
         userService.requireManager(role);
 
         // 1. The period, and 2. every piece of open work's hours in it, with its assignees (two queries)
@@ -103,8 +103,8 @@ public class WorkloadService {
         WeekWork work = openWorkIn(period);
 
         // The employees with their competences, by id: the assignees from the query above have none loaded
-        Map<Integer, EmployeeSummary> employeeById = new HashMap<>();
-        for (EmployeeSummary employee : employees) {
+        Map<Integer, User> employeeById = new HashMap<>();
+        for (User employee : employees) {
             employeeById.put(employee.getId(), employee);
         }
         Map<Integer, Competence> competenceById = new HashMap<>();
@@ -113,7 +113,7 @@ public class WorkloadService {
             competenceById.put(competence.getId(), competence);
         }
         List<Task> tasksNeedingCompetence = new ArrayList<>();
-        Map<Integer, List<EmployeeSummary>> assignees = work.assignees();
+        Map<Integer, List<User>> assignees = work.assignees();
         double weekShare = period.weekShare();
 
         // 3. Each task's hours in the period go to its assignees (split evenly) and to its competence's demand
@@ -125,19 +125,19 @@ public class WorkloadService {
             if (hours == 0) {
                 continue;
             }
-            List<EmployeeSummary> people = assignees.getOrDefault(task.getId(), List.of());
+            List<User> people = assignees.getOrDefault(task.getId(), List.of());
             if (task.getCompetenceId() != null) {
                 demandByCompetence.merge(task.getCompetenceId(), hours, Double::sum);
                 tasksNeedingCompetence.add(task);   // checked in step 6, once everyone's hours are known
             }
-            for (EmployeeSummary person : people) {
+            for (User person : people) {
                 hoursByEmployee.merge(person.getId(), hours / people.size(), Double::sum);
             }
         }
 
         // 4. A row per employee, with the capacity left in the week
         Map<Integer, EmployeeLoad> employeeLoads = new HashMap<>();
-        for (EmployeeSummary employee : employees) {
+        for (User employee : employees) {
             if (employee.getRole() == Role.EMPLOYEE) {
                 employeeLoads.put(employee.getId(), new EmployeeLoad(employee,
                         hoursByEmployee.getOrDefault(employee.getId(), 0.0), employee.getWeeklyHours() * weekShare));
@@ -148,7 +148,7 @@ public class WorkloadService {
         List<CompetenceLoad> competenceLoads = new ArrayList<>();
         for (Competence competence : competenceList) {
             double available = 0;
-            for (EmployeeSummary employee : employees) {
+            for (User employee : employees) {
                 if (employee.getRole() == Role.EMPLOYEE && employee.getCompetences().contains(competence)) {
                     available += employee.getWeeklyHours() * weekShare;
                 }
@@ -160,7 +160,7 @@ public class WorkloadService {
         // 6. The week's tasks that don't have enough of their competence on them, to act on
         List<TaskWarning> taskWarnings = new ArrayList<>();
         for (Task task : tasksNeedingCompetence) {
-            List<EmployeeSummary> people = assignees.getOrDefault(task.getId(), List.of());
+            List<User> people = assignees.getOrDefault(task.getId(), List.of());
             TaskWarning.Reason reason = reasonToWarn(task, people, employeeById, employeeLoads);
             Competence competence = competenceById.get(task.getCompetenceId());
             if (reason != null && competence != null) {
@@ -185,7 +185,7 @@ public class WorkloadService {
      * @throws dk.ek.smartprojectplanner.exception.NotFoundException if no user has that id
      */
     public MyWeek getMyWeek(int userId, Integer week, Integer year) {
-        EmployeeSummary me = userService.getOwnSummary(userId);
+        User me = userService.getOwnSummary(userId);
         Period period = resolvePeriod(week, year);
         WeekWork work = openWorkIn(period);
 
@@ -193,7 +193,7 @@ public class WorkloadService {
         List<MyTask> rows = new ArrayList<>();
         double total = 0;
         for (OpenTask openTask : work.openWork()) {
-            List<EmployeeSummary> people = work.assignees().getOrDefault(openTask.getTask().getId(), List.of());
+            List<User> people = work.assignees().getOrDefault(openTask.getTask().getId(), List.of());
             if (people.stream().noneMatch(person -> person.getId() == userId)) {
                 continue;
             }
@@ -215,7 +215,7 @@ public class WorkloadService {
     }
 
     /** All open work, its assignees, and each piece's hours in the period (by task id). */
-    private record WeekWork(List<OpenTask> openWork, Map<Integer, List<EmployeeSummary>> assignees,
+    private record WeekWork(List<OpenTask> openWork, Map<Integer, List<User>> assignees,
                             Map<Integer, Double> hoursByTask) {
         double hoursOf(Task task) {
             return hoursByTask.getOrDefault(task.getId(), 0.0);
@@ -284,15 +284,15 @@ public class WorkloadService {
      * @param employeeLoads  everyone's load this week
      * @return the reason, or null if someone with the competence on the task has hours left
      */
-    private TaskWarning.Reason reasonToWarn(Task task, List<EmployeeSummary> people,
-                                            Map<Integer, EmployeeSummary> employeeById,
+    private TaskWarning.Reason reasonToWarn(Task task, List<User> people,
+                                            Map<Integer, User> employeeById,
                                             Map<Integer, EmployeeLoad> employeeLoads) {
         if (people.isEmpty()) {
             return TaskWarning.Reason.NOBODY_ASSIGNED;
         }
         boolean anyoneQualified = false;
-        for (EmployeeSummary person : people) {
-            EmployeeSummary withCompetences = employeeById.getOrDefault(person.getId(), person);
+        for (User person : people) {
+            User withCompetences = employeeById.getOrDefault(person.getId(), person);
             if (!taskService.lacksCompetence(task, withCompetences)) {
                 anyoneQualified = true;
                 EmployeeLoad load = employeeLoads.get(person.getId());
@@ -308,14 +308,14 @@ public class WorkloadService {
      * Who could help on a task: employees who have its competence, aren't on it already and have hours left
      * this week. The most free first, at most {@value #MAX_SUGGESTIONS}.
      */
-    private List<EmployeeLoad> suggestHelpers(Task task, List<EmployeeSummary> people, List<EmployeeSummary> employees,
+    private List<EmployeeLoad> suggestHelpers(Task task, List<User> people, List<User> employees,
                                               Map<Integer, EmployeeLoad> employeeLoads) {
         List<Integer> onTask = new ArrayList<>();
-        for (EmployeeSummary person : people) {
+        for (User person : people) {
             onTask.add(person.getId());
         }
         List<EmployeeLoad> helpers = new ArrayList<>();
-        for (EmployeeSummary employee : employees) {
+        for (User employee : employees) {
             EmployeeLoad load = employeeLoads.get(employee.getId());
             if (load != null && !onTask.contains(employee.getId()) && load.getFreeHours() > 0
                     && !taskService.lacksCompetence(task, employee)) {

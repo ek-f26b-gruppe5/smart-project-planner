@@ -9,7 +9,7 @@ import java.util.Locale;
 public class EmployeeLoad {
     private static final Locale DANISH = Locale.forLanguageTag("da-DK");
 
-    private final EmployeeSummary employee;
+    private final User employee;
     private final double hours;
     private final double capacity;
 
@@ -18,13 +18,13 @@ public class EmployeeLoad {
      * @param hours    the hours in the period, shared tasks split between their assignees
      * @param capacity the hours the employee can work in the period
      */
-    public EmployeeLoad(EmployeeSummary employee, double hours, double capacity) {
+    public EmployeeLoad(User employee, double hours, double capacity) {
         this.employee = employee;
         this.hours = hours;
         this.capacity = capacity;
     }
 
-    public EmployeeSummary getEmployee() {
+    public User getEmployee() {
         return employee;
     }
 

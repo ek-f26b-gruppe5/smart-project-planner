@@ -4,7 +4,7 @@ import dk.ek.smartprojectplanner.model.Competence;
 import dk.ek.smartprojectplanner.model.CompetenceLoad;
 import dk.ek.smartprojectplanner.model.DailyNeed;
 import dk.ek.smartprojectplanner.model.EmployeeLoad;
-import dk.ek.smartprojectplanner.model.EmployeeSummary;
+import dk.ek.smartprojectplanner.model.User;
 import dk.ek.smartprojectplanner.model.MyTask;
 import dk.ek.smartprojectplanner.model.MyWeek;
 import dk.ek.smartprojectplanner.model.OpenTask;
@@ -180,8 +180,8 @@ class HomeControllerTest {
     @Test
     void index_manager_showsWorkloadCards() throws Exception {
         // Arrange
-        EmployeeSummary mads = new EmployeeSummary(EMPLOYEE_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, Role.EMPLOYEE);
-        EmployeeSummary carla = new EmployeeSummary(7, "Carla", "carla@example.com", Role.EMPLOYEE);
+        User mads = new User(EMPLOYEE_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, Role.EMPLOYEE);
+        User carla = new User(7, "Carla", "carla@example.com", Role.EMPLOYEE);
         LocalDate monday = LocalDate.of(2026, 12, 21);
         EmployeeLoad carlaLoad = new EmployeeLoad(carla, 10, 37);
         Competence ux = new Competence(2, "UX-design");
@@ -190,7 +190,7 @@ class HomeControllerTest {
         Workload workload = new Workload(monday, monday, monday.plusDays(4), true,
                 Map.of(EMPLOYEE_ID, new EmployeeLoad(mads, 50, 37), 7, carlaLoad),
                 List.of(new CompetenceLoad(ux, 80, 37)), List.of(warning), null);
-        List<EmployeeSummary> employees = List.of(mads, carla);
+        List<User> employees = List.of(mads, carla);
         when(userService.getEmployees(Role.MANAGER)).thenReturn(employees);
         when(workloadService.getWeek(Role.MANAGER, employees, null, null)).thenReturn(workload);
 
@@ -217,7 +217,7 @@ class HomeControllerTest {
 
     /** Mads's week 52: 12,5 of 37 hours, on "Skitse af kurven" (a subtask in project 1, Frontend). */
     private static MyWeek madsWeek52() {
-        EmployeeSummary mads = new EmployeeSummary(EMPLOYEE_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, Role.EMPLOYEE);
+        User mads = new User(EMPLOYEE_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, Role.EMPLOYEE);
         LocalDate monday = LocalDate.of(2026, 12, 21);
         Task subtask = new Task(101, 1, 1, "Skitse af kurven", null, 6, monday.plusDays(3), WorkStatus.IN_PROGRESS);
         MyTask row = new MyTask(new OpenTask(subtask, monday, PROJECT_ID, PROJECT_NAME, "Frontend"), 12.5);

@@ -1,6 +1,6 @@
 package dk.ek.smartprojectplanner.controller;
 
-import dk.ek.smartprojectplanner.model.EmployeeSummary;
+import dk.ek.smartprojectplanner.model.User;
 import dk.ek.smartprojectplanner.model.Role;
 import dk.ek.smartprojectplanner.service.HealthService;
 import dk.ek.smartprojectplanner.model.Project;
@@ -82,7 +82,7 @@ public class HomeController {
         model.addAttribute(ProjectController.PROJECTS, projects);
         model.addAttribute(PROJECT_SUMMARIES, taskService.getProjectSummaries(projects));
         if (userRole == Role.MANAGER) {
-            List<EmployeeSummary> employees = userService.getEmployees(userRole);
+            List<User> employees = userService.getEmployees(userRole);
             model.addAttribute(WORKLOAD, workloadService.getWeek(userRole, employees, toNumber(week), toNumber(year)));
         } else if (userRole == Role.EMPLOYEE) {
             model.addAttribute(MY_WEEK, workloadService.getMyWeek(userId, toNumber(week), toNumber(year)));

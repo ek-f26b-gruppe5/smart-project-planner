@@ -2,7 +2,7 @@ package dk.ek.smartprojectplanner.controller;
 
 import dk.ek.smartprojectplanner.exception.ForbiddenException;
 import dk.ek.smartprojectplanner.model.DailyNeed;
-import dk.ek.smartprojectplanner.model.EmployeeSummary;
+import dk.ek.smartprojectplanner.model.User;
 import dk.ek.smartprojectplanner.exception.InvalidInputException;
 import dk.ek.smartprojectplanner.exception.NotFoundException;
 import dk.ek.smartprojectplanner.model.Project;
@@ -186,7 +186,7 @@ class ProjectControllerTest {
         Task userTest = new Task(2, DESIGN_SUBPROJECT_ID, null, USER_TEST_TASK_NAME, null, 6, START, WorkStatus.NOT_STARTED);
         List<TaskOverview> tasks = List.of(new TaskOverview(sketch, List.of(), 16, 16), new TaskOverview(userTest, List.of(), 6, 6));
         List<SubProjectOverview> subProjects = List.of(new SubProjectOverview(subProject, tasks, 22, 22));
-        EmployeeSummary mads = new EmployeeSummary(EMPLOYEE_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, Role.EMPLOYEE);
+        User mads = new User(EMPLOYEE_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, Role.EMPLOYEE);
 
         when(projectService.getProject(PROJECT_ID))
                 .thenReturn(new Project(PROJECT_ID, MANAGER_ID, PROJECT_NAME, null, START, DEADLINE));
@@ -1058,8 +1058,8 @@ class ProjectControllerTest {
         sketch.setCompetenceId(UX_DESIGN.getId());
         List<SubProjectOverview> subProjects =
                 List.of(new SubProjectOverview(subProject, List.of(new TaskOverview(sketch, List.of(), 16, 16)), 16, 16));
-        Map<Integer, List<EmployeeSummary>> assignees =
-                Map.of(1, List.of(new EmployeeSummary(EMPLOYEE_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, Role.EMPLOYEE)));
+        Map<Integer, List<User>> assignees =
+                Map.of(1, List.of(new User(EMPLOYEE_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, Role.EMPLOYEE)));
 
         when(projectService.getProject(PROJECT_ID))
                 .thenReturn(new Project(PROJECT_ID, MANAGER_ID, PROJECT_NAME, PROJECT_DESCRIPTION, START, DEADLINE));

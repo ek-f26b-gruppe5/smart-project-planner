@@ -12,8 +12,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Unit tests for EmployeeSummary: the initials shown in the avatar, and the numbers worked out from the assigned tasks. */
-class EmployeeSummaryTest {
+/** Unit tests for User: the initials shown in the avatar, and the numbers worked out from the assigned tasks. */
+class UserTest {
 
     /**
      * Each name gives the expected initials.
@@ -31,7 +31,7 @@ class EmployeeSummaryTest {
     })
     void getInitials_name_returnsExpectedInitials(String name, String expected) {
         // Arrange
-        EmployeeSummary summary = new EmployeeSummary(1, name, "x@example.com", Role.EMPLOYEE);
+        User summary = new User(1, name, "x@example.com", Role.EMPLOYEE);
 
         // Act
         String initials = summary.getInitials();
@@ -48,8 +48,8 @@ class EmployeeSummaryTest {
     }
 
     /** An employee with the given tasks. */
-    private static EmployeeSummary employeeWith(List<Task> tasks) {
-        EmployeeSummary summary = new EmployeeSummary(2, "Mads Medarbejder", "mads@example.com", Role.EMPLOYEE);
+    private static User employeeWith(List<Task> tasks) {
+        User summary = new User(2, "Mads Medarbejder", "mads@example.com", Role.EMPLOYEE);
         summary.setAssignedTasks(tasks);
         return summary;
     }
@@ -58,7 +58,7 @@ class EmployeeSummaryTest {
     @Test
     void noTasks_isFreeWithNoDeadline() {
         // Arrange
-        EmployeeSummary summary = employeeWith(List.of());
+        User summary = employeeWith(List.of());
 
         // Act
         int count = summary.getActiveTaskCount();
@@ -73,7 +73,7 @@ class EmployeeSummaryTest {
     @Test
     void doneTask_isSkippedInCountAndDeadline() {
         // Arrange: the finished task has the earliest deadline
-        EmployeeSummary summary = employeeWith(List.of(
+        User summary = employeeWith(List.of(
                 task(1, null, "2027-03-01", WorkStatus.DONE),
                 task(2, null, "2027-03-05", WorkStatus.IN_PROGRESS),
                 task(3, null, "2027-03-10", WorkStatus.NOT_STARTED)));
@@ -92,7 +92,7 @@ class EmployeeSummaryTest {
     @Test
     void onlyDoneTasks_isFree() {
         // Arrange
-        EmployeeSummary summary = employeeWith(List.of(task(1, null, "2027-03-01", WorkStatus.DONE)));
+        User summary = employeeWith(List.of(task(1, null, "2027-03-01", WorkStatus.DONE)));
 
         // Act
         boolean free = summary.isFree();
@@ -106,7 +106,7 @@ class EmployeeSummaryTest {
     @Test
     void subtask_countsLikeATask() {
         // Arrange
-        EmployeeSummary summary = employeeWith(List.of(task(101, 1, "2027-03-05", WorkStatus.NOT_STARTED)));
+        User summary = employeeWith(List.of(task(101, 1, "2027-03-05", WorkStatus.NOT_STARTED)));
 
         // Act
         int count = summary.getActiveTaskCount();
@@ -120,7 +120,7 @@ class EmployeeSummaryTest {
     @Test
     void setAssignedTasks_null_countsAsNone() {
         // Arrange
-        EmployeeSummary summary = employeeWith(null);
+        User summary = employeeWith(null);
 
         // Act
         List<Task> tasks = summary.getAssignedTasks();

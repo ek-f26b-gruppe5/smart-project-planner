@@ -3,7 +3,7 @@ package dk.ek.smartprojectplanner.service;
 import dk.ek.smartprojectplanner.exception.ForbiddenException;
 import dk.ek.smartprojectplanner.model.Competence;
 import dk.ek.smartprojectplanner.model.CompetenceLoad;
-import dk.ek.smartprojectplanner.model.EmployeeSummary;
+import dk.ek.smartprojectplanner.model.User;
 import dk.ek.smartprojectplanner.model.MyWeek;
 import dk.ek.smartprojectplanner.model.OpenTask;
 import dk.ek.smartprojectplanner.model.Role;
@@ -58,7 +58,7 @@ class WorkloadServiceTest {
     private UserService userService;   // owns the "only managers" rule; does nothing unless told to throw
 
     private final List<OpenTask> openWork = new ArrayList<>();
-    private final Map<Integer, List<EmployeeSummary>> assignees = new HashMap<>();
+    private final Map<Integer, List<User>> assignees = new HashMap<>();
 
     /** The service with "today" on the given date. */
     private WorkloadService serviceOn(LocalDate today) {
@@ -70,26 +70,26 @@ class WorkloadServiceTest {
     }
 
     /** Mads: employee, 37 hours, Frontend. */
-    private static EmployeeSummary mads() {
-        EmployeeSummary mads = new EmployeeSummary(EMPLOYEE_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, Role.EMPLOYEE);
+    private static User mads() {
+        User mads = new User(EMPLOYEE_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, Role.EMPLOYEE);
         mads.setCompetences(List.of(FRONTEND));
         return mads;
     }
 
     /** Carla: employee, 37 hours, Frontend and UX-design. */
-    private static EmployeeSummary carla() {
-        EmployeeSummary carla = new EmployeeSummary(CARLA_ID, "Carla", "carla@example.com", Role.EMPLOYEE);
+    private static User carla() {
+        User carla = new User(CARLA_ID, "Carla", "carla@example.com", Role.EMPLOYEE);
         carla.setCompetences(List.of(FRONTEND, UX_DESIGN));
         return carla;
     }
 
     /** Lea: manager, never a row of her own. */
-    private static EmployeeSummary lea() {
-        return new EmployeeSummary(MANAGER_ID, MANAGER_NAME, MANAGER_EMAIL, Role.MANAGER);
+    private static User lea() {
+        return new User(MANAGER_ID, MANAGER_NAME, MANAGER_EMAIL, Role.MANAGER);
     }
 
     /** An open task due this Friday, requiring the competence (null for none), assigned to the given people. */
-    private void givenTask(int id, int hours, Competence competence, EmployeeSummary... people) {
+    private void givenTask(int id, int hours, Competence competence, User... people) {
         Task task = new Task(id, 1, null, "Opgave " + id, null, hours, FRIDAY, WorkStatus.IN_PROGRESS);
         task.setCompetenceId(competence == null ? null : competence.getId());
         openWork.add(new OpenTask(task, SUB_START));
@@ -99,7 +99,7 @@ class WorkloadServiceTest {
     }
 
     /** The open work, its assignees and the competence list (UX-design, Frontend) are what the tests set up. */
-    private Workload workloadOn(LocalDate today, List<EmployeeSummary> employees) {
+    private Workload workloadOn(LocalDate today, List<User> employees) {
         when(taskRepository.findOpenWork()).thenReturn(openWork);
         lenient().when(taskAssignmentRepository.findAssignees(any())).thenReturn(assignees);
         when(userService.getCompetenceList(Role.MANAGER)).thenReturn(List.of(FRONTEND, UX_DESIGN));
@@ -159,7 +159,7 @@ class WorkloadServiceTest {
     @Test
     void getThisWeek_managerAndZeroHours_noRowAndZeroCapacity() {
         // Arrange
-        EmployeeSummary away = mads();
+        User away = mads();
         away.setWeeklyHours(0);
 
         // Act
@@ -225,7 +225,7 @@ class WorkloadServiceTest {
     // ---------- getWeek: other weeks ----------
 
     /** The workload for a given ISO week, with the same setup as workloadOn. */
-    private Workload weekOn(LocalDate today, Integer week, Integer year, List<EmployeeSummary> employees) {
+    private Workload weekOn(LocalDate today, Integer week, Integer year, List<User> employees) {
         when(taskRepository.findOpenWork()).thenReturn(openWork);
         lenient().when(taskAssignmentRepository.findAssignees(any())).thenReturn(assignees);
         when(userService.getCompetenceList(Role.MANAGER)).thenReturn(List.of(FRONTEND, UX_DESIGN));
@@ -305,8 +305,8 @@ class WorkloadServiceTest {
     private static final int DINA_ID = 8;
 
     /** Dina: employee, 37 hours, UX-design. */
-    private static EmployeeSummary dina() {
-        EmployeeSummary dina = new EmployeeSummary(DINA_ID, "Dina", "dina@example.com", Role.EMPLOYEE);
+    private static User dina() {
+        User dina = new User(DINA_ID, "Dina", "dina@example.com", Role.EMPLOYEE);
         dina.setCompetences(List.of(UX_DESIGN));
         return dina;
     }

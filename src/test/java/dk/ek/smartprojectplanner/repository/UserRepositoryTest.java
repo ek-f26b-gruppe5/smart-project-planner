@@ -1,8 +1,7 @@
 package dk.ek.smartprojectplanner.repository;
 
-import dk.ek.smartprojectplanner.model.EmployeeSummary;
-import dk.ek.smartprojectplanner.model.Role;
 import dk.ek.smartprojectplanner.model.User;
+import dk.ek.smartprojectplanner.model.Role;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -89,7 +88,7 @@ class UserRepositoryTest {
         // If save ignored the role, the user would come back as EMPLOYEE and the test would fail
 
         // Act
-        userRepository.save(NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, "hash", Role.MANAGER, EmployeeSummary.DEFAULT_WEEKLY_HOURS);
+        userRepository.save(NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, "hash", Role.MANAGER, User.DEFAULT_WEEKLY_HOURS);
 
         // Assert
         Optional<User> saved = userRepository.findByEmail(NEW_EMPLOYEE_EMAIL);
@@ -106,13 +105,13 @@ class UserRepositoryTest {
     @Test
     void findAllEmployeeSummaries_returnsOnlyEmployeesSortedByName() {
         // Arrange: a second employee whose name sorts before "Mads Medarbejder"
-        userRepository.save("Anna Ansat", "anna.ansat@example.com", "hash", Role.EMPLOYEE, EmployeeSummary.DEFAULT_WEEKLY_HOURS);
+        userRepository.save("Anna Ansat", "anna.ansat@example.com", "hash", Role.EMPLOYEE, User.DEFAULT_WEEKLY_HOURS);
 
         // Act
-        List<EmployeeSummary> employees = userRepository.findAllEmployeeSummaries();
+        List<User> employees = userRepository.findAllEmployeeSummaries();
 
         // Assert
-        assertEquals(List.of("Anna Ansat", EMPLOYEE_NAME), employees.stream().map(EmployeeSummary::getName).toList());
+        assertEquals(List.of("Anna Ansat", EMPLOYEE_NAME), employees.stream().map(User::getName).toList());
         assertTrue(employees.stream().allMatch(e -> e.getRole() == Role.EMPLOYEE));
     }
 
@@ -124,7 +123,7 @@ class UserRepositoryTest {
     @Test
     void findAllSummaries_returnsEveryUserWithEmployeesFirst() {
         // Act
-        List<EmployeeSummary> users = userRepository.findAllSummaries();
+        List<User> users = userRepository.findAllSummaries();
 
         // Assert
         assertEquals(2, users.size());
@@ -140,7 +139,7 @@ class UserRepositoryTest {
     @Test
     void findSummaryById_existingId_returnsUser() {
         // Act
-        Optional<EmployeeSummary> user = userRepository.findSummaryById(EMPLOYEE_ID);
+        Optional<User> user = userRepository.findSummaryById(EMPLOYEE_ID);
 
         // Assert
         assertTrue(user.isPresent());
@@ -155,7 +154,7 @@ class UserRepositoryTest {
     @Test
     void findSummaryById_unknownId_returnsEmpty() {
         // Act
-        Optional<EmployeeSummary> user = userRepository.findSummaryById(UNKNOWN_USER_ID);
+        Optional<User> user = userRepository.findSummaryById(UNKNOWN_USER_ID);
 
         // Assert
         assertTrue(user.isEmpty());
@@ -169,10 +168,10 @@ class UserRepositoryTest {
     @Test
     void updateDetails_changesNameAndEmailButNotRole() {
         // Act
-        userRepository.updateDetails(EMPLOYEE_ID, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, EmployeeSummary.DEFAULT_WEEKLY_HOURS);
+        userRepository.updateDetails(EMPLOYEE_ID, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, User.DEFAULT_WEEKLY_HOURS);
 
         // Assert
-        EmployeeSummary user = userRepository.findSummaryById(EMPLOYEE_ID).orElseThrow();
+        User user = userRepository.findSummaryById(EMPLOYEE_ID).orElseThrow();
         assertEquals(NEW_EMPLOYEE_NAME, user.getName());
         assertEquals(NEW_EMPLOYEE_EMAIL, user.getEmail());
         assertEquals(Role.EMPLOYEE, user.getRole());
@@ -185,7 +184,7 @@ class UserRepositoryTest {
     void updateDetails_emailOfAnotherUser_throwsDataIntegrityViolation() {
         // Act + Assert
         assertThrows(DataIntegrityViolationException.class,
-                () -> userRepository.updateDetails(EMPLOYEE_ID, EMPLOYEE_NAME, MANAGER_EMAIL, EmployeeSummary.DEFAULT_WEEKLY_HOURS));
+                () -> userRepository.updateDetails(EMPLOYEE_ID, EMPLOYEE_NAME, MANAGER_EMAIL, User.DEFAULT_WEEKLY_HOURS));
     }
 
     // ---------- deleteById (US19) ----------
@@ -244,7 +243,7 @@ class UserRepositoryTest {
                 "SELECT weekly_hours FROM app_user WHERE email = ?", Integer.class, NEW_EMPLOYEE_EMAIL);
 
         // Assert
-        assertEquals(EmployeeSummary.DEFAULT_WEEKLY_HOURS, hours);
+        assertEquals(User.DEFAULT_WEEKLY_HOURS, hours);
     }
 
     /** Saves a part-time employee with 30 hours → stored as 30. */
@@ -276,10 +275,10 @@ class UserRepositoryTest {
         setMadsWeeklyHours(30);
 
         // Act
-        EmployeeSummary fromAll = userRepository.findAllSummaries().stream()
+        User fromAll = userRepository.findAllSummaries().stream()
                 .filter(e -> e.getId() == EMPLOYEE_ID).findFirst().orElseThrow();
-        EmployeeSummary byId = userRepository.findSummaryById(EMPLOYEE_ID).orElseThrow();
-        EmployeeSummary fromEmployees = userRepository.findAllEmployeeSummaries().getFirst();
+        User byId = userRepository.findSummaryById(EMPLOYEE_ID).orElseThrow();
+        User fromEmployees = userRepository.findAllEmployeeSummaries().getFirst();
 
         // Assert
         assertEquals(30, fromAll.getWeeklyHours());

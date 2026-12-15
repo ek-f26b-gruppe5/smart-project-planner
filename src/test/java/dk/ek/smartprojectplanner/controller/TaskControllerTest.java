@@ -3,7 +3,7 @@ package dk.ek.smartprojectplanner.controller;
 import dk.ek.smartprojectplanner.exception.ForbiddenException;
 import dk.ek.smartprojectplanner.exception.InvalidInputException;
 import dk.ek.smartprojectplanner.exception.NotFoundException;
-import dk.ek.smartprojectplanner.model.EmployeeSummary;
+import dk.ek.smartprojectplanner.model.User;
 import dk.ek.smartprojectplanner.model.Role;
 import dk.ek.smartprojectplanner.model.SubProject;
 import dk.ek.smartprojectplanner.model.WorkStatus;
@@ -387,8 +387,8 @@ class TaskControllerTest {
     private static final String ASSIGN_URL = "/tasks/" + PARENT_TASK_ID + "/assignees";
 
     /** Mads, the employee from TestData. */
-    private EmployeeSummary mads() {
-        return new EmployeeSummary(EMPLOYEE_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, Role.EMPLOYEE);
+    private User mads() {
+        return new User(EMPLOYEE_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, Role.EMPLOYEE);
     }
 
     /**
@@ -751,7 +751,7 @@ class TaskControllerTest {
         Task task = new Task(PARENT_TASK_ID, DESIGN_SUBPROJECT_ID, null, SKETCH_TASK_NAME, null,
                 16, TASK_DEADLINE, WorkStatus.NOT_STARTED);
         task.setCompetenceId(UX_DESIGN.getId());
-        EmployeeSummary mads = mads();
+        User mads = mads();
         mads.setCompetences(List.of(FRONTEND));
         when(taskService.getTask(PARENT_TASK_ID)).thenReturn(task);
         when(taskService.getAssignableEmployees(Role.MANAGER)).thenReturn(List.of(mads));

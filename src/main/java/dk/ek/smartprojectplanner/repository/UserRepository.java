@@ -1,8 +1,7 @@
 package dk.ek.smartprojectplanner.repository;
 
-import dk.ek.smartprojectplanner.model.EmployeeSummary;
-import dk.ek.smartprojectplanner.model.Role;
 import dk.ek.smartprojectplanner.model.User;
+import dk.ek.smartprojectplanner.model.Role;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Repository;
@@ -16,7 +15,7 @@ public class UserRepository {
     private static final String INSERT_USER =
             "INSERT INTO app_user (name, email, password_hash, role, weekly_hours) VALUES (?, ?, ?, ?, ?)";
     private static final String SELECT_BY_EMAIL =
-            "SELECT id, name, email, role FROM app_user WHERE email = ?";
+            "SELECT id, name, email, role, weekly_hours FROM app_user WHERE email = ?";
     private static final String SELECT_PASSWORD_HASH =
             "SELECT password_hash FROM app_user WHERE id = ?";
     // ORDER BY role: 'EMPLOYEE' comes before 'MANAGER', so the employees are listed first
@@ -31,24 +30,17 @@ public class UserRepository {
     private static final String SELECT_EMPLOYEE_SUMMARIES =
             "SELECT id, name, email, role, weekly_hours FROM app_user WHERE role = 'EMPLOYEE' ORDER BY name";
 
-    // Turns one row into one User; the column names must match schema.sql
-    private static final RowMapper<User> USER_MAPPER = (rs, rowNum) -> new User(
-            rs.getInt("id"),
-            rs.getString("name"),
-            rs.getString("email"),
-            Role.valueOf(rs.getString("role")));
-
-    // The same row without the password hash, for the Medarbejdere page and a task's assignees.
-    // Package-private, so TaskAssignmentRepository builds summaries the same way.
+    // Turns one row into one User, without the password hash; the column names must match schema.sql.
+    // Package-private, so TaskAssignmentRepository builds users the same way.
     // Every query that uses it must select weekly_hours too (US16)
-    static final RowMapper<EmployeeSummary> SUMMARY_MAPPER = (rs, rowNum) -> {
-        EmployeeSummary summary = new EmployeeSummary(
+    static final RowMapper<User> USER_MAPPER = (rs, rowNum) -> {
+        User user = new User(
                 rs.getInt("id"),
                 rs.getString("name"),
                 rs.getString("email"),
                 Role.valueOf(rs.getString("role")));
-        summary.setWeeklyHours(rs.getInt("weekly_hours"));
-        return summary;
+        user.setWeeklyHours(rs.getInt("weekly_hours"));
+        return user;
     };
 
     private final JdbcTemplate jdbcTemplate;
@@ -125,8 +117,8 @@ public class UserRepository {
      *
      * @return the users without their password hashes; an empty list if there are none
      */
-    public List<EmployeeSummary> findAllSummaries() {
-        return jdbcTemplate.query(SELECT_ALL_SUMMARIES, SUMMARY_MAPPER);
+    public List<User> findAllSummaries() {
+        return jdbcTemplate.query(SELECT_ALL_SUMMARIES, USER_MAPPER);
     }
 
     /**
@@ -135,8 +127,8 @@ public class UserRepository {
      * @param id the user's id
      * @return the user without the password hash, or empty if no user has that id
      */
-    public Optional<EmployeeSummary> findSummaryById(int id) {
-        return jdbcTemplate.query(SELECT_SUMMARY_BY_ID, SUMMARY_MAPPER, id)
+    public Optional<User> findSummaryById(int id) {
+        return jdbcTemplate.query(SELECT_SUMMARY_BY_ID, USER_MAPPER, id)
                 .stream()
                 .findFirst();
     }
@@ -146,7 +138,7 @@ public class UserRepository {
      *
      * @return the employees without their password hashes, sorted by name; an empty list if there are none
      */
-    public List<EmployeeSummary> findAllEmployeeSummaries() {
-        return jdbcTemplate.query(SELECT_EMPLOYEE_SUMMARIES, SUMMARY_MAPPER);
+    public List<User> findAllEmployeeSummaries() {
+        return jdbcTemplate.query(SELECT_EMPLOYEE_SUMMARIES, USER_MAPPER);
     }
 }
