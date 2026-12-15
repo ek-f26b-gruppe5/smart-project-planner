@@ -71,15 +71,6 @@ public class WorkloadService {
     }
 
     /**
-     * The workload from today to Friday. On a Saturday or Sunday it is the next week.
-     *
-     * @see #getWeek(Role, List, Integer, Integer)
-     */
-    public Workload getThisWeek(Role role, List<User> employees) {
-        return getWeek(role, employees, null, null);
-    }
-
-    /**
      * The workload in one ISO week, e.g. week 3 of 2027. Only managers may see it.
      * <p>
      *     The current week runs from today to Friday, with capacity for the days left; a later week runs

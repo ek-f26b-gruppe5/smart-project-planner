@@ -427,7 +427,42 @@ class SubProjectServiceTest {
 
         // Act
         subProjectService.update(Role.MANAGER, DESIGN_SUBPROJECT_ID,
-                form(NEW_SUBPROJECT_NAME, WorkStatus.DONE, START, DEADLINE.minusDays(1)));
+                form(NEW_SUBPROJECT_NAME, WorkStatus.IN_PROGRESS, START, DEADLINE.minusDays(1)));
+
+        // Assert
+        verify(subProjectRepository).update(any());
+    }
+
+    // ---------- update: "Færdig" goes bottom-up (F11) ----------
+
+    /** "Færdig" while a task is still open → rejected, and nothing updated. */
+    @Test
+    void update_toDoneWithOpenTask_throwsAndUpdatesNothing() {
+        // Arrange: the subproject is IN_PROGRESS, and its one task is NOT_STARTED
+        givenProjectExists();
+        givenSubProjectExists();
+        givenTaskWithDeadline(DEADLINE.minusDays(1));
+
+        // Act + Assert
+        InvalidInputException e = assertThrows(InvalidInputException.class, () -> subProjectService.update(
+                Role.MANAGER, DESIGN_SUBPROJECT_ID, form(NEW_SUBPROJECT_NAME, WorkStatus.DONE, START, DEADLINE)));
+        assertEquals(SubProjectService.TASKS_NOT_DONE, e.getMessage());
+        verify(subProjectRepository, never()).update(any());
+    }
+
+    /** "Færdig" when every task is "Færdig" → updated. */
+    @Test
+    void update_toDoneWithAllTasksDone_isAccepted() {
+        // Arrange
+        givenProjectExists();
+        givenSubProjectExists();
+        Task done = new Task(1, DESIGN_SUBPROJECT_ID, null, SKETCH_TASK_NAME, null, 16, DEADLINE.minusDays(1),
+                WorkStatus.DONE);
+        when(taskRepository.findBySubProjectId(DESIGN_SUBPROJECT_ID)).thenReturn(List.of(done));
+
+        // Act
+        subProjectService.update(Role.MANAGER, DESIGN_SUBPROJECT_ID,
+                form(NEW_SUBPROJECT_NAME, WorkStatus.DONE, START, DEADLINE));
 
         // Assert
         verify(subProjectRepository).update(any());
@@ -503,40 +538,5 @@ class SubProjectServiceTest {
 
         // Assert
         verify(subProjectRepository).deleteById(DESIGN_SUBPROJECT_ID);
-    }
-
-    // ---------- getSubProjects ----------
-
-    /**
-     * The project has subprojects → they are returned as the repository gives them.
-     */
-    @Test
-    void getSubProjects_projectHasSubProjects_returnsThem() {
-        // Arrange
-        List<SubProject> subProjects = new ArrayList<>();
-        subProjects.add(new SubProject(1, PROJECT_ID, DESIGN_SUBPROJECT_NAME, WorkStatus.NOT_STARTED, START, DEADLINE));
-        when(subProjectRepository.findByProjectId(PROJECT_ID)).thenReturn(subProjects);
-
-        // Act
-        List<SubProject> result = subProjectService.getSubProjects(PROJECT_ID);
-
-        // Assert
-        assertEquals(1, result.size());
-        assertEquals(DESIGN_SUBPROJECT_NAME, result.get(0).getName());
-    }
-
-    /**
-     * The project has no subprojects → an empty list.
-     */
-    @Test
-    void getSubProjects_noSubProjects_returnsEmptyList() {
-        // Arrange
-        when(subProjectRepository.findByProjectId(PROJECT_ID)).thenReturn(new ArrayList<>());
-
-        // Act
-        List<SubProject> result = subProjectService.getSubProjects(PROJECT_ID);
-
-        // Assert
-        assertTrue(result.isEmpty());
     }
 }

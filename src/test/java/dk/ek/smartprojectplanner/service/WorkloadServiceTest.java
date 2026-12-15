@@ -103,7 +103,7 @@ class WorkloadServiceTest {
         when(taskRepository.findOpenWork()).thenReturn(openWork);
         lenient().when(taskAssignmentRepository.findAssignees(any())).thenReturn(assignees);
         when(userService.getCompetenceList(Role.MANAGER)).thenReturn(List.of(FRONTEND, UX_DESIGN));
-        return serviceOn(today).getThisWeek(Role.MANAGER, employees);
+        return serviceOn(today).getWeek(Role.MANAGER, employees, null, null);   // null: the current week
     }
 
     /** The row for one competence. */
@@ -217,7 +217,7 @@ class WorkloadServiceTest {
         // Arrange: the real RoleCheck refuses this role
 
         // Act + Assert
-        assertThrows(ForbiddenException.class, () -> serviceOn(MONDAY).getThisWeek(Role.EMPLOYEE, List.of()));
+        assertThrows(ForbiddenException.class, () -> serviceOn(MONDAY).getWeek(Role.EMPLOYEE, List.of(), null, null));
         verifyNoInteractions(taskRepository, taskAssignmentRepository);
     }
 

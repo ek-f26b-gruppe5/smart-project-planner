@@ -24,6 +24,7 @@ public class SubProjectService {
     static final String DEADLINE_AFTER_PROJECT = "Delprojektet kan ikke slutte efter projektets deadline.";
     static final String SUB_PROJECT_NOT_FOUND = "Delprojektet findes ikke.";
     static final String TASK_OUTSIDE = "Opgaven '%s' ligger uden for den nye periode. Ret den først.";
+    static final String TASKS_NOT_DONE = "Delprojektet kan først blive færdigt, når alle opgaver er færdige.";
 
     private final SubProjectRepository subProjectRepository;
     private final ProjectRepository projectRepository;
@@ -100,9 +101,20 @@ public class SubProjectService {
         requireInsideProject(cleaned);
 
         // 5. its tasks must still fit inside its period
-        requireTasksInside(id, cleaned);
+        List<Task> tasks = taskRepository.findBySubProjectId(id);
+        requireTasksInside(tasks, cleaned);
 
-        // 6. save
+        // 6. it can only become "Færdig" when all its tasks and subtasks are (F11: "Færdig" goes bottom-up,
+        //    the same rule as for a task and its subtasks)
+        if (existing.getStatus() != WorkStatus.DONE && cleaned.getStatus() == WorkStatus.DONE) {
+            for (Task task : tasks) {
+                if (task.getStatus() != WorkStatus.DONE) {
+                    throw new InvalidInputException(TASKS_NOT_DONE);
+                }
+            }
+        }
+
+        // 7. save
         subProjectRepository.update(cleaned);
     }
 
@@ -138,15 +150,6 @@ public class SubProjectService {
                 .orElseThrow(() -> new NotFoundException(SUB_PROJECT_NOT_FOUND));
     }
 
-    /**
-     * Finds all subprojects of a project, earliest deadline first.
-     *
-     * @param projectId the parent project's id
-     * @return the subprojects; an empty list if there are none
-     */
-    public List<SubProject> getSubProjects(int projectId) {
-        return subProjectRepository.findByProjectId(projectId);
-    }
 
     /**
      * The rules shared by create and update: trims the name, and checks it and the dates.
@@ -186,12 +189,12 @@ public class SubProjectService {
     /**
      * Checks that all tasks and subtasks still have their deadline inside the subproject's new period.
      *
-     * @param id      the subproject's id
+     * @param tasks   the subproject's tasks and subtasks
      * @param cleaned the subproject with its new dates
      * @throws InvalidInputException if a task's deadline is outside; the message names the first one
      */
-    private void requireTasksInside(int id, SubProject cleaned) {
-        for (Task task : taskRepository.findBySubProjectId(id)) {
+    private void requireTasksInside(List<Task> tasks, SubProject cleaned) {
+        for (Task task : tasks) {
             if (task.getDeadline().isBefore(cleaned.getStartDate())
                     || task.getDeadline().isAfter(cleaned.getDeadline())) {
                 throw new InvalidInputException(TASK_OUTSIDE.formatted(task.getName()));
