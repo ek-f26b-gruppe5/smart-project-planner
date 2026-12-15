@@ -136,7 +136,7 @@ class SubProjectServiceTest {
     void create_nameAtMaxLengthWithSpaces_isAccepted() {
         // Arrange: 100 characters once trimmed, 104 before
         givenProjectExists();
-        String name = "  " + "a".repeat(SubProjectService.MAX_NAME_LENGTH) + "  ";
+        String name = "  " + "a".repeat(InputRules.MAX_NAME_LENGTH) + "  ";
         SubProject subProject = new SubProject(null, PROJECT_ID, name, null, START, DEADLINE);
 
         // Act
@@ -166,7 +166,7 @@ class SubProjectServiceTest {
     }
 
     /**
-     * Project id null, 0 or -1 → "Under projekt SKAL have id fra forældre projekt" and nothing saved.
+     * Project id null, 0 or -1 → "Delprojektet mangler sit projekt." and nothing saved.
      */
     @ParameterizedTest
     @NullSource
@@ -183,18 +183,18 @@ class SubProjectServiceTest {
     }
 
     /**
-     * A name of 101 characters → "Navn må højst være 100 karakter" and nothing saved.
+     * A name of 101 characters → "Navnet må højst være 100 tegn." and nothing saved.
      */
     @Test
     void create_nameOneOverMaxLength_throwsAndSavesNothing() {
         // Arrange: everything valid except the name is one character too long
-        String name = "a".repeat(SubProjectService.MAX_NAME_LENGTH + 1);
+        String name = "a".repeat(InputRules.MAX_NAME_LENGTH + 1);
         SubProject subProject = new SubProject(null, PROJECT_ID, name, null, START, DEADLINE);
 
         // Act + Assert
         InvalidInputException e = assertThrows(InvalidInputException.class,
                 () -> subProjectService.create(Role.MANAGER, subProject));
-        assertEquals(SubProjectService.NAME_TOO_LONG, e.getMessage());
+        assertEquals(InputRules.NAME_TOO_LONG, e.getMessage());
         verify(subProjectRepository, never()).save(any());
     }
 
@@ -358,7 +358,7 @@ class SubProjectServiceTest {
         // Act + Assert
         InvalidInputException e = assertThrows(InvalidInputException.class,
                 () -> subProjectService.update(Role.MANAGER, DESIGN_SUBPROJECT_ID, form));
-        assertEquals(SubProjectService.DEADLINE_BEFORE_START, e.getMessage());
+        assertEquals(InputRules.DEADLINE_BEFORE_START, e.getMessage());
         verify(subProjectRepository, never()).update(any());
     }
 

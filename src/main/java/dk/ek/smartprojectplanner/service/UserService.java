@@ -45,7 +45,6 @@ public class UserService {
 
     // Max lengths - they match the columns in schema.sql, so the database
     // never has to reject a value that is too long
-    static final int MAX_NAME_LENGTH = 100;
     static final int MAX_EMAIL_LENGTH = 255;
     static final int MIN_PASSWORD_LENGTH = 8;
 
@@ -53,7 +52,6 @@ public class UserService {
     // The error messages live in constants so they are written once and the tests
     // can reuse them. This is what is shown to the user
     static final String NAME_REQUIRED = "Skriv medarbejderens navn.";
-    static final String NAME_TOO_LONG = "Navnet må højst være " + MAX_NAME_LENGTH + " tegn.";
     static final String EMAIL_REQUIRED = "Skriv medarbejderens e-mail.";
     static final String EMAIL_INVALID = "E-mailen er ikke gyldig.";
     static final String EMAIL_TOO_LONG = "E-mailen må højst være " + MAX_EMAIL_LENGTH + " tegn.";
@@ -93,7 +91,7 @@ public class UserService {
      * @throws InvalidLoginException if no user has that e-mail, or the password doesn't match
      */
     public User login(String email, String rawPassword) {
-        String cleanEmail = email == null ? "" : email.trim().toLowerCase();
+        String cleanEmail = InputRules.clean(email).toLowerCase();
         User user = userRepository.findByEmail(cleanEmail)
                 .orElseThrow(() -> {
                     log.warn("Failed login: unknown e-mail");
@@ -137,8 +135,8 @@ public class UserService {
         // 1. Clean the input:
         // Makes sure that the String is always a real text,
         // and is ready to be correctly checked by the rules below
-        String cleanName = name == null ? "" : name.trim();
-        String cleanEmail = email == null ? "" : email.trim().toLowerCase();
+        String cleanName = InputRules.clean(name);
+        String cleanEmail = InputRules.clean(email).toLowerCase();
 
 
         // 2. Check the rules, one at a time. Name and e-mail follow the same rules as
@@ -215,8 +213,8 @@ public class UserService {
                 .orElseThrow(() -> new NotFoundException(EMPLOYEE_NOT_FOUND));
 
         // 2. Clean and check the input, by the same rules as createEmployee
-        String cleanName = name == null ? "" : name.trim();
-        String cleanEmail = email == null ? "" : email.trim().toLowerCase();
+        String cleanName = InputRules.clean(name);
+        String cleanEmail = InputRules.clean(email).toLowerCase();
         validateNameAndEmail(cleanName, cleanEmail);
 
         // US16: an employee's weekly hours are checked; a manager has no capacity, so the stored value is kept
@@ -459,12 +457,7 @@ public class UserService {
      * @throws InvalidInputException with the first rule that is broken
      */
     private void validateNameAndEmail(String cleanName, String cleanEmail) {
-        if (cleanName.isEmpty()) {
-            throw new InvalidInputException(NAME_REQUIRED);
-        }
-        if (cleanName.length() > MAX_NAME_LENGTH) {
-            throw new InvalidInputException(NAME_TOO_LONG);
-        }
+        InputRules.requireName(cleanName, NAME_REQUIRED);
         if (cleanEmail.isEmpty()) {
             throw new InvalidInputException(EMAIL_REQUIRED);
         }

@@ -216,10 +216,10 @@ class TaskServiceTest {
     void create_nameTooLong_throwsAndSavesNothing() {
         // Arrange
         Task form = validForm();
-        form.setName("a".repeat(TaskService.MAX_NAME_LENGTH + 1));
+        form.setName("a".repeat(InputRules.MAX_NAME_LENGTH + 1));
 
         // Act + Assert
-        assertInvalid(form, TaskService.NAME_TOO_LONG);
+        assertInvalid(form, InputRules.NAME_TOO_LONG);
     }
 
     /**
@@ -229,10 +229,10 @@ class TaskServiceTest {
     void create_descriptionTooLong_throwsAndSavesNothing() {
         // Arrange
         Task form = validForm();
-        form.setDescription("a".repeat(TaskService.MAX_DESCRIPTION_LENGTH + 1));
+        form.setDescription("a".repeat(InputRules.MAX_DESCRIPTION_LENGTH + 1));
 
         // Act + Assert
-        assertInvalid(form, TaskService.DESCRIPTION_TOO_LONG);
+        assertInvalid(form, InputRules.DESCRIPTION_TOO_LONG);
     }
 
     /**
@@ -271,7 +271,7 @@ class TaskServiceTest {
         form.setDeadline(null);
 
         // Act + Assert
-        assertInvalid(form, TaskService.DEADLINE_REQUIRED);
+        assertInvalid(form, InputRules.DEADLINE_REQUIRED);
     }
 
     /**

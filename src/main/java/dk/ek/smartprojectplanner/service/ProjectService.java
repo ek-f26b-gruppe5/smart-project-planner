@@ -16,15 +16,8 @@ import java.util.Optional;
 @Service
 public class ProjectService {
 
-    static final int MAX_NAME_LENGTH = 100;          // matches VARCHAR(100)
-    static final int MAX_DESCRIPTION_LENGTH = 1000;  // matches VARCHAR(1000)
 
     static final String NAME_REQUIRED = "Giv projektet et navn.";
-    static final String NAME_TOO_LONG = "Navnet må højst være " + MAX_NAME_LENGTH + " tegn.";
-    static final String DESCRIPTION_TOO_LONG = "Beskrivelsen må højst være " + MAX_DESCRIPTION_LENGTH + " tegn.";
-    static final String START_DATE_REQUIRED = "Vælg en startdato.";
-    static final String DEADLINE_REQUIRED = "Vælg en deadline.";
-    static final String DEADLINE_BEFORE_START = "Deadline kan ikke ligge før startdatoen.";
     static final String PROJECT_NOT_FOUND = "Projektet findes ikke.";
     static final String SUB_PROJECT_OUTSIDE = "Delprojektet '%s' ligger uden for den nye periode. Ret det først.";
 
@@ -183,16 +176,13 @@ public class ProjectService {
 
     private Project cleanAndValidate(Project form) {
         // Clean
-        String name = form.getName() == null ? "" : form.getName().trim();
-        String description = form.getDescription() == null ? "" : form.getDescription().trim();
+        String name = InputRules.clean(form.getName());
+        String description = InputRules.clean(form.getDescription());
 
         // Validate
-        if (name.isEmpty()) throw new InvalidInputException(NAME_REQUIRED);
-        if (name.length() > MAX_NAME_LENGTH) throw new InvalidInputException(NAME_TOO_LONG);
-        if (description.length() > MAX_DESCRIPTION_LENGTH) throw new InvalidInputException(DESCRIPTION_TOO_LONG);
-        if (form.getStartDate() == null) throw new InvalidInputException(START_DATE_REQUIRED);
-        if (form.getDeadline() == null) throw new InvalidInputException(DEADLINE_REQUIRED);
-        if (form.getDeadline().isBefore(form.getStartDate())) throw new InvalidInputException(DEADLINE_BEFORE_START);
+        InputRules.requireName(name, NAME_REQUIRED);
+        InputRules.requireDescription(description);
+        InputRules.requirePeriod(form.getStartDate(), form.getDeadline());
 
         Project cleaned = new Project();
         cleaned.setName(name);

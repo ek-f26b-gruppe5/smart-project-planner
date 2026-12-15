@@ -35,16 +35,11 @@ import java.util.Set;
 @Service
 public class TaskService {
 
-    static final int MAX_NAME_LENGTH = 100;          // matches VARCHAR(100)
-    static final int MAX_DESCRIPTION_LENGTH = 1000;  // matches VARCHAR(1000)
 
     static final String SUB_PROJECT_NOT_FOUND = "Delprojektet findes ikke.";
     static final String NAME_REQUIRED = "Giv opgaven et navn.";
-    static final String NAME_TOO_LONG = "Navnet må højst være " + MAX_NAME_LENGTH + " tegn.";
-    static final String DESCRIPTION_TOO_LONG = "Beskrivelsen må højst være " + MAX_DESCRIPTION_LENGTH + " tegn.";
     static final String HOURS_REQUIRED = "Angiv det estimerede antal timer.";
     static final String HOURS_NEGATIVE = "Timerne kan ikke være negative.";
-    static final String DEADLINE_REQUIRED = "Vælg en deadline.";
     static final String DEADLINE_OUTSIDE_SUB_PROJECT = "Deadline skal ligge inden for delprojektets periode.";
     static final String TASK_NOT_FOUND = "Opgaven findes ikke.";
     static final String PARENT_IS_SUBTASK = "En delopgave kan ikke have sine egne delopgaver.";
@@ -690,15 +685,14 @@ public class TaskService {
      * @throws InvalidInputException if a rule is broken
      */
     private Task cleanAndValidate(Task form) {
-        String name = form.getName() == null ? "" : form.getName().trim();
-        String description = form.getDescription() == null ? "" : form.getDescription().trim();
+        String name = InputRules.clean(form.getName());
+        String description = InputRules.clean(form.getDescription());
 
-        if (name.isEmpty()) throw new InvalidInputException(NAME_REQUIRED);
-        if (name.length() > MAX_NAME_LENGTH) throw new InvalidInputException(NAME_TOO_LONG);
-        if (description.length() > MAX_DESCRIPTION_LENGTH) throw new InvalidInputException(DESCRIPTION_TOO_LONG);
+        InputRules.requireName(name, NAME_REQUIRED);
+        InputRules.requireDescription(description);
         if (form.getHours() == null) throw new InvalidInputException(HOURS_REQUIRED);
         if (form.getHours() < 0) throw new InvalidInputException(HOURS_NEGATIVE);
-        if (form.getDeadline() == null) throw new InvalidInputException(DEADLINE_REQUIRED);
+        if (form.getDeadline() == null) throw new InvalidInputException(InputRules.DEADLINE_REQUIRED);
 
         // US15: the required competence is optional, but must be in the shared list (the check from US14)
         userService.requireCompetenceInList(form.getCompetenceId());

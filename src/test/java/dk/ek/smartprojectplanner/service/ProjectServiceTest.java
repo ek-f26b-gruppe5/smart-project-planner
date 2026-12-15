@@ -172,7 +172,7 @@ class ProjectServiceTest {
     @Test
     void create_nameAtMaxLength_isAccepted() {
         // Arrange
-        Project form = form("a".repeat(ProjectService.MAX_NAME_LENGTH), null, START, DEADLINE);
+        Project form = form("a".repeat(InputRules.MAX_NAME_LENGTH), null, START, DEADLINE);
 
         // Act
         service.create(Role.MANAGER, MANAGER_ID, form);
@@ -187,12 +187,12 @@ class ProjectServiceTest {
     @Test
     void create_nameOneOverMaxLength_throwsAndSavesNothing() {
         // Arrange
-        Project form = form("a".repeat(ProjectService.MAX_NAME_LENGTH + 1), null, START, DEADLINE);
+        Project form = form("a".repeat(InputRules.MAX_NAME_LENGTH + 1), null, START, DEADLINE);
 
         // Act + Assert
         InvalidInputException e = assertThrows(InvalidInputException.class,
                 () -> service.create(Role.MANAGER, MANAGER_ID, form));
-        assertEquals(ProjectService.NAME_TOO_LONG, e.getMessage());
+        assertEquals(InputRules.NAME_TOO_LONG, e.getMessage());
         verify(projectRepository, never()).save(any());
     }
 
@@ -204,12 +204,12 @@ class ProjectServiceTest {
     @Test
     void create_descriptionOneOverMaxLength_throwsAndSavesNothing() {
         // Arrange
-        Project form = form(PROJECT_NAME, "a".repeat(ProjectService.MAX_DESCRIPTION_LENGTH + 1), START, DEADLINE);
+        Project form = form(PROJECT_NAME, "a".repeat(InputRules.MAX_DESCRIPTION_LENGTH + 1), START, DEADLINE);
 
         // Act + Assert
         InvalidInputException e = assertThrows(InvalidInputException.class,
                 () -> service.create(Role.MANAGER, MANAGER_ID, form));
-        assertEquals(ProjectService.DESCRIPTION_TOO_LONG, e.getMessage());
+        assertEquals(InputRules.DESCRIPTION_TOO_LONG, e.getMessage());
         verify(projectRepository, never()).save(any());
     }
 
@@ -226,7 +226,7 @@ class ProjectServiceTest {
         // Act + Assert
         InvalidInputException e = assertThrows(InvalidInputException.class,
                 () -> service.create(Role.MANAGER, MANAGER_ID, form));
-        assertEquals(ProjectService.START_DATE_REQUIRED, e.getMessage());
+        assertEquals(InputRules.START_DATE_REQUIRED, e.getMessage());
         verify(projectRepository, never()).save(any());
     }
 
@@ -241,7 +241,7 @@ class ProjectServiceTest {
         // Act + Assert
         InvalidInputException e = assertThrows(InvalidInputException.class,
                 () -> service.create(Role.MANAGER, MANAGER_ID, form));
-        assertEquals(ProjectService.DEADLINE_REQUIRED, e.getMessage());
+        assertEquals(InputRules.DEADLINE_REQUIRED, e.getMessage());
         verify(projectRepository, never()).save(any());
     }
 
@@ -256,7 +256,7 @@ class ProjectServiceTest {
         // Act + Assert
         InvalidInputException e = assertThrows(InvalidInputException.class,
                 () -> service.create(Role.MANAGER, MANAGER_ID, form));
-        assertEquals(ProjectService.DEADLINE_BEFORE_START, e.getMessage());
+        assertEquals(InputRules.DEADLINE_BEFORE_START, e.getMessage());
         verify(projectRepository, never()).save(any());
     }
 
@@ -352,7 +352,7 @@ class ProjectServiceTest {
         // Act + Assert
         InvalidInputException e = assertThrows(InvalidInputException.class,
                 () -> service.update(Role.MANAGER, PROJECT_ID, form));
-        assertEquals(ProjectService.DEADLINE_BEFORE_START, e.getMessage());
+        assertEquals(InputRules.DEADLINE_BEFORE_START, e.getMessage());
         verify(projectRepository, never()).update(any());
     }
 
