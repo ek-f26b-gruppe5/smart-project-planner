@@ -76,9 +76,7 @@ public class HomeController {
                         @RequestParam(name = "uge", required = false) String week,
                         @RequestParam(name = "aar", required = false) String year,
                         Model model) {
-        List<Project> projects = userRole == Role.EMPLOYEE
-                ? projectService.getAssignedProjects(userId)
-                : projectService.getProjects(userId);
+        List<Project> projects = projectService.getProjectsFor(userId, userRole);
         model.addAttribute(ProjectController.PROJECTS, projects);
         model.addAttribute(PROJECT_SUMMARIES, taskService.getProjectSummaries(projects));
         if (userRole == Role.MANAGER) {

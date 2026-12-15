@@ -111,7 +111,7 @@ class ProjectControllerTest {
     void list_loggedIn_putsUsersProjectsInModel() throws Exception {
         // Arrange
         List<Project> projects = List.of(new Project(5, MANAGER_ID, PROJECT_NAME, PROJECT_DESCRIPTION, START, DEADLINE));
-        when(projectService.getProjects(MANAGER_ID)).thenReturn(projects);
+        when(projectService.getProjectsFor(eq(MANAGER_ID), any())).thenReturn(projects);
 
         // Act + Assert
         mockMvc.perform(get(ProjectController.LIST_PATH).sessionAttr("userId", MANAGER_ID))
@@ -127,14 +127,13 @@ class ProjectControllerTest {
     void list_employee_showsAssignedProjects() throws Exception {
         // Arrange
         List<Project> projects = List.of(new Project(PROJECT_ID, MANAGER_ID, PROJECT_NAME, PROJECT_DESCRIPTION, START, DEADLINE));
-        when(projectService.getAssignedProjects(EMPLOYEE_ID)).thenReturn(projects);
+        when(projectService.getProjectsFor(EMPLOYEE_ID, Role.EMPLOYEE)).thenReturn(projects);
 
         // Act
         mockMvc.perform(get(ProjectController.LIST_PATH).sessionAttr("userId", EMPLOYEE_ID).sessionAttr("userRole", Role.EMPLOYEE))
                 // Assert
                 .andExpect(status().isOk())
                 .andExpect(model().attribute(ProjectController.PROJECTS, projects));
-        verify(projectService, never()).getProjects(anyInt());
     }
 
     /**

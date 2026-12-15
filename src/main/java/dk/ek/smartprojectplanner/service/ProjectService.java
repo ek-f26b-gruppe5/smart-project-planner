@@ -113,24 +113,42 @@ public class ProjectService {
     }
 
     /**
-     * Lists the manager's projects.
+     * Lists the projects the logged-in user may see: a manager's own projects,
+     * or the ones an employee is assigned to tasks in ("Mine projekter").
      *
-     * @param managerId the logged-in user's id
+     * @param userId the logged-in user's id, from the session
+     * @param role   the logged-in user's role; with no role, nothing is listed
      * @return the projects, earliest deadline first
      */
-    public List<Project> getProjects(int managerId) {
-        return projectRepository.findByManagerId(managerId);
+    public List<Project> getProjectsFor(int userId, Role role) {
+        if (role == Role.MANAGER) {
+            return projectRepository.findByManagerId(userId);
+        }
+        if (role == Role.EMPLOYEE) {
+            return projectRepository.findByAssignee(userId);
+        }
+        return List.of();
     }
 
     /**
-     * Lists an employee's projects: the ones they are assigned to tasks in ("Mine projekter").
-     * An employee manages no projects, so {@link #getProjects(int)} would always be empty for them.
+     * Checks that the logged-in user may open this project: the manager who owns it,
+     * or an employee assigned to a task in it. Anyone else gets the same answer as for
+     * an unknown id, so the check doesn't reveal which projects exist (F2).
+     * Who may change a project is decided by this check plus RoleCheck (only managers).
      *
-     * @param userId the logged-in employee's id
-     * @return the projects, earliest deadline first
+     * @param userId    the logged-in user's id, from the session
+     * @param role      the logged-in user's role; may be null
+     * @param projectId the project the request is about
+     * @throws NotFoundException if the project doesn't exist or this user may not open it
      */
-    public List<Project> getAssignedProjects(int userId) {
-        return projectRepository.findByAssignee(userId);
+    public void requireAccess(int userId, Role role, int projectId) {
+        Project project = getProject(projectId);
+        boolean owner = role == Role.MANAGER && project.getManagerId() == userId;
+        boolean assigned = role == Role.EMPLOYEE && projectRepository.findByAssignee(userId).stream()
+                .anyMatch(assignedProject -> assignedProject.getId() == projectId);
+        if (!owner && !assigned) {
+            throw new NotFoundException(PROJECT_NOT_FOUND);
+        }
     }
 
     /**

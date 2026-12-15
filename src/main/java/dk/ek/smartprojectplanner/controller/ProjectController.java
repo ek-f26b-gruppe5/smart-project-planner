@@ -112,9 +112,7 @@ public class ProjectController {
     public String list(@SessionAttribute("userId") int userId,
                        @SessionAttribute(name = "userRole", required = false) Role userRole,
                        Model model) {
-        model.addAttribute(PROJECTS, userRole == Role.EMPLOYEE
-                ? projectService.getAssignedProjects(userId)
-                : projectService.getProjects(userId));
+        model.addAttribute(PROJECTS, projectService.getProjectsFor(userId, userRole));
         return LIST_VIEW;
     }
 

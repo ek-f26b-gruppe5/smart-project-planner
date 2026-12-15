@@ -478,4 +478,115 @@ class ProjectServiceTest {
         // Act + Assert
         assertThrows(NotFoundException.class, () -> service.getProject(9999));
     }
+
+    // ---------- getProjectsFor (N5) ----------
+
+    /** A manager → their own projects. */
+    @Test
+    void getProjectsFor_manager_returnsOwnProjects() {
+        // Arrange
+        List<Project> own = List.of(ownProject());
+        when(projectRepository.findByManagerId(MANAGER_ID)).thenReturn(own);
+
+        // Act
+        List<Project> result = service.getProjectsFor(MANAGER_ID, Role.MANAGER);
+
+        // Assert
+        assertEquals(own, result);
+    }
+
+    /** An employee → the projects they are assigned to tasks in. */
+    @Test
+    void getProjectsFor_employee_returnsAssignedProjects() {
+        // Arrange
+        List<Project> assigned = List.of(ownProject());
+        when(projectRepository.findByAssignee(EMPLOYEE_ID)).thenReturn(assigned);
+
+        // Act
+        List<Project> result = service.getProjectsFor(EMPLOYEE_ID, Role.EMPLOYEE);
+
+        // Assert
+        assertEquals(assigned, result);
+    }
+
+    /** No role → nothing is listed. */
+    @Test
+    void getProjectsFor_noRole_returnsNothing() {
+        // Act
+        List<Project> result = service.getProjectsFor(MANAGER_ID, null);
+
+        // Assert
+        assertTrue(result.isEmpty());
+    }
+
+    // ---------- requireAccess (F2) ----------
+
+    /** The manager who owns the project → allowed. */
+    @Test
+    void requireAccess_owner_passes() {
+        // Arrange
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(ownProject()));
+
+        // Act + Assert
+        assertDoesNotThrow(() -> service.requireAccess(MANAGER_ID, Role.MANAGER, PROJECT_ID));
+    }
+
+    /** Another manager → NotFoundException, the same as for an unknown id. */
+    @Test
+    void requireAccess_otherManager_throwsNotFound() {
+        // Arrange
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(ownProject()));
+
+        // Act + Assert
+        NotFoundException ex = assertThrows(NotFoundException.class,
+                () -> service.requireAccess(OTHER_MANAGER_ID, Role.MANAGER, PROJECT_ID));
+        assertEquals(ProjectService.PROJECT_NOT_FOUND, ex.getMessage());
+    }
+
+    /** An employee assigned to a task in the project → allowed. */
+    @Test
+    void requireAccess_assignedEmployee_passes() {
+        // Arrange
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(ownProject()));
+        when(projectRepository.findByAssignee(EMPLOYEE_ID)).thenReturn(List.of(ownProject()));
+
+        // Act + Assert
+        assertDoesNotThrow(() -> service.requireAccess(EMPLOYEE_ID, Role.EMPLOYEE, PROJECT_ID));
+    }
+
+    /** An employee with no task in the project → NotFoundException. */
+    @Test
+    void requireAccess_unassignedEmployee_throwsNotFound() {
+        // Arrange
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(ownProject()));
+        when(projectRepository.findByAssignee(EMPLOYEE_ID)).thenReturn(List.of());
+
+        // Act + Assert
+        assertThrows(NotFoundException.class, () -> service.requireAccess(EMPLOYEE_ID, Role.EMPLOYEE, PROJECT_ID));
+    }
+
+    /** An id no project has → NotFoundException. */
+    @Test
+    void requireAccess_unknownProject_throwsNotFound() {
+        // Arrange
+        when(projectRepository.findById(9999)).thenReturn(Optional.empty());
+
+        // Act + Assert
+        assertThrows(NotFoundException.class, () -> service.requireAccess(MANAGER_ID, Role.MANAGER, 9999));
+    }
+
+    /** No role, even with the owner's id → NotFoundException. */
+    @Test
+    void requireAccess_noRole_throwsNotFound() {
+        // Arrange
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(ownProject()));
+
+        // Act + Assert
+        assertThrows(NotFoundException.class, () -> service.requireAccess(MANAGER_ID, null, PROJECT_ID));
+    }
+
+    /** The project from TestData, owned by Lea (MANAGER_ID). */
+    private Project ownProject() {
+        return new Project(PROJECT_ID, MANAGER_ID, PROJECT_NAME, PROJECT_DESCRIPTION, START, DEADLINE);
+    }
 }

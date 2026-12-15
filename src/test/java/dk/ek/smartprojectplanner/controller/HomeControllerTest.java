@@ -37,6 +37,7 @@ import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -73,7 +74,7 @@ class HomeControllerTest {
         project.setDeadline(DEADLINE);
         List<Project> projects = new ArrayList<>();
         projects.add(project);
-        when(projectService.getProjects(MANAGER_ID)).thenReturn(projects);
+        when(projectService.getProjectsFor(eq(MANAGER_ID), any())).thenReturn(projects);
 
         // Act + Assert
         mockMvc.perform(get("/").sessionAttr("userId", MANAGER_ID))
@@ -94,7 +95,7 @@ class HomeControllerTest {
         projects.add(project);
         Map<Integer, ProjectSummary> summaries = new HashMap<>();
         summaries.put(PROJECT_ID, new ProjectSummary(18, DailyNeed.perDay(3.5)));
-        when(projectService.getProjects(MANAGER_ID)).thenReturn(projects);
+        when(projectService.getProjectsFor(eq(MANAGER_ID), any())).thenReturn(projects);
         when(taskService.getProjectSummaries(projects)).thenReturn(summaries);
 
         // Act
@@ -116,7 +117,7 @@ class HomeControllerTest {
         projects.add(project);
         Map<Integer, ProjectSummary> summaries = new HashMap<>();
         summaries.put(PROJECT_ID, new ProjectSummary(18, DailyNeed.overdue()));
-        when(projectService.getProjects(MANAGER_ID)).thenReturn(projects);
+        when(projectService.getProjectsFor(eq(MANAGER_ID), any())).thenReturn(projects);
         when(taskService.getProjectSummaries(projects)).thenReturn(summaries);
 
         // Act
@@ -132,7 +133,7 @@ class HomeControllerTest {
     @Test
     void index_noProjects_showsEmptyDashboard() throws Exception {
         // Arrange: the user has no projects
-        when(projectService.getProjects(MANAGER_ID)).thenReturn(new ArrayList<>());
+        when(projectService.getProjectsFor(eq(MANAGER_ID), any())).thenReturn(new ArrayList<>());
 
         // Act + Assert
         mockMvc.perform(get("/").sessionAttr("userId", 1))
@@ -233,7 +234,7 @@ class HomeControllerTest {
     void index_employee_showsMyWeekAndAssignedProjects() throws Exception {
         // Arrange
         when(workloadService.getMyWeek(EMPLOYEE_ID, null, null)).thenReturn(madsWeek52());
-        when(projectService.getAssignedProjects(EMPLOYEE_ID))
+        when(projectService.getProjectsFor(EMPLOYEE_ID, Role.EMPLOYEE))
                 .thenReturn(List.of(new Project(PROJECT_ID, MANAGER_ID, PROJECT_NAME, null, START, DEADLINE)));
 
         // Act
@@ -246,7 +247,6 @@ class HomeControllerTest {
                 .andExpect(content().string(containsString("<td class=\"table__cell\">12,5 t</td>")))
                 .andExpect(content().string(containsString(PROJECT_NAME)))
                 .andExpect(content().string(org.hamcrest.Matchers.not(containsString("Arbejdsbelastning · Uge"))));
-        verify(projectService, never()).getProjects(anyInt());
         verify(userService, never()).getEmployees(any());
     }
 

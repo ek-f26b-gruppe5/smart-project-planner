@@ -27,6 +27,9 @@ public final class TestData {
     public static final String NEW_EMPLOYEE_NAME = "Nina Ny";
     public static final String NEW_EMPLOYEE_EMAIL = "nina.ny@example.com";
 
+    /** Another manager, not in h2init.sql: owns none of the test projects (F2 access tests). */
+    public static final int OTHER_MANAGER_ID = 3;
+
     /** An id no user has. */
     public static final int UNKNOWN_USER_ID = 999;
 
