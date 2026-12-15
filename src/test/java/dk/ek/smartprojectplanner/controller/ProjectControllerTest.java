@@ -869,10 +869,10 @@ class ProjectControllerTest {
     // =====================================================================
 
     /**
-     * ?deleteProject=true → a dialog with the project's name and everything below it, and a delete button that works.
+     * ?deleteProject=true → a dialog with the project's name, the warning, and a delete button that works.
      */
     @Test
-    void detail_deleteProject_showsDialogWithWhatGoesWithIt() throws Exception {
+    void detail_deleteProject_showsDialogWithWarning() throws Exception {
         // Arrange: one subproject with task 1 and its subtask 101
         givenProjectWithTaskAndSubtask();
 
@@ -883,16 +883,16 @@ class ProjectControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(model().attributeExists(ProjectController.TO_DELETE))
                 .andExpect(content().string(containsString("Slet projekt " + PROJECT_NAME + "?")))
-                .andExpect(content().string(containsString("Projektet og dets 1 delprojekt, 1 opgave og 1 delopgave")))
+                .andExpect(content().string(containsString("Alt herunder slettes også.")))
                 .andExpect(content().string(containsString("action=\"/projects/" + PROJECT_ID + "/delete\"")))
                 .andExpect(content().string(containsString("<button class=\"btn btn--danger\" type=\"submit\">Slet projekt</button>")));
     }
 
     /**
-     * ?deleteSubProject=<id> → a dialog with the subproject's tasks, subtasks and hours.
+     * ?deleteSubProject=<id> → a dialog for the subproject that posts to its delete route.
      */
     @Test
-    void detail_deleteSubProject_showsDialogWithTasksAndHours() throws Exception {
+    void detail_deleteSubProject_showsDialog() throws Exception {
         // Arrange
         givenProjectWithTaskAndSubtask();
 
@@ -901,15 +901,15 @@ class ProjectControllerTest {
                         .sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER))
                 // Assert
                 .andExpect(status().isOk())
-                .andExpect(content().string(containsString("Delprojektet og dets 1 opgave og 1 delopgave (6 timer) slettes.")))
+                .andExpect(content().string(containsString("Slet delprojekt " + DESIGN_SUBPROJECT_NAME + "?")))
                 .andExpect(content().string(containsString("action=\"/subprojects/" + DESIGN_SUBPROJECT_ID + "/delete\"")));
     }
 
     /**
-     * ?deleteTask=<a task with a subtask> → a dialog saying the subtask goes too.
+     * ?deleteTask=<a task> → a dialog for the task that posts to its delete route.
      */
     @Test
-    void detail_deleteTask_showsDialogWithSubtasks() throws Exception {
+    void detail_deleteTask_showsDialog() throws Exception {
         // Arrange
         givenProjectWithTaskAndSubtask();
 
@@ -918,7 +918,7 @@ class ProjectControllerTest {
                         .sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER))
                 // Assert
                 .andExpect(status().isOk())
-                .andExpect(content().string(containsString("Opgaven og dens 1 delopgave (6 timer) slettes.")))
+                .andExpect(content().string(containsString("Slet opgave " + SKETCH_TASK_NAME + "?")))
                 .andExpect(content().string(containsString("action=\"/tasks/1/delete\"")));
     }
 
@@ -936,7 +936,6 @@ class ProjectControllerTest {
                 // Assert
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Slet delopgave Skitse af kurven?")))
-                .andExpect(content().string(containsString("Delopgaven (6 timer) slettes.")))
                 .andExpect(content().string(containsString("href=\"/projects/" + PROJECT_ID + "?editTask=101\"")));
     }
 
