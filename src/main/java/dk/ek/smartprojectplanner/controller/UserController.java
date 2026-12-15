@@ -7,6 +7,7 @@ import dk.ek.smartprojectplanner.model.Role;
 import dk.ek.smartprojectplanner.model.User;
 import dk.ek.smartprojectplanner.service.RoleCheck;
 import dk.ek.smartprojectplanner.service.UserService;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -28,7 +29,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 @Controller
 public class UserController {
 
-    // ---------- Placeholders: change when the endpoint decision is made ----------
+    // ---------- Paths and views ----------
     static final String NEW_EMPLOYEE_PATH = "/employees/new";
     static final String CREATE_EMPLOYEE_PATH = "/employees";
     static final String LIST_EMPLOYEES_PATH = "/employees";
@@ -240,6 +241,7 @@ public class UserController {
      *
      * @param email    the e-mail the user typed
      * @param password the password the user typed, in plain text
+     * @param request  the request; its session gets a new id at login (F6)
      * @param session  the session where the logged-in user's id, name and role are stored
      * @param model    gets an {@code "error"} message if the login fails
      * @return a redirect to {@code /} on success, otherwise the login page with an error
@@ -247,10 +249,13 @@ public class UserController {
     @PostMapping("/login")
     public String login(@RequestParam String email,
                         @RequestParam String password,
+                        HttpServletRequest request,
                         HttpSession session,
                         Model model) {
         try {
             User user = userService.login(email, password);
+            // F6: a new session id at login, so an id someone planted before login is useless (session fixation)
+            request.changeSessionId();
             session.setAttribute("userId", user.getId());
             session.setAttribute("userName", user.getName());   // shown in the header
             session.setAttribute("userRole", user.getRole());   // used for "only managers" checks

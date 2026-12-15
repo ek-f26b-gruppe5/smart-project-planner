@@ -51,6 +51,19 @@ public class ProjectOverview {
     public DailyNeed getDailyNeed() { return dailyNeed; }
 
     /**
+     * How much of the project is "Færdig", for the dashboard's progress bar (F4): the finished hours
+     * as a share of all hours, rounded to whole percent.
+     *
+     * @return 0–100; 0 for a project without hours
+     */
+    public int getDonePercent() {
+        if (hours == 0) {
+            return 0;
+        }
+        return (int) Math.round((hours - remainingHours) * 100.0 / hours);
+    }
+
+    /**
      * Finds a subproject on this project.
      *
      * @param subProjectId the subproject's id
