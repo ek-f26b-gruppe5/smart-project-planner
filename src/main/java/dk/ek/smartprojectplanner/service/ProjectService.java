@@ -152,6 +152,21 @@ public class ProjectService {
     }
 
     /**
+     * The same check as {@link #requireAccess(int, Role, int)}, for a request that names a subproject:
+     * finds the subproject's project first.
+     *
+     * @param userId       the logged-in user's id, from the session
+     * @param role         the logged-in user's role; may be null
+     * @param subProjectId the subproject the request is about
+     * @throws NotFoundException if the subproject doesn't exist, or its project isn't one this user may open
+     */
+    public void requireAccessToSubProject(int userId, Role role, int subProjectId) {
+        SubProject subProject = subProjectRepository.findById(subProjectId)
+                .orElseThrow(() -> new NotFoundException(SubProjectService.SUB_PROJECT_NOT_FOUND));
+        requireAccess(userId, role, subProject.getProjectId());
+    }
+
+    /**
      * Finds one project by its id.
      *
      * @param id the project's id

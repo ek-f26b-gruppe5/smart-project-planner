@@ -123,6 +123,7 @@ public class ProjectController {
      * and a delete dialog (US8) with one of the delete parameters.
      *
      * @param id               the project's id, from the URL
+     * @param userId           the logged-in user's id, from the session; only their own projects (F2)
      * @param editProject      true opens the panel for the project
      * @param editSubProject   the id of a subproject on this project to open the panel for, or null
      * @param editTask         the id of a task or subtask on this project to open the panel for, or null
@@ -136,6 +137,7 @@ public class ProjectController {
      */
     @GetMapping(DETAIL_PATH)
     public String detail(@PathVariable int id,
+                         @SessionAttribute("userId") int userId,
                          @RequestParam(required = false) Boolean editProject,
                          @RequestParam(required = false) Integer editSubProject,
                          @RequestParam(required = false) Integer editTask,
@@ -144,6 +146,7 @@ public class ProjectController {
                          @RequestParam(required = false) Integer deleteTask,
                          @SessionAttribute(name = "userRole", required = false) Role userRole,
                          Model model) {
+        projectService.requireAccess(userId, userRole, id);   // F2, first: only a project this user has access to
         Project project = projectService.getProject(id);   // first, so an unknown id gives 404
         model.addAttribute(PROJECT, project);
         List<SubProjectOverview> subProjects = taskService.getSubProjectOverviews(id);
@@ -344,6 +347,7 @@ public class ProjectController {
      * goes back to the project page with a confirmation. If not, the panel opens again with the error message.
      *
      * @param id            the project's id, from the URL; never taken from the form
+     * @param userId        the logged-in user's id, from the session; only their own projects (F2)
      * @param userRole      the logged-in user's role from the session; only managers may update
      * @param form          the panel's fields, bound into a Project
      * @param bindingResult errors from turning the text into a Project, e.g. an unreadable date
@@ -352,11 +356,13 @@ public class ProjectController {
      */
     @PostMapping(UPDATE_PATH)
     public String update(@PathVariable int id,
+                         @SessionAttribute("userId") int userId,
                          @SessionAttribute(name = "userRole", required = false) Role userRole,
                          @ModelAttribute(PROJECT) Project form,
                          BindingResult bindingResult,
                          RedirectAttributes redirect) {
         RoleCheck.requireManager(userRole);   // first, so an employee never even gets the date message
+        projectService.requireAccess(userId, userRole, id);   // F2: only a project this user has access to
         String projectPage = "redirect:/projects/" + id;
         if (bindingResult.hasErrors()) {
             redirect.addFlashAttribute(ERROR, INVALID_DATE);
@@ -378,14 +384,18 @@ public class ProjectController {
      * and an unknown id the 404 page (GlobalExceptionHandler).
      *
      * @param id       the project's id, from the URL
+     * @param userId   the logged-in user's id, from the session; only their own projects (F2)
      * @param userRole the logged-in user's role from the session; only managers may delete
      * @param redirect carries the confirmation across the redirect
      * @return a redirect to the project list
      */
     @PostMapping(DELETE_PATH)
     public String delete(@PathVariable int id,
+                         @SessionAttribute("userId") int userId,
                          @SessionAttribute(name = "userRole", required = false) Role userRole,
                          RedirectAttributes redirect) {
+        RoleCheck.requireManager(userRole);   // first: only managers may change anything
+        projectService.requireAccess(userId, userRole, id);   // F2: only a project this user has access to
         projectService.delete(userRole, id);
         redirect.addFlashAttribute(FLASH, DELETED);
         return "redirect:" + LIST_PATH;

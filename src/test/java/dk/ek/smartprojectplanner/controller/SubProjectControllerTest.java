@@ -393,4 +393,35 @@ class SubProjectControllerTest {
                 .andExpect(view().name("error/404"));
         verify(subProjectService, never()).delete(any(), anyInt());
     }
+
+    // ---------- F2: another manager's project ----------
+
+    /** Another manager creates a subproject in the project → the 404 page, and nothing is created. */
+    @Test
+    void create_otherManager_shows404PageAndCreatesNothing() throws Exception {
+        // Arrange: the project isn't this manager's
+        doThrow(new NotFoundException("Projektet findes ikke.")).when(projectService).requireAccess(OTHER_MANAGER_ID, Role.MANAGER, PROJECT_ID);
+
+        // Act + Assert
+        mockMvc.perform(post(SubProjectController.CREATE_PATH, PROJECT_ID)
+                        .sessionAttr("userId", OTHER_MANAGER_ID).sessionAttr("userRole", Role.MANAGER)
+                        .param("name", NEW_SUBPROJECT_NAME))
+                .andExpect(status().isNotFound());
+        verify(subProjectService, never()).create(any(), any());
+    }
+
+    /** Another manager changes a subproject in the project → the 404 page, and nothing is updated. */
+    @Test
+    void update_otherManager_shows404PageAndUpdatesNothing() throws Exception {
+        // Arrange
+        doThrow(new NotFoundException("Projektet findes ikke.")).when(projectService)
+                .requireAccessToSubProject(OTHER_MANAGER_ID, Role.MANAGER, DESIGN_SUBPROJECT_ID);
+
+        // Act + Assert
+        mockMvc.perform(post(SubProjectController.UPDATE_PATH, DESIGN_SUBPROJECT_ID)
+                        .sessionAttr("userId", OTHER_MANAGER_ID).sessionAttr("userRole", Role.MANAGER)
+                        .param("name", NEW_SUBPROJECT_NAME))
+                .andExpect(status().isNotFound());
+        verify(subProjectService, never()).update(any(), anyInt(), any());
+    }
 }

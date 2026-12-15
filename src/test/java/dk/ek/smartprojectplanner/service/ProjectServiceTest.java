@@ -589,4 +589,30 @@ class ProjectServiceTest {
     private Project ownProject() {
         return new Project(PROJECT_ID, MANAGER_ID, PROJECT_NAME, PROJECT_DESCRIPTION, START, DEADLINE);
     }
+
+    // ---------- requireAccessToSubProject (F2) ----------
+
+    /** A subproject in the manager's own project → allowed. */
+    @Test
+    void requireAccessToSubProject_ownProject_passes() {
+        // Arrange
+        when(subProjectRepository.findById(DESIGN_SUBPROJECT_ID)).thenReturn(Optional.of(
+                new SubProject(DESIGN_SUBPROJECT_ID, PROJECT_ID, "Design", WorkStatus.NOT_STARTED, START, DEADLINE)));
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(ownProject()));
+
+        // Act + Assert
+        assertDoesNotThrow(() -> service.requireAccessToSubProject(MANAGER_ID, Role.MANAGER, DESIGN_SUBPROJECT_ID));
+    }
+
+    /** An id no subproject has → NotFoundException with the subproject's message. */
+    @Test
+    void requireAccessToSubProject_unknownSubProject_throwsNotFound() {
+        // Arrange
+        when(subProjectRepository.findById(9999)).thenReturn(Optional.empty());
+
+        // Act + Assert
+        NotFoundException ex = assertThrows(NotFoundException.class,
+                () -> service.requireAccessToSubProject(MANAGER_ID, Role.MANAGER, 9999));
+        assertEquals(SubProjectService.SUB_PROJECT_NOT_FOUND, ex.getMessage());
+    }
 }

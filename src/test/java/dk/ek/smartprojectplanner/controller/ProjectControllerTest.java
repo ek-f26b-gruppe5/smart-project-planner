@@ -1110,4 +1110,47 @@ class ProjectControllerTest {
                 .andExpect(content().string(containsString("<option value=\"2\" selected=\"selected\">UX-design</option>")))
                 .andExpect(content().string(containsString("<option value=\"3\">Frontend</option>")));
     }
+
+    // ---------- F2: another manager's project ----------
+
+    /** Another manager opens the project page → the 404 page, and the project is never loaded. */
+    @Test
+    void detail_otherManager_shows404Page() throws Exception {
+        // Arrange: the project isn't this manager's
+        doThrow(new NotFoundException("Projektet findes ikke.")).when(projectService).requireAccess(OTHER_MANAGER_ID, Role.MANAGER, PROJECT_ID);
+
+        // Act + Assert
+        mockMvc.perform(get(ProjectController.DETAIL_PATH, PROJECT_ID)
+                        .sessionAttr("userId", OTHER_MANAGER_ID).sessionAttr("userRole", Role.MANAGER))
+                .andExpect(status().isNotFound())
+                .andExpect(view().name("error/404"));
+        verify(projectService, never()).getProject(anyInt());
+    }
+
+    /** Another manager changes the project → the 404 page, and nothing is updated. */
+    @Test
+    void update_otherManager_shows404PageAndUpdatesNothing() throws Exception {
+        // Arrange
+        doThrow(new NotFoundException("Projektet findes ikke.")).when(projectService).requireAccess(OTHER_MANAGER_ID, Role.MANAGER, PROJECT_ID);
+
+        // Act + Assert
+        mockMvc.perform(post(ProjectController.UPDATE_PATH, PROJECT_ID)
+                        .sessionAttr("userId", OTHER_MANAGER_ID).sessionAttr("userRole", Role.MANAGER)
+                        .param("name", PROJECT_NAME))
+                .andExpect(status().isNotFound());
+        verify(projectService, never()).update(any(), anyInt(), any());
+    }
+
+    /** Another manager deletes the project → the 404 page, and nothing is deleted. */
+    @Test
+    void delete_otherManager_shows404PageAndDeletesNothing() throws Exception {
+        // Arrange
+        doThrow(new NotFoundException("Projektet findes ikke.")).when(projectService).requireAccess(OTHER_MANAGER_ID, Role.MANAGER, PROJECT_ID);
+
+        // Act + Assert
+        mockMvc.perform(post(ProjectController.DELETE_PATH, PROJECT_ID)
+                        .sessionAttr("userId", OTHER_MANAGER_ID).sessionAttr("userRole", Role.MANAGER))
+                .andExpect(status().isNotFound());
+        verify(projectService, never()).delete(any(), anyInt());
+    }
 }
