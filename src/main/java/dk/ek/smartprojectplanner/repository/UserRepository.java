@@ -16,7 +16,9 @@ public class UserRepository {
     private static final String INSERT_USER =
             "INSERT INTO app_user (name, email, password_hash, role, weekly_hours) VALUES (?, ?, ?, ?, ?)";
     private static final String SELECT_BY_EMAIL =
-            "SELECT id, name, email, password_hash, role FROM app_user WHERE email = ?";
+            "SELECT id, name, email, role FROM app_user WHERE email = ?";
+    private static final String SELECT_PASSWORD_HASH =
+            "SELECT password_hash FROM app_user WHERE id = ?";
     // ORDER BY role: 'EMPLOYEE' comes before 'MANAGER', so the employees are listed first
     private static final String SELECT_ALL_SUMMARIES =
             "SELECT id, name, email, role, weekly_hours FROM app_user ORDER BY role, name";
@@ -34,7 +36,6 @@ public class UserRepository {
             rs.getInt("id"),
             rs.getString("name"),
             rs.getString("email"),
-            rs.getString("password_hash"),
             Role.valueOf(rs.getString("role")));
 
     // The same row without the password hash, for the Medarbejdere page and a task's assignees.
@@ -64,6 +65,18 @@ public class UserRepository {
      */
     public Optional<User> findByEmail(String email) {
         return jdbcTemplate.query(SELECT_BY_EMAIL, USER_MAPPER, email)
+                .stream()
+                .findFirst();
+    }
+
+    /**
+     * Finds a user's password hash, for checking a password at login. Kept out of User, so a hash can never reach a page.
+     *
+     * @param userId the user's id
+     * @return the BCrypt hash, or empty if no user has that id
+     */
+    public Optional<String> findPasswordHash(int userId) {
+        return jdbcTemplate.queryForList(SELECT_PASSWORD_HASH, String.class, userId)
                 .stream()
                 .findFirst();
     }

@@ -5,18 +5,16 @@ public class User {
     private Integer id;
     private String name;
     private String email;
-    private String passwordHash;
     private Role role;
 
     // Empty constructor
     public User() {}
 
     // Constructor
-    public User(Integer id, String name, String email, String passwordHash, Role role) {
+    public User(Integer id, String name, String email, Role role) {
         this.id = id;
         this.name = name;
         this.email = email;
-        this.passwordHash = passwordHash;
         this.role = role;
     }
 
@@ -45,14 +43,6 @@ public class User {
         this.email = email;
     }
 
-    public String getPasswordHash() {
-        return passwordHash;
-    }
-
-    public void setPasswordHash(String passwordHash) {
-        this.passwordHash = passwordHash;
-    }
-
     public Role getRole() {
         return role;
     }
@@ -61,5 +51,4 @@ public class User {
         this.role = role;
     }
 
-    // No toString() that can leak the passwordHash by accident
 }

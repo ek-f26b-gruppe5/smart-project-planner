@@ -67,7 +67,7 @@ class UserControllerTest {
     @Test
     void login_correctCredentials_storesUserInSessionAndRedirectsToFrontPage() throws Exception {
         // Arrange
-        User user = new User(MANAGER_ID, MANAGER_NAME, MANAGER_EMAIL, "hash", Role.MANAGER);
+        User user = new User(MANAGER_ID, MANAGER_NAME, MANAGER_EMAIL, Role.MANAGER);
         when(userService.login(MANAGER_EMAIL, VALID_PASSWORD)).thenReturn(user);
 
         // Act + Assert

@@ -55,6 +55,29 @@ class UserRepositoryTest {
         assertTrue(user.isEmpty());
     }
 
+    // ---------- findPasswordHash ----------
+
+    /** Finds the stored password hash of an existing user. */
+    @Test
+    void findPasswordHash_existingUser_returnsHash() {
+        // Act
+        Optional<String> hash = userRepository.findPasswordHash(MANAGER_ID);
+
+        // Assert
+        assertTrue(hash.isPresent());
+        assertEquals(SEEDED_PASSWORD_HASH, hash.get());
+    }
+
+    /** Returns empty for an id no user has. */
+    @Test
+    void findPasswordHash_unknownId_returnsEmpty() {
+        // Act
+        Optional<String> hash = userRepository.findPasswordHash(UNKNOWN_USER_ID);
+
+        // Assert
+        assertTrue(hash.isEmpty());
+    }
+
     // ---------- save ----------
 
     /**

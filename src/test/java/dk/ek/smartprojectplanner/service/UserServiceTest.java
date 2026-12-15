@@ -36,6 +36,7 @@ import java.util.Optional;
 import static dk.ek.smartprojectplanner.TestData.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
@@ -325,7 +326,7 @@ class UserServiceTest {
     @Test
     void createEmployee_emailAlreadyTaken_throwsAndDoesNotSave() {
         // Arrange: the new employee is given an e-mail that an existing employee already has
-        User existing = new User(EMPLOYEE_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, "hash", Role.EMPLOYEE);
+        User existing = new User(EMPLOYEE_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, Role.EMPLOYEE);
         when(repository.findByEmail(EMPLOYEE_EMAIL)).thenReturn(Optional.of(existing));
 
         // Act + Assert
@@ -360,9 +361,12 @@ class UserServiceTest {
      */
     @Test
     void login_correctPassword_returnsUser() {
-        // Arrange: a user with a known password
-        User user = new User(MANAGER_ID, MANAGER_NAME, MANAGER_EMAIL, passwordEncoder.encode(VALID_PASSWORD), Role.MANAGER);
+        // Arrange: a user with a known password. The hash is made first: passwordEncoder is a spy,
+        // and calling it inside when(...).thenReturn(...) would leave the stubbing unfinished
+        String hash = passwordEncoder.encode(VALID_PASSWORD);
+        User user = new User(MANAGER_ID, MANAGER_NAME, MANAGER_EMAIL, Role.MANAGER);
         when(repository.findByEmail(MANAGER_EMAIL)).thenReturn(Optional.of(user));
+        when(repository.findPasswordHash(MANAGER_ID)).thenReturn(Optional.of(hash));
 
         // Act
         User result = service.login("  " + MANAGER_EMAIL.toUpperCase() + " ", VALID_PASSWORD);
@@ -376,9 +380,12 @@ class UserServiceTest {
      */
     @Test
     void login_wrongPassword_throws() {
-        // Arrange: a user with a known password
-        User user = new User(MANAGER_ID, MANAGER_NAME, MANAGER_EMAIL, passwordEncoder.encode(VALID_PASSWORD), Role.MANAGER);
+        // Arrange: a user with a known password. The hash is made first: passwordEncoder is a spy,
+        // and calling it inside when(...).thenReturn(...) would leave the stubbing unfinished
+        String hash = passwordEncoder.encode(VALID_PASSWORD);
+        User user = new User(MANAGER_ID, MANAGER_NAME, MANAGER_EMAIL, Role.MANAGER);
         when(repository.findByEmail(MANAGER_EMAIL)).thenReturn(Optional.of(user));
+        when(repository.findPasswordHash(MANAGER_ID)).thenReturn(Optional.of(hash));
 
         // Act + Assert
         InvalidLoginException ex = assertThrows(InvalidLoginException.class,
@@ -398,6 +405,22 @@ class UserServiceTest {
         // Act + Assert
         InvalidLoginException ex = assertThrows(InvalidLoginException.class,
                 () -> service.login(UNKNOWN_EMAIL, VALID_PASSWORD));
+
+        assertEquals(UserService.INVALID_LOGIN, ex.getMessage());
+        verify(repository, never()).findPasswordHash(anyInt());
+    }
+
+    /** Login fails with the normal message when the user's password hash can't be found. */
+    @Test
+    void login_hashMissing_throws() {
+        // Arrange: the e-mail finds a user, but the hash is gone (deleted between the two queries)
+        User user = new User(MANAGER_ID, MANAGER_NAME, MANAGER_EMAIL, Role.MANAGER);
+        when(repository.findByEmail(MANAGER_EMAIL)).thenReturn(Optional.of(user));
+        when(repository.findPasswordHash(MANAGER_ID)).thenReturn(Optional.empty());
+
+        // Act + Assert
+        InvalidLoginException ex = assertThrows(InvalidLoginException.class,
+                () -> service.login(MANAGER_EMAIL, VALID_PASSWORD));
 
         assertEquals(UserService.INVALID_LOGIN, ex.getMessage());
     }
@@ -642,7 +665,7 @@ class UserServiceTest {
         // Arrange
         givenEmployeeExists();
         when(repository.findByEmail(EMPLOYEE_EMAIL))
-                .thenReturn(Optional.of(new User(EMPLOYEE_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, "hash", Role.EMPLOYEE)));
+                .thenReturn(Optional.of(new User(EMPLOYEE_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, Role.EMPLOYEE)));
 
         // Act
         service.updateEmployee(Role.MANAGER, EMPLOYEE_ID, NEW_EMPLOYEE_NAME, EMPLOYEE_EMAIL, null, EmployeeSummary.DEFAULT_WEEKLY_HOURS);
@@ -659,7 +682,7 @@ class UserServiceTest {
         // Arrange
         givenEmployeeExists();
         when(repository.findByEmail(MANAGER_EMAIL))
-                .thenReturn(Optional.of(new User(MANAGER_ID, MANAGER_NAME, MANAGER_EMAIL, "hash", Role.MANAGER)));
+                .thenReturn(Optional.of(new User(MANAGER_ID, MANAGER_NAME, MANAGER_EMAIL, Role.MANAGER)));
 
         // Act + Assert
         InvalidInputException e = assertThrows(InvalidInputException.class,
@@ -753,7 +776,7 @@ class UserServiceTest {
         when(repository.findSummaryById(MANAGER_ID))
                 .thenReturn(Optional.of(new EmployeeSummary(MANAGER_ID, MANAGER_NAME, MANAGER_EMAIL, Role.MANAGER)));
         when(repository.findByEmail(MANAGER_EMAIL))
-                .thenReturn(Optional.of(new User(MANAGER_ID, MANAGER_NAME, MANAGER_EMAIL, "hash", Role.MANAGER)));
+                .thenReturn(Optional.of(new User(MANAGER_ID, MANAGER_NAME, MANAGER_EMAIL, Role.MANAGER)));
 
         // Act
         service.updateEmployee(Role.MANAGER, MANAGER_ID, "Lea Ny", MANAGER_EMAIL, null, EmployeeSummary.DEFAULT_WEEKLY_HOURS);
@@ -868,7 +891,7 @@ class UserServiceTest {
     void createEmployee_withCompetences_savesThem() {
         // Arrange: the e-mail is free before saving, and the new user has id 7 after
         givenCompetenceList();
-        User saved = new User(7, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, "hash", Role.EMPLOYEE);
+        User saved = new User(7, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, Role.EMPLOYEE);
         when(repository.findByEmail(NEW_EMPLOYEE_EMAIL)).thenReturn(Optional.empty(), Optional.of(saved));
 
         // Act

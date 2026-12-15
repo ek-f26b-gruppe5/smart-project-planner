@@ -101,7 +101,9 @@ public class UserService {
                     log.warn("Failed login: unknown e-mail");
                     return new InvalidLoginException(INVALID_LOGIN);
                 });
-        if (!passwordEncoder.matches(rawPassword, user.getPasswordHash())) {
+        // The hash is fetched on its own; empty if the user was deleted since the line above
+        String hash = userRepository.findPasswordHash(user.getId()).orElse(null);
+        if (hash == null || !passwordEncoder.matches(rawPassword, hash)) {
             log.warn("Failed login for user {}", user.getId());
             throw new InvalidLoginException(INVALID_LOGIN);
         }

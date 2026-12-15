@@ -38,6 +38,9 @@ public final class TestData {
     /** Meets every password rule. */
     public static final String VALID_PASSWORD = "Kodeord123";
 
+    /** The password hash both users have in h2init.sql. */
+    public static final String SEEDED_PASSWORD_HASH = "hash";
+
     /** Valid format, but not the user's password. */
     public static final String WRONG_PASSWORD = "Forkert123";
 
