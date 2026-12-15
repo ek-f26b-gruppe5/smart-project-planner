@@ -30,31 +30,16 @@ public class ProjectService {
 
     private final ProjectRepository projectRepository;
     private final SubProjectRepository subProjectRepository;
-    private final UserService userService;
 
     /**
      * Creates the service with what it needs.
      *
      * @param projectRepository    the SQL for projects
      * @param subProjectRepository finds a project's subprojects, so they still fit when its dates change
-     * @param userService          owns the "only managers" rule, reused here
      */
-    public ProjectService(ProjectRepository projectRepository, SubProjectRepository subProjectRepository,
-                          UserService userService) {
+    public ProjectService(ProjectRepository projectRepository, SubProjectRepository subProjectRepository) {
         this.projectRepository = projectRepository;
         this.subProjectRepository = subProjectRepository;
-        this.userService = userService;
-    }
-
-    /**
-     * Checks that the logged-in user may create projects (only managers).
-     * The controller calls this before showing the form.
-     *
-     * @param role the logged-in user's role; may be null
-     * @throws dk.ek.smartprojectplanner.exception.ForbiddenException if the role isn't MANAGER
-     */
-    public void requireCanCreate(Role role) {
-        userService.requireManager(role);
     }
 
     /**
@@ -69,7 +54,7 @@ public class ProjectService {
      */
     public int create(Role creatorRole, int managerId, Project form) {
         // 0. Only managers may create projects. Checked first, so nothing else happens if not
-        requireCanCreate(creatorRole);
+        RoleCheck.requireManager(creatorRole);
 
         // 1. clean and validate the input
         Project cleaned = cleanAndValidate(form);
@@ -91,7 +76,7 @@ public class ProjectService {
      */
     public void update(Role editorRole, int id, Project form) {
         // 0. Only managers may update projects. Checked first, so nothing else happens if not
-        userService.requireManager(editorRole);
+        RoleCheck.requireManager(editorRole);
 
         // 1. the project must exist
         getProject(id);
@@ -118,7 +103,7 @@ public class ProjectService {
      */
     public void delete(Role editorRole, int id) {
         // 0. Only managers may delete projects. Checked first, so nothing else happens if not
-        userService.requireManager(editorRole);
+        RoleCheck.requireManager(editorRole);
 
         // 1. the project must exist
         getProject(id);

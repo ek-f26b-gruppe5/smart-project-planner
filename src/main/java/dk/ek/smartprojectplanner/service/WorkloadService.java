@@ -96,7 +96,7 @@ public class WorkloadService {
      * @throws dk.ek.smartprojectplanner.exception.ForbiddenException if the role isn't MANAGER
      */
     public Workload getWeek(Role role, List<User> employees, Integer week, Integer year) {
-        userService.requireManager(role);
+        RoleCheck.requireManager(role);
 
         // 1. The period, and 2. every piece of open work's hours in it, with its assignees (two queries)
         Period period = resolvePeriod(week, year);

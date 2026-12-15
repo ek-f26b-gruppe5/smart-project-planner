@@ -5,9 +5,9 @@ import dk.ek.smartprojectplanner.model.Project;
 import dk.ek.smartprojectplanner.model.Role;
 import dk.ek.smartprojectplanner.model.SubProject;
 import dk.ek.smartprojectplanner.model.WorkStatus;
+import dk.ek.smartprojectplanner.service.RoleCheck;
 import dk.ek.smartprojectplanner.service.ProjectService;
 import dk.ek.smartprojectplanner.service.SubProjectService;
-import dk.ek.smartprojectplanner.service.UserService;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
@@ -45,21 +45,17 @@ public class SubProjectController {
 
     private final SubProjectService subProjectService;
     private final ProjectService projectService;
-    private final UserService userService;
 
     /**
      * Creates the controller with the services it needs.
      *
      * @param subProjectService creates subprojects
      * @param projectService    finds the parent project
-     * @param userService       owns the "only managers" rule
      */
     public SubProjectController(SubProjectService subProjectService,
-                                ProjectService projectService,
-                                UserService userService) {
+                                ProjectService projectService) {
         this.subProjectService = subProjectService;
         this.projectService = projectService;
-        this.userService = userService;
     }
 
     /**
@@ -75,7 +71,7 @@ public class SubProjectController {
     public String showCreateForm(@PathVariable int projectId,
                                  @SessionAttribute(name = "userRole", required = false) Role userRole,
                                  Model model) {
-        userService.requireManager(userRole);                    // employees get the 403 page
+        RoleCheck.requireManager(userRole);                    // employees get the 403 page
         Project project = projectService.getProject(projectId);  // unknown id gives the 404 page
 
         SubProject subProject = new SubProject();
@@ -107,7 +103,7 @@ public class SubProjectController {
                          BindingResult bindingResult,
                          Model model,
                          RedirectAttributes redirect) {
-        userService.requireManager(userRole);                    // first, so an employee never gets further
+        RoleCheck.requireManager(userRole);                    // first, so an employee never gets further
         Project project = projectService.getProject(projectId);
         form.setProjectId(projectId);                             // the URL decides the project, not the form
 
@@ -145,7 +141,7 @@ public class SubProjectController {
                          @ModelAttribute(SUB_PROJECT) SubProject form,
                          BindingResult bindingResult,
                          RedirectAttributes redirect) {
-        userService.requireManager(userRole);   // first, so an employee never gets further
+        RoleCheck.requireManager(userRole);   // first, so an employee never gets further
         String projectPage = "redirect:/projects/" + subProjectService.getSubProject(id).getProjectId();
         String panel = projectPage + "?editSubProject=" + id;
         if (bindingResult.hasErrors()) {
@@ -176,7 +172,7 @@ public class SubProjectController {
     public String delete(@PathVariable int id,
                          @SessionAttribute(name = "userRole", required = false) Role userRole,
                          RedirectAttributes redirect) {
-        userService.requireManager(userRole);   // first, so an employee can't learn which ids exist
+        RoleCheck.requireManager(userRole);   // first, so an employee can't learn which ids exist
         int projectId = subProjectService.getSubProject(id).getProjectId();   // before deleting; afterwards it's gone
         subProjectService.delete(userRole, id);
         redirect.addFlashAttribute(FLASH, DELETED);

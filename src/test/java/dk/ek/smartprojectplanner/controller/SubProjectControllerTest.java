@@ -9,7 +9,6 @@ import dk.ek.smartprojectplanner.model.SubProject;
 import dk.ek.smartprojectplanner.model.WorkStatus;
 import dk.ek.smartprojectplanner.service.ProjectService;
 import dk.ek.smartprojectplanner.service.SubProjectService;
-import dk.ek.smartprojectplanner.service.UserService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -35,8 +34,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * Web tests for SubProjectController: requests through MockMvc, the services are mocked.
- * UserService.requireManager does nothing for a manager (the mock's default) and is told
- * to throw in the tests about employees.
+ * RoleCheck is real: a manager passes, and an employee gets the 403 page.
  */
 @WebMvcTest(SubProjectController.class)
 class SubProjectControllerTest {
@@ -49,9 +47,6 @@ class SubProjectControllerTest {
 
     @MockitoBean
     private ProjectService projectService;
-
-    @MockitoBean
-    private UserService userService;
 
     private Project project;
 
@@ -89,9 +84,7 @@ class SubProjectControllerTest {
      */
     @Test
     void showCreateForm_employee_shows403Page() throws Exception {
-        // Arrange
-        doThrow(new ForbiddenException("Du har ikke adgang til denne side."))
-                .when(userService).requireManager(Role.EMPLOYEE);
+        // Arrange: the real RoleCheck refuses this role
 
         // Act + Assert
         mockMvc.perform(get(SubProjectController.NEW_PATH, PROJECT_ID).sessionAttr("userId", EMPLOYEE_ID)
@@ -126,7 +119,7 @@ class SubProjectControllerTest {
         // Act + Assert
         mockMvc.perform(get(SubProjectController.NEW_PATH, PROJECT_ID))
                 .andExpect(redirectedUrl("/login"));
-        verifyNoInteractions(userService, subProjectService);
+        verifyNoInteractions(projectService, subProjectService);
     }
 
     // ---------- submitting the form (POST) ----------
@@ -231,9 +224,7 @@ class SubProjectControllerTest {
      */
     @Test
     void create_employee_shows403PageAndCreatesNothing() throws Exception {
-        // Arrange
-        doThrow(new ForbiddenException("Du har ikke adgang til denne side."))
-                .when(userService).requireManager(Role.EMPLOYEE);
+        // Arrange: the real RoleCheck refuses this role
 
         // Act + Assert
         mockMvc.perform(post(SubProjectController.CREATE_PATH, PROJECT_ID).sessionAttr("userId", EMPLOYEE_ID)
@@ -325,8 +316,7 @@ class SubProjectControllerTest {
      */
     @Test
     void update_employee_shows403PageAndUpdatesNothing() throws Exception {
-        // Arrange
-        doThrow(new ForbiddenException("Du har ikke adgang til denne side.")).when(userService).requireManager(Role.EMPLOYEE);
+        // Arrange: the real RoleCheck refuses this role
 
         // Act + Assert
         mockMvc.perform(post(UPDATE_URL).sessionAttr("userId", EMPLOYEE_ID).sessionAttr("userRole", Role.EMPLOYEE)
@@ -380,8 +370,7 @@ class SubProjectControllerTest {
      */
     @Test
     void delete_employee_shows403PageAndDeletesNothing() throws Exception {
-        // Arrange
-        doThrow(new ForbiddenException("Du har ikke adgang til denne side.")).when(userService).requireManager(Role.EMPLOYEE);
+        // Arrange: the real RoleCheck refuses this role
 
         // Act + Assert
         mockMvc.perform(post(DELETE_URL).sessionAttr("userId", EMPLOYEE_ID).sessionAttr("userRole", Role.EMPLOYEE))

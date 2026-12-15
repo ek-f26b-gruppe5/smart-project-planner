@@ -112,9 +112,7 @@ class TaskControllerTest {
      */
     @Test
     void showCreateForm_employee_shows403Page() throws Exception {
-        // Arrange
-        doThrow(new ForbiddenException("Du har ikke adgang til denne side."))
-                .when(taskService).requireCanCreate(Role.EMPLOYEE);
+        // Arrange: the real RoleCheck refuses this role
 
         // Act + Assert
         mockMvc.perform(get(NEW_URL).sessionAttr("userId", EMPLOYEE_ID).sessionAttr("userRole", Role.EMPLOYEE))
@@ -200,9 +198,7 @@ class TaskControllerTest {
      */
     @Test
     void create_employee_shows403PageAndCreatesNothing() throws Exception {
-        // Arrange
-        doThrow(new ForbiddenException("Du har ikke adgang til denne side."))
-                .when(taskService).requireCanCreate(Role.EMPLOYEE);
+        // Arrange: the real RoleCheck refuses this role
 
         // Act + Assert
         mockMvc.perform(post(CREATE_URL).sessionAttr("userId", EMPLOYEE_ID).sessionAttr("userRole", Role.EMPLOYEE)
@@ -239,9 +235,7 @@ class TaskControllerTest {
      */
     @Test
     void showCreateSubtaskForm_employee_shows403Page() throws Exception {
-        // Arrange
-        doThrow(new ForbiddenException("Du har ikke adgang til denne side."))
-                .when(taskService).requireCanCreate(Role.EMPLOYEE);
+        // Arrange: the real RoleCheck refuses this role
 
         // Act + Assert
         mockMvc.perform(get(NEW_SUBTASK_URL).sessionAttr("userId", EMPLOYEE_ID).sessionAttr("userRole", Role.EMPLOYEE))
@@ -347,9 +341,7 @@ class TaskControllerTest {
      */
     @Test
     void createSubtask_employee_shows403PageAndCreatesNothing() throws Exception {
-        // Arrange
-        doThrow(new ForbiddenException("Du har ikke adgang til denne side."))
-                .when(taskService).requireCanCreate(Role.EMPLOYEE);
+        // Arrange: the real RoleCheck refuses this role
 
         // Act + Assert
         mockMvc.perform(post(CREATE_SUBTASK_URL).sessionAttr("userId", EMPLOYEE_ID).sessionAttr("userRole", Role.EMPLOYEE)
@@ -415,9 +407,7 @@ class TaskControllerTest {
      */
     @Test
     void showAssignForm_employee_shows403Page() throws Exception {
-        // Arrange
-        doThrow(new ForbiddenException("Du har ikke adgang til denne side."))
-                .when(taskService).requireCanCreate(Role.EMPLOYEE);
+        // Arrange: the real RoleCheck refuses this role
 
         // Act
         mockMvc.perform(get(ASSIGN_URL).sessionAttr("userId", EMPLOYEE_ID).sessionAttr("userRole", Role.EMPLOYEE))
@@ -493,9 +483,7 @@ class TaskControllerTest {
      */
     @Test
     void assign_employee_shows403PageAndAssignsNothing() throws Exception {
-        // Arrange
-        doThrow(new ForbiddenException("Du har ikke adgang til denne side."))
-                .when(taskService).requireCanCreate(Role.EMPLOYEE);
+        // Arrange: the real RoleCheck refuses this role
 
         // Act
         mockMvc.perform(post(ASSIGN_URL).sessionAttr("userId", EMPLOYEE_ID).sessionAttr("userRole", Role.EMPLOYEE)
@@ -587,9 +575,7 @@ class TaskControllerTest {
      */
     @Test
     void update_employee_shows403PageAndUpdatesNothing() throws Exception {
-        // Arrange
-        doThrow(new ForbiddenException("Du har ikke adgang til denne side."))
-                .when(taskService).requireCanCreate(Role.EMPLOYEE);
+        // Arrange: the real RoleCheck refuses this role
 
         // Act + Assert
         mockMvc.perform(post(UPDATE_URL).sessionAttr("userId", EMPLOYEE_ID).sessionAttr("userRole", Role.EMPLOYEE)
@@ -623,9 +609,7 @@ class TaskControllerTest {
      */
     @Test
     void delete_employee_shows403PageAndDeletesNothing() throws Exception {
-        // Arrange
-        doThrow(new ForbiddenException("Du har ikke adgang til denne side."))
-                .when(taskService).requireCanCreate(Role.EMPLOYEE);
+        // Arrange: the real RoleCheck refuses this role
 
         // Act + Assert
         mockMvc.perform(post(DELETE_URL).sessionAttr("userId", EMPLOYEE_ID).sessionAttr("userRole", Role.EMPLOYEE))

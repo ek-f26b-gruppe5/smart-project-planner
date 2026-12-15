@@ -214,8 +214,7 @@ class WorkloadServiceTest {
     /** An employee asks for the workload → ForbiddenException, and nothing is read. */
     @Test
     void getThisWeek_employee_throwsForbidden() {
-        // Arrange
-        doThrow(new ForbiddenException(UserService.ACCESS_DENIED)).when(userService).requireManager(Role.EMPLOYEE);
+        // Arrange: the real RoleCheck refuses this role
 
         // Act + Assert
         assertThrows(ForbiddenException.class, () -> serviceOn(MONDAY).getThisWeek(Role.EMPLOYEE, List.of()));

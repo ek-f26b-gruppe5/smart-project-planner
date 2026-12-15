@@ -59,7 +59,6 @@ public class UserService {
     static final String EMAIL_TOO_LONG = "E-mailen må højst være " + MAX_EMAIL_LENGTH + " tegn.";
     static final String EMAIL_TAKEN = "Der findes allerede en bruger med den e-mail.";
     static final String PASSWORD_REQUIRED = "Skriv en adgangskode.";
-    static final String ACCESS_DENIED = "Du har ikke adgang til denne side.";
     static final String EMPLOYEE_NOT_FOUND = "Medarbejderen findes ikke.";
     static final String COMPETENCE_NOT_IN_LIST = "Vælg kun kompetencer fra listen.";
     static final String NOT_AN_EMPLOYEE = "Kun medarbejdere kan have kompetencer.";
@@ -112,20 +111,6 @@ public class UserService {
 
 
     /**
-     * Checks that the logged-in user is a manager. Used before showing and before
-     * saving anything only managers may do, so the rule lives in one place.
-     *
-     * @param role the logged-in user's role; may be null
-     * @throws ForbiddenException if the role isn't MANAGER
-     */
-    public void requireManager(Role role) {
-        if (role != Role.MANAGER) {
-            log.warn("Manager-only action refused for role {}", role);
-            throw new ForbiddenException(ACCESS_DENIED);
-        }
-    }
-
-    /**
      * Creates a new employee. Only a manager may do this; the new user always gets the role EMPLOYEE.
      * <p>
      *     The role is checked first, before the input, so a user who isn't allowed gets no
@@ -147,7 +132,7 @@ public class UserService {
                                List<Integer> competenceIds, Integer weeklyHours) {
 
         // 0. Only managers may create users. Checked first, so nothing else happens if not
-        requireManager(creatorRole);
+        RoleCheck.requireManager(creatorRole);
 
         // 1. Clean the input:
         // Makes sure that the String is always a real text,
@@ -223,7 +208,7 @@ public class UserService {
     public void updateEmployee(Role editorRole, int id, String name, String email,
                                List<Integer> competenceIds, Integer weeklyHours) {
         // 0. Only managers may edit users. Checked first, so nothing else happens if not
-        requireManager(editorRole);
+        RoleCheck.requireManager(editorRole);
 
         // 1. The user must exist
         User existing = userRepository.findById(id)
@@ -277,7 +262,7 @@ public class UserService {
      */
     public void deleteEmployee(Role role, Integer currentUserId, int id) {
         // 0. Only managers may delete users. Checked first, so nothing else happens if not
-        requireManager(role);
+        RoleCheck.requireManager(role);
 
         // 1. The user must exist
         User user = userRepository.findById(id)
@@ -306,7 +291,7 @@ public class UserService {
      * @throws ForbiddenException if the role isn't MANAGER
      */
     public List<User> getEmployees(Role role) {
-        requireManager(role);
+        RoleCheck.requireManager(role);
         List<User> employees = userRepository.findAll();
         addCompetences(employees);
         addAssignedTasks(employees);
@@ -323,7 +308,7 @@ public class UserService {
      * @throws NotFoundException  if no user has that id
      */
     public User getEmployee(Role role, int id) {
-        requireManager(role);
+        RoleCheck.requireManager(role);
         User employee = userRepository.findById(id)
                 .orElseThrow(() -> new NotFoundException(EMPLOYEE_NOT_FOUND));
         addCompetences(List.of(employee));
@@ -364,7 +349,7 @@ public class UserService {
      * @throws ForbiddenException if the role isn't MANAGER
      */
     public List<Competence> getCompetenceList(Role role) {
-        requireManager(role);
+        RoleCheck.requireManager(role);
         return competenceRepository.findAll();
     }
 
@@ -388,7 +373,7 @@ public class UserService {
     @Transactional
     public void setCompetences(Role role, int userId, List<Integer> competenceIds) {
         // 0. Only managers may change competences. Checked first, so nothing else happens if not
-        requireManager(role);
+        RoleCheck.requireManager(role);
 
         // 1. the user must exist
         User user = userRepository.findById(userId)

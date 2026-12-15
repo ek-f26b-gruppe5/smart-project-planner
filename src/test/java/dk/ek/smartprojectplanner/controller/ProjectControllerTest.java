@@ -335,9 +335,7 @@ class ProjectControllerTest {
      */
     @Test
     void showCreateForm_employee_shows403Page() throws Exception {
-        // Arrange
-        doThrow(new ForbiddenException("Du har ikke adgang til denne side."))
-                .when(projectService).requireCanCreate(Role.EMPLOYEE);
+        // Arrange: the real RoleCheck refuses this role
 
         // Act + Assert
         mockMvc.perform(get(ProjectController.NEW_PATH).sessionAttr("userId", EMPLOYEE_ID)
@@ -351,9 +349,7 @@ class ProjectControllerTest {
      */
     @Test
     void create_employee_shows403PageAndCreatesNothing() throws Exception {
-        // Arrange
-        doThrow(new ForbiddenException("Du har ikke adgang til denne side."))
-                .when(projectService).requireCanCreate(Role.EMPLOYEE);
+        // Arrange: the real RoleCheck refuses this role
 
         // Act + Assert
         mockMvc.perform(post(ProjectController.CREATE_PATH).sessionAttr("userId", EMPLOYEE_ID)
@@ -609,8 +605,6 @@ class ProjectControllerTest {
     void detail_editTask_employee_shows403Page() throws Exception {
         // Arrange
         givenProjectWithTaskAndSubtask();
-        doThrow(new ForbiddenException("Du har ikke adgang til denne side."))
-                .when(taskService).requireCanCreate(Role.EMPLOYEE);
 
         // Act
         mockMvc.perform(get(ProjectController.DETAIL_PATH, PROJECT_ID).param("editTask", "1")
@@ -721,9 +715,7 @@ class ProjectControllerTest {
      */
     @Test
     void update_employee_shows403PageAndUpdatesNothing() throws Exception {
-        // Arrange
-        doThrow(new ForbiddenException("Du har ikke adgang til denne side."))
-                .when(projectService).requireCanCreate(Role.EMPLOYEE);
+        // Arrange: the real RoleCheck refuses this role
 
         // Act + Assert
         mockMvc.perform(post(ProjectController.UPDATE_PATH, PROJECT_ID)
@@ -979,8 +971,6 @@ class ProjectControllerTest {
     void detail_deleteProject_employee_shows403Page() throws Exception {
         // Arrange
         givenProjectWithTaskAndSubtask();
-        doThrow(new ForbiddenException("Du har ikke adgang til denne side."))
-                .when(taskService).requireCanCreate(Role.EMPLOYEE);
 
         // Act
         mockMvc.perform(get(ProjectController.DETAIL_PATH, PROJECT_ID).param("deleteProject", "true")

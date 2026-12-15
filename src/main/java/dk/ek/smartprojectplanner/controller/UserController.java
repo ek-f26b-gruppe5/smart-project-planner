@@ -5,6 +5,7 @@ import dk.ek.smartprojectplanner.exception.InvalidLoginException;
 import dk.ek.smartprojectplanner.model.view.EmployeeForm;
 import dk.ek.smartprojectplanner.model.Role;
 import dk.ek.smartprojectplanner.model.User;
+import dk.ek.smartprojectplanner.service.RoleCheck;
 import dk.ek.smartprojectplanner.service.UserService;
 import jakarta.servlet.http.HttpSession;
 import org.springframework.stereotype.Controller;
@@ -119,7 +120,7 @@ public class UserController {
      */
     @GetMapping(NEW_EMPLOYEE_PATH)
     public String showEmployeeForm(@SessionAttribute(name = "userRole", required = false) Role userRole) {
-        userService.requireManager(userRole);
+        RoleCheck.requireManager(userRole);
         return "redirect:" + NEW_EMPLOYEE_PANEL;
     }
 

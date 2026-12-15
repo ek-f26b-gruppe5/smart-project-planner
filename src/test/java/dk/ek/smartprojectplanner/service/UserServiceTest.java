@@ -59,32 +59,6 @@ class UserServiceTest {
     @InjectMocks
     private UserService service;
 
-    // ---------- requireManager ----------
-
-    /**
-     * A manager → no exception.
-     */
-    @Test
-    void requireManager_manager_doesNotThrow() {
-        // Arrange: nothing
-
-        // Act + Assert
-        assertDoesNotThrow(() -> service.requireManager(Role.MANAGER));
-    }
-
-    /**
-     * An employee → ForbiddenException with "Du har ikke adgang til denne side."
-     */
-    @Test
-    void requireManager_employee_throwsForbidden() {
-        // Arrange: nothing
-
-        // Act + Assert
-        ForbiddenException ex = assertThrows(ForbiddenException.class,
-                () -> service.requireManager(Role.EMPLOYEE));
-        assertEquals(UserService.ACCESS_DENIED, ex.getMessage());
-    }
-
     // ---------- createEmployee: who may create ----------
 
     /**
@@ -98,7 +72,7 @@ class UserServiceTest {
         ForbiddenException ex = assertThrows(ForbiddenException.class,
                 () -> service.createEmployee(Role.EMPLOYEE, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, VALID_PASSWORD, List.of(), User.DEFAULT_WEEKLY_HOURS));
 
-        assertEquals(UserService.ACCESS_DENIED, ex.getMessage());
+        assertEquals(RoleCheck.ACCESS_DENIED, ex.getMessage());
         verifyNoInteractions(repository, passwordEncoder);
     }
 

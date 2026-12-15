@@ -114,9 +114,7 @@ class UserControllerTest {
      */
     @Test
     void showEmployeeForm_employee_shows403Page() throws Exception {
-        // Arrange
-        doThrow(new ForbiddenException("Du har ikke adgang til denne side."))
-                .when(userService).requireManager(Role.EMPLOYEE);
+        // Arrange: the real RoleCheck refuses this role
 
         // Act + Assert
         mockMvc.perform(get(UserController.NEW_EMPLOYEE_PATH)
@@ -131,14 +129,13 @@ class UserControllerTest {
      */
     @Test
     void showEmployeeForm_manager_redirectsToCreatePanel() throws Exception {
-        // Arrange: requireManager does nothing for a manager (the mock's default)
+        // Arrange: a manager passes RoleCheck
 
         // Act + Assert
         mockMvc.perform(get(UserController.NEW_EMPLOYEE_PATH)
                         .sessionAttr("userId", MANAGER_ID)
                         .sessionAttr("userRole", Role.MANAGER))
                 .andExpect(redirectedUrl(UserController.NEW_EMPLOYEE_PANEL));
-        verify(userService).requireManager(Role.MANAGER);
     }
 
     // ---------- employee list: who may see it ----------

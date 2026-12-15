@@ -82,17 +82,6 @@ public class TaskService {
     }
 
     /**
-     * Checks that the logged-in user may create tasks (only managers).
-     * The controller calls this before showing the form.
-     *
-     * @param role the logged-in user's role; may be null
-     * @throws dk.ek.smartprojectplanner.exception.ForbiddenException if the role isn't MANAGER
-     */
-    public void requireCanCreate(Role role) {
-        userService.requireManager(role);
-    }
-
-    /**
      * Finds the subproject a new task will belong to, so the form can show its name and period.
      *
      * @param subProjectId the subproject's id
@@ -118,7 +107,7 @@ public class TaskService {
      */
     public int create(Role creatorRole, int subProjectId, Task form) {
         // 0. Only managers may create tasks. Checked first, so nothing else happens if not
-        requireCanCreate(creatorRole);
+        RoleCheck.requireManager(creatorRole);
 
         // 1. clean and validate the input on its own
         Task cleaned = cleanAndValidate(form);
@@ -149,7 +138,7 @@ public class TaskService {
      */
     public void update(Role editorRole, int id, Task form) {
         // 0. Only managers may update tasks. Checked first, so nothing else happens if not
-        requireCanCreate(editorRole);
+        RoleCheck.requireManager(editorRole);
 
         // 1. the task must exist
         Task existing = getTask(id);
@@ -212,7 +201,7 @@ public class TaskService {
      */
     public void delete(Role editorRole, int id) {
         // 0. Only managers may delete tasks. Checked first, so nothing else happens if not
-        requireCanCreate(editorRole);
+        RoleCheck.requireManager(editorRole);
 
         // 1. the task must exist
         getTask(id);
@@ -498,7 +487,7 @@ public class TaskService {
      * @throws dk.ek.smartprojectplanner.exception.ForbiddenException if the role isn't MANAGER
      */
     public List<User> getAssignableEmployees(Role role) {
-        requireCanCreate(role);
+        RoleCheck.requireManager(role);
         List<User> employees = userService.getAssignableEmployees();
         userService.addCompetences(employees);   // US15: so the Tildel page can warn, in one query
         return employees;
@@ -551,7 +540,7 @@ public class TaskService {
     @Transactional
     public void assignEmployees(Role role, int taskId, List<Integer> userIds) {
         // 0. Only managers may assign. Checked first, so nothing else happens if not
-        requireCanCreate(role);
+        RoleCheck.requireManager(role);
 
         // 1. the task or subtask must exist
         getTask(taskId);
@@ -593,7 +582,7 @@ public class TaskService {
      */
     public int createSubtask(Role creatorRole, int parentTaskId, Task form) {
         // 0. Only managers may create subtasks. Checked first, so nothing else happens if not
-        requireCanCreate(creatorRole);
+        RoleCheck.requireManager(creatorRole);
 
         // 1. clean and validate the input on its own
         Task cleaned = cleanAndValidate(form);

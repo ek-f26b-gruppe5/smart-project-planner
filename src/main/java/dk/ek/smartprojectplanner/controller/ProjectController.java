@@ -10,6 +10,7 @@ import dk.ek.smartprojectplanner.model.view.SubProjectOverview;
 import dk.ek.smartprojectplanner.model.WorkStatus;
 import dk.ek.smartprojectplanner.model.Task;
 import dk.ek.smartprojectplanner.model.view.TaskOverview;
+import dk.ek.smartprojectplanner.service.RoleCheck;
 import dk.ek.smartprojectplanner.service.ProjectService;
 import dk.ek.smartprojectplanner.service.TaskService;
 import dk.ek.smartprojectplanner.service.UserService;
@@ -189,7 +190,7 @@ public class ProjectController {
         if (!wantsProject && deleteSubProject == null && deleteTask == null) {
             return;   // no dialog asked for
         }
-        taskService.requireCanCreate(userRole);
+        RoleCheck.requireManager(userRole);
         String projectPage = "/projects/" + project.getId();
 
         if (wantsProject) {
@@ -241,7 +242,7 @@ public class ProjectController {
         if (!wantsProject && editSubProject == null && editTask == null) {
             return;   // no panel asked for
         }
-        taskService.requireCanCreate(userRole);
+        RoleCheck.requireManager(userRole);
         model.addAttribute(STATUSES, WorkStatus.values());
 
         if (wantsProject) {
@@ -300,7 +301,7 @@ public class ProjectController {
     @GetMapping(NEW_PATH)
     public String showCreateForm(@SessionAttribute(name = "userRole", required = false) Role userRole,
                                  Model model) {
-        projectService.requireCanCreate(userRole);   // employees get the 403 page
+        RoleCheck.requireManager(userRole);   // employees get the 403 page
         model.addAttribute(PROJECT, new Project());
         return FORM_VIEW;
     }
@@ -325,7 +326,7 @@ public class ProjectController {
                          BindingResult bindingResult,
                          Model model,
                          RedirectAttributes redirect) {
-        projectService.requireCanCreate(userRole);   // first, so an employee never even gets the date message
+        RoleCheck.requireManager(userRole);   // first, so an employee never even gets the date message
         if (bindingResult.hasErrors()) {
             model.addAttribute(ERROR, INVALID_DATE);
             return FORM_VIEW;
@@ -357,7 +358,7 @@ public class ProjectController {
                          @ModelAttribute(PROJECT) Project form,
                          BindingResult bindingResult,
                          RedirectAttributes redirect) {
-        projectService.requireCanCreate(userRole);   // first, so an employee never even gets the date message
+        RoleCheck.requireManager(userRole);   // first, so an employee never even gets the date message
         String projectPage = "redirect:/projects/" + id;
         if (bindingResult.hasErrors()) {
             redirect.addFlashAttribute(ERROR, INVALID_DATE);

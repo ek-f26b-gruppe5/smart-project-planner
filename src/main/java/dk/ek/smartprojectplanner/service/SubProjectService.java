@@ -35,7 +35,6 @@ public class SubProjectService {
     private final SubProjectRepository subProjectRepository;
     private final ProjectRepository projectRepository;
     private final TaskRepository taskRepository;
-    private final UserService userService;
 
     /**
      * Creates the service with what it needs.
@@ -43,14 +42,12 @@ public class SubProjectService {
      * @param subProjectRepository               the SQL for subprojects
      * @param projectRepository finds the project a subproject belongs to
      * @param taskRepository    finds a subproject's tasks, so they still fit when its dates change
-     * @param userService       owns the "only managers" rule, reused here
      */
     public SubProjectService(SubProjectRepository subProjectRepository, ProjectRepository projectRepository,
-                             TaskRepository taskRepository, UserService userService) {
+                             TaskRepository taskRepository) {
         this.subProjectRepository = subProjectRepository;
         this.projectRepository = projectRepository;
         this.taskRepository = taskRepository;
-        this.userService = userService;
     }
 
     /**
@@ -65,7 +62,7 @@ public class SubProjectService {
      */
     public int create(Role creatorRole, SubProject subProject) {
         // 0. Only managers may create subprojects. Checked first, so nothing else happens if not
-        userService.requireManager(creatorRole);
+        RoleCheck.requireManager(creatorRole);
 
         // 1. clean and validate the input on its own
         SubProject cleaned = cleanAndValidate(subProject);
@@ -93,7 +90,7 @@ public class SubProjectService {
      */
     public void update(Role editorRole, int id, SubProject form) {
         // 0. Only managers may update subprojects. Checked first, so nothing else happens if not
-        userService.requireManager(editorRole);
+        RoleCheck.requireManager(editorRole);
 
         // 1. the subproject must exist
         SubProject existing = getSubProject(id);
@@ -127,7 +124,7 @@ public class SubProjectService {
      */
     public void delete(Role editorRole, int id) {
         // 0. Only managers may delete subprojects. Checked first, so nothing else happens if not
-        userService.requireManager(editorRole);
+        RoleCheck.requireManager(editorRole);
 
         // 1. the subproject must exist
         getSubProject(id);

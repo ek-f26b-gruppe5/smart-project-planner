@@ -38,9 +38,6 @@ class ProjectServiceTest {
     @Mock
     private SubProjectRepository subProjectRepository;
 
-    @Mock
-    private UserService userService;   // owns the "only managers" rule; does nothing unless told to throw
-
     @InjectMocks
     private ProjectService service;
 
@@ -62,7 +59,6 @@ class ProjectServiceTest {
     @Test
     void create_creatorIsEmployee_throwsForbiddenAndSavesNothing() {
         // Arrange: valid input, so only the role can be the reason
-        doThrow(new ForbiddenException(UserService.ACCESS_DENIED)).when(userService).requireManager(Role.EMPLOYEE);
         Project form = form(PROJECT_NAME, null, START, DEADLINE);
 
         // Act + Assert
@@ -76,7 +72,6 @@ class ProjectServiceTest {
     @Test
     void create_creatorRoleNull_throwsForbidden() {
         // Arrange
-        doThrow(new ForbiddenException(UserService.ACCESS_DENIED)).when(userService).requireManager(null);
         Project form = form(PROJECT_NAME, null, START, DEADLINE);
 
         // Act + Assert
@@ -90,7 +85,6 @@ class ProjectServiceTest {
     @Test
     void create_creatorIsEmployeeAndInputInvalid_throwsForbiddenNotInvalidInput() {
         // Arrange: both the role and the name are wrong
-        doThrow(new ForbiddenException(UserService.ACCESS_DENIED)).when(userService).requireManager(Role.EMPLOYEE);
         Project form = form("", null, null, null);
 
         // Act + Assert
@@ -98,10 +92,10 @@ class ProjectServiceTest {
     }
 
     /**
-     * A manager → the service asks UserService to check the role before saving.
+     * A manager → the role check passes and the project is saved.
      */
     @Test
-    void create_manager_checksRoleThenSaves() {
+    void create_manager_saves() {
         // Arrange
         Project form = form(PROJECT_NAME, null, START, DEADLINE);
 
@@ -109,7 +103,6 @@ class ProjectServiceTest {
         service.create(Role.MANAGER, MANAGER_ID, form);
 
         // Assert
-        verify(userService).requireManager(Role.MANAGER);
         verify(projectRepository).save(any());
     }
 
@@ -303,7 +296,6 @@ class ProjectServiceTest {
     @Test
     void update_editorIsEmployee_throwsForbiddenAndUpdatesNothing() {
         // Arrange: valid input, so only the role can be the reason
-        doThrow(new ForbiddenException(UserService.ACCESS_DENIED)).when(userService).requireManager(Role.EMPLOYEE);
         Project form = form(PROJECT_NAME, null, START, DEADLINE);
 
         // Act + Assert
@@ -421,8 +413,7 @@ class ProjectServiceTest {
      */
     @Test
     void delete_editorIsEmployee_throwsForbiddenAndDeletesNothing() {
-        // Arrange
-        doThrow(new ForbiddenException(UserService.ACCESS_DENIED)).when(userService).requireManager(Role.EMPLOYEE);
+        // Arrange: the real RoleCheck refuses this role
 
         // Act + Assert
         assertThrows(ForbiddenException.class, () -> service.delete(Role.EMPLOYEE, PROJECT_ID));
@@ -455,7 +446,6 @@ class ProjectServiceTest {
         service.delete(Role.MANAGER, PROJECT_ID);
 
         // Assert
-        verify(userService).requireManager(Role.MANAGER);
         verify(projectRepository).deleteById(PROJECT_ID);
     }
 

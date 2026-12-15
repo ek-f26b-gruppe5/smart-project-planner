@@ -184,8 +184,7 @@ class TaskServiceTest {
      */
     @Test
     void create_creatorIsEmployee_throwsForbiddenAndSavesNothing() {
-        // Arrange
-        doThrow(new ForbiddenException(UserService.ACCESS_DENIED)).when(userService).requireManager(Role.EMPLOYEE);
+        // Arrange: the real RoleCheck refuses this role
 
         // Act + Assert
         assertThrows(ForbiddenException.class,
@@ -372,8 +371,7 @@ class TaskServiceTest {
      */
     @Test
     void update_editorIsEmployee_throwsForbiddenAndUpdatesNothing() {
-        // Arrange
-        doThrow(new ForbiddenException(UserService.ACCESS_DENIED)).when(userService).requireManager(Role.EMPLOYEE);
+        // Arrange: the real RoleCheck refuses this role
 
         // Act + Assert
         assertThrows(ForbiddenException.class, () -> taskService.update(Role.EMPLOYEE, EDIT_TASK_ID, validForm()));
@@ -741,8 +739,7 @@ class TaskServiceTest {
      */
     @Test
     void delete_editorIsEmployee_throwsForbiddenAndDeletesNothing() {
-        // Arrange
-        doThrow(new ForbiddenException(UserService.ACCESS_DENIED)).when(userService).requireManager(Role.EMPLOYEE);
+        // Arrange: the real RoleCheck refuses this role
 
         // Act + Assert
         assertThrows(ForbiddenException.class, () -> taskService.delete(Role.EMPLOYEE, PARENT_TASK_ID));
@@ -774,7 +771,6 @@ class TaskServiceTest {
         taskService.delete(Role.MANAGER, PARENT_TASK_ID);
 
         // Assert
-        verify(userService).requireManager(Role.MANAGER);
         verify(taskRepository).deleteById(PARENT_TASK_ID);
     }
 
@@ -865,8 +861,7 @@ class TaskServiceTest {
      */
     @Test
     void createSubtask_creatorIsEmployee_throwsForbiddenAndSavesNothing() {
-        // Arrange
-        doThrow(new ForbiddenException(UserService.ACCESS_DENIED)).when(userService).requireManager(Role.EMPLOYEE);
+        // Arrange: the real RoleCheck refuses this role
 
         // Act + Assert
         assertThrows(ForbiddenException.class,
@@ -1184,8 +1179,7 @@ class TaskServiceTest {
      */
     @Test
     void assignEmployees_employeeRole_throwsForbiddenAndSavesNothing() {
-        // Arrange
-        doThrow(new ForbiddenException(UserService.ACCESS_DENIED)).when(userService).requireManager(Role.EMPLOYEE);
+        // Arrange: the real RoleCheck refuses this role
 
         // Act + Assert
         assertThrows(ForbiddenException.class,
@@ -1264,8 +1258,7 @@ class TaskServiceTest {
      */
     @Test
     void getAssignableEmployees_employeeRole_throwsForbidden() {
-        // Arrange
-        doThrow(new ForbiddenException(UserService.ACCESS_DENIED)).when(userService).requireManager(Role.EMPLOYEE);
+        // Arrange: the real RoleCheck refuses this role
 
         // Act + Assert
         assertThrows(ForbiddenException.class, () -> taskService.getAssignableEmployees(Role.EMPLOYEE));

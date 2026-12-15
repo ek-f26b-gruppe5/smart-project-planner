@@ -4,6 +4,7 @@ import dk.ek.smartprojectplanner.exception.InvalidInputException;
 import dk.ek.smartprojectplanner.model.User;
 import dk.ek.smartprojectplanner.model.Role;
 import dk.ek.smartprojectplanner.model.Task;
+import dk.ek.smartprojectplanner.service.RoleCheck;
 import dk.ek.smartprojectplanner.service.TaskService;
 import dk.ek.smartprojectplanner.service.UserService;
 import org.springframework.stereotype.Controller;
@@ -88,7 +89,7 @@ public class TaskController {
     public String showCreateForm(@PathVariable int subProjectId,
                                  @SessionAttribute(name = "userRole", required = false) Role userRole,
                                  Model model) {
-        taskService.requireCanCreate(userRole);
+        RoleCheck.requireManager(userRole);
         model.addAttribute(SUB_PROJECT, taskService.getSubProject(subProjectId));
         model.addAttribute(COMPETENCES, userService.getCompetenceList(userRole));
         model.addAttribute(TASK, new Task());
@@ -115,7 +116,7 @@ public class TaskController {
                          BindingResult bindingResult,
                          Model model,
                          RedirectAttributes redirect) {
-        taskService.requireCanCreate(userRole);   // first, so an employee never even gets an input message
+        RoleCheck.requireManager(userRole);   // first, so an employee never even gets an input message
         if (bindingResult.hasErrors()) {
             return showFormAgain(subProjectId, userRole, UNREADABLE_INPUT, model);
         }
@@ -150,7 +151,7 @@ public class TaskController {
     public String showCreateSubtaskForm(@PathVariable int taskId,
                                         @SessionAttribute(name = "userRole", required = false) Role userRole,
                                         Model model) {
-        taskService.requireCanCreate(userRole);
+        RoleCheck.requireManager(userRole);
         addSubtaskFormData(taskId, userRole, model);
         model.addAttribute(TASK, new Task());
         return SUBTASK_FORM_VIEW;
@@ -176,7 +177,7 @@ public class TaskController {
                                 BindingResult bindingResult,
                                 Model model,
                                 RedirectAttributes redirect) {
-        taskService.requireCanCreate(userRole);   // first, so an employee never even gets an input message
+        RoleCheck.requireManager(userRole);   // first, so an employee never even gets an input message
         if (bindingResult.hasErrors()) {
             return showSubtaskFormAgain(taskId, userRole, UNREADABLE_INPUT, model);
         }
@@ -220,7 +221,7 @@ public class TaskController {
     public String showAssignForm(@PathVariable int taskId,
                                  @SessionAttribute(name = "userRole", required = false) Role userRole,
                                  Model model) {
-        taskService.requireCanCreate(userRole);
+        RoleCheck.requireManager(userRole);
         List<Integer> assignedIds = new ArrayList<>();
         for (User assignee : taskService.getAssignees(taskId)) {
             assignedIds.add(assignee.getId());
@@ -247,7 +248,7 @@ public class TaskController {
                          @RequestParam(name = "userIds", required = false) List<Integer> userIds,
                          Model model,
                          RedirectAttributes redirect) {
-        taskService.requireCanCreate(userRole);   // first, so an employee never even gets an input message
+        RoleCheck.requireManager(userRole);   // first, so an employee never even gets an input message
         try {
             taskService.assignEmployees(userRole, taskId, userIds);
             redirect.addFlashAttribute(FLASH, ASSIGNED);
@@ -292,7 +293,7 @@ public class TaskController {
                          @ModelAttribute(TASK) Task form,
                          BindingResult bindingResult,
                          RedirectAttributes redirect) {
-        taskService.requireCanCreate(userRole);   // first, so an employee never gets further
+        RoleCheck.requireManager(userRole);   // first, so an employee never gets further
         String projectPage = "redirect:/projects/" + taskService.getProjectIdForTask(taskId);
         String panel = projectPage + "?editTask=" + taskId;
         if (bindingResult.hasErrors()) {
@@ -323,7 +324,7 @@ public class TaskController {
     public String delete(@PathVariable int taskId,
                          @SessionAttribute(name = "userRole", required = false) Role userRole,
                          RedirectAttributes redirect) {
-        taskService.requireCanCreate(userRole);   // first, so an employee can't learn which ids exist
+        RoleCheck.requireManager(userRole);   // first, so an employee can't learn which ids exist
         int projectId = taskService.getProjectIdForTask(taskId);   // before deleting; afterwards it's gone
         taskService.delete(userRole, taskId);
         redirect.addFlashAttribute(FLASH, DELETED);

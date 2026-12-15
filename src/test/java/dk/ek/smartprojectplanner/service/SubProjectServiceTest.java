@@ -45,9 +45,6 @@ class SubProjectServiceTest {
     @Mock
     private TaskRepository taskRepository;
 
-    @Mock
-    private UserService userService;
-
     @InjectMocks
     private SubProjectService subProjectService;
 
@@ -444,7 +441,6 @@ class SubProjectServiceTest {
     @Test
     void create_creatorIsEmployee_throwsForbiddenAndSavesNothing() {
         // Arrange
-        doThrow(new ForbiddenException(UserService.ACCESS_DENIED)).when(userService).requireManager(Role.EMPLOYEE);
         SubProject subProject = form(NEW_SUBPROJECT_NAME, null, START, DEADLINE);
         subProject.setProjectId(PROJECT_ID);
 
@@ -459,7 +455,6 @@ class SubProjectServiceTest {
     @Test
     void update_editorIsEmployee_throwsForbiddenAndUpdatesNothing() {
         // Arrange
-        doThrow(new ForbiddenException(UserService.ACCESS_DENIED)).when(userService).requireManager(Role.EMPLOYEE);
         SubProject form = form(NEW_SUBPROJECT_NAME, WorkStatus.DONE, START, DEADLINE);
 
         // Act + Assert
@@ -475,8 +470,7 @@ class SubProjectServiceTest {
      */
     @Test
     void delete_editorIsEmployee_throwsForbiddenAndDeletesNothing() {
-        // Arrange
-        doThrow(new ForbiddenException(UserService.ACCESS_DENIED)).when(userService).requireManager(Role.EMPLOYEE);
+        // Arrange: the real RoleCheck refuses this role
 
         // Act + Assert
         assertThrows(ForbiddenException.class, () -> subProjectService.delete(Role.EMPLOYEE, DESIGN_SUBPROJECT_ID));
@@ -508,7 +502,6 @@ class SubProjectServiceTest {
         subProjectService.delete(Role.MANAGER, DESIGN_SUBPROJECT_ID);
 
         // Assert
-        verify(userService).requireManager(Role.MANAGER);
         verify(subProjectRepository).deleteById(DESIGN_SUBPROJECT_ID);
     }
 
