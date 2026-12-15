@@ -357,7 +357,7 @@ public class TaskService {
      */
     public List<SubProjectOverview> getSubProjectOverviews(int projectId) {
         List<SubProjectOverview> overviews = new ArrayList<>();
-        for (SubProject subProject : subProjectRepository.findSubProjectByProjectId(projectId)) {
+        for (SubProject subProject : subProjectRepository.findByProjectId(projectId)) {
             List<TaskOverview> tasks = new ArrayList<>();
             int hours = 0;
             int remainingHours = 0;

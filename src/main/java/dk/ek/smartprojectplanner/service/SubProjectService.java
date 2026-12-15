@@ -32,7 +32,7 @@ public class SubProjectService {
     static final String SUB_PROJECT_NOT_FOUND = "Delprojektet findes ikke.";
     static final String TASK_OUTSIDE = "Opgaven '%s' ligger uden for den nye periode. Ret den først.";
 
-    private final SubProjectRepository spr;
+    private final SubProjectRepository subProjectRepository;
     private final ProjectRepository projectRepository;
     private final TaskRepository taskRepository;
     private final UserService userService;
@@ -40,14 +40,14 @@ public class SubProjectService {
     /**
      * Creates the service with what it needs.
      *
-     * @param spr               the SQL for subprojects
+     * @param subProjectRepository               the SQL for subprojects
      * @param projectRepository finds the project a subproject belongs to
      * @param taskRepository    finds a subproject's tasks, so they still fit when its dates change
      * @param userService       owns the "only managers" rule, reused here
      */
-    public SubProjectService(SubProjectRepository spr, ProjectRepository projectRepository,
+    public SubProjectService(SubProjectRepository subProjectRepository, ProjectRepository projectRepository,
                              TaskRepository taskRepository, UserService userService) {
-        this.spr = spr;
+        this.subProjectRepository = subProjectRepository;
         this.projectRepository = projectRepository;
         this.taskRepository = taskRepository;
         this.userService = userService;
@@ -77,7 +77,7 @@ public class SubProjectService {
 
         // 3. save; without a chosen status it starts as NOT_STARTED
         if (cleaned.getStatus() == null) cleaned.setStatus(WorkStatus.NOT_STARTED);
-        return spr.save(cleaned);
+        return subProjectRepository.save(cleaned);
     }
 
     /**
@@ -113,7 +113,7 @@ public class SubProjectService {
         requireTasksInside(id, cleaned);
 
         // 6. save
-        spr.update(cleaned);
+        subProjectRepository.update(cleaned);
     }
 
     /**
@@ -133,7 +133,7 @@ public class SubProjectService {
         getSubProject(id);
 
         // 2. delete; the database deletes everything below it (ON DELETE CASCADE)
-        spr.deleteById(id);
+        subProjectRepository.deleteById(id);
     }
 
     /**
@@ -144,7 +144,7 @@ public class SubProjectService {
      * @throws NotFoundException if no subproject has that id
      */
     public SubProject getSubProject(int id) {
-        return spr.findById(id)
+        return subProjectRepository.findById(id)
                 .orElseThrow(() -> new NotFoundException(SUB_PROJECT_NOT_FOUND));
     }
 
@@ -155,7 +155,7 @@ public class SubProjectService {
      * @return the subprojects; an empty list if there are none
      */
     public List<SubProject> getSubProjects(int projectId) {
-        return spr.findSubProjectByProjectId(projectId);
+        return subProjectRepository.findByProjectId(projectId);
     }
 
     /**

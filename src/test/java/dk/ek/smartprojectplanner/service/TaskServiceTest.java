@@ -1025,7 +1025,7 @@ class TaskServiceTest {
     @Test
     void getSubProjectOverviews_sumsTaskHoursPerSubProject() {
         // Arrange
-        when(subProjectRepository.findSubProjectByProjectId(PROJECT_ID)).thenReturn(List.of(designSubProject()));
+        when(subProjectRepository.findByProjectId(PROJECT_ID)).thenReturn(List.of(designSubProject()));
         when(taskRepository.findBySubProjectId(DESIGN_SUBPROJECT_ID))
                 .thenReturn(List.of(parentTask(), subtask(101, 2), subtask(102, 6), userTestTask()));
         when(taskRepository.findByParentTaskId(PARENT_TASK_ID)).thenReturn(List.of(subtask(101, 2), subtask(102, 6)));
@@ -1052,7 +1052,7 @@ class TaskServiceTest {
     @Test
     void getSubProjectOverviews_subProjectWithoutTasks_hasZeroHours() {
         // Arrange
-        when(subProjectRepository.findSubProjectByProjectId(PROJECT_ID)).thenReturn(List.of(designSubProject()));
+        when(subProjectRepository.findByProjectId(PROJECT_ID)).thenReturn(List.of(designSubProject()));
         when(taskRepository.findBySubProjectId(DESIGN_SUBPROJECT_ID)).thenReturn(List.of());
 
         // Act
@@ -1100,7 +1100,7 @@ class TaskServiceTest {
     void getProjectSummaries_returnsHoursAndDailyNeedPerProject() {
         // Arrange
         Project project = new Project(PROJECT_ID, MANAGER_ID, PROJECT_NAME, null, SUB_START, SUB_DEADLINE);
-        when(subProjectRepository.findSubProjectByProjectId(PROJECT_ID)).thenReturn(List.of(designSubProject()));
+        when(subProjectRepository.findByProjectId(PROJECT_ID)).thenReturn(List.of(designSubProject()));
         when(taskRepository.findBySubProjectId(DESIGN_SUBPROJECT_ID)).thenReturn(List.of(userTestTask()));
         when(taskRepository.findByParentTaskId(2)).thenReturn(List.of());
         DailyNeed need = DailyNeed.perDay(2.0);
@@ -1112,7 +1112,7 @@ class TaskServiceTest {
         // Assert
         assertEquals(8, summaries.get(PROJECT_ID).getHours());
         assertSame(need, summaries.get(PROJECT_ID).getDailyNeed());
-        verify(subProjectRepository, times(1)).findSubProjectByProjectId(PROJECT_ID);   // overviews built once
+        verify(subProjectRepository, times(1)).findByProjectId(PROJECT_ID);   // overviews built once
     }
 
     // =====================================================================
@@ -1347,7 +1347,7 @@ class TaskServiceTest {
         task2.setStatus(WorkStatus.DONE);
         Task doneSubtask = subtask(101, 4);
         doneSubtask.setStatus(WorkStatus.DONE);
-        when(subProjectRepository.findSubProjectByProjectId(PROJECT_ID)).thenReturn(List.of(subProject));
+        when(subProjectRepository.findByProjectId(PROJECT_ID)).thenReturn(List.of(subProject));
         when(taskRepository.findBySubProjectId(DESIGN_SUBPROJECT_ID))
                 .thenReturn(List.of(parentTask(), task2, doneSubtask, subtask(102, 2)));
         when(taskRepository.findByParentTaskId(PARENT_TASK_ID)).thenReturn(List.of(doneSubtask, subtask(102, 2)));

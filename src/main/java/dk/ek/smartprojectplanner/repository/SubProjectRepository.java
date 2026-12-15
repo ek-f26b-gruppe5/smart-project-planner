@@ -46,8 +46,8 @@ public class SubProjectRepository {
 
     private final JdbcTemplate jdbcTemplate;
 
-    public SubProjectRepository(JdbcTemplate JdbcTemplate){
-        this.jdbcTemplate = JdbcTemplate;
+    public SubProjectRepository(JdbcTemplate jdbcTemplate) {
+        this.jdbcTemplate = jdbcTemplate;
     }
 
     /**
@@ -107,7 +107,7 @@ public class SubProjectRepository {
      * @param projectId the parent project id
      * @return the subprojects as a list; an empty list if there are none
      */
-    public List<SubProject> findSubProjectByProjectId(int projectId)  {
+    public List<SubProject> findByProjectId(int projectId)  {
         return jdbcTemplate.query(SELECT_BY_PROJECT_ID, SUB_PROJECT_MAPPER, projectId);
     }
 

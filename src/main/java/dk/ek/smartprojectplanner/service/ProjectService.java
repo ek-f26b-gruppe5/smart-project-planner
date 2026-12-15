@@ -185,7 +185,7 @@ public class ProjectService {
     }
 
     private void requireSubProjectsInside(int projectId, Project cleaned) {
-        for (SubProject subProject : subProjectRepository.findSubProjectByProjectId(projectId)) {
+        for (SubProject subProject : subProjectRepository.findByProjectId(projectId)) {
             if (subProject.getStartDate().isBefore(cleaned.getStartDate())
                     || subProject.getDeadline().isAfter(cleaned.getDeadline())) {
                 throw new InvalidInputException(SUB_PROJECT_OUTSIDE.formatted(subProject.getName()));

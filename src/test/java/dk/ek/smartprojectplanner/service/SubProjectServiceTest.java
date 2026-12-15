@@ -522,7 +522,7 @@ class SubProjectServiceTest {
         // Arrange
         List<SubProject> subProjects = new ArrayList<>();
         subProjects.add(new SubProject(1, PROJECT_ID, DESIGN_SUBPROJECT_NAME, WorkStatus.NOT_STARTED, START, DEADLINE));
-        when(subProjectRepository.findSubProjectByProjectId(PROJECT_ID)).thenReturn(subProjects);
+        when(subProjectRepository.findByProjectId(PROJECT_ID)).thenReturn(subProjects);
 
         // Act
         List<SubProject> result = subProjectService.getSubProjects(PROJECT_ID);
@@ -538,7 +538,7 @@ class SubProjectServiceTest {
     @Test
     void getSubProjects_noSubProjects_returnsEmptyList() {
         // Arrange
-        when(subProjectRepository.findSubProjectByProjectId(PROJECT_ID)).thenReturn(new ArrayList<>());
+        when(subProjectRepository.findByProjectId(PROJECT_ID)).thenReturn(new ArrayList<>());
 
         // Act
         List<SubProject> result = subProjectService.getSubProjects(PROJECT_ID);
