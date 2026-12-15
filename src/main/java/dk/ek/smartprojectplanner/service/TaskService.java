@@ -3,7 +3,7 @@ package dk.ek.smartprojectplanner.service;
 import dk.ek.smartprojectplanner.exception.InvalidInputException;
 import dk.ek.smartprojectplanner.exception.NotFoundException;
 import dk.ek.smartprojectplanner.model.Competence;
-import dk.ek.smartprojectplanner.model.DailyNeed;
+import dk.ek.smartprojectplanner.model.view.DailyNeed;
 import dk.ek.smartprojectplanner.model.User;
 import dk.ek.smartprojectplanner.model.Project;
 import dk.ek.smartprojectplanner.model.view.ProjectSummary;

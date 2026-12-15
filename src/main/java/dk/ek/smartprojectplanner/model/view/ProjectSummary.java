@@ -1,7 +1,5 @@
 package dk.ek.smartprojectplanner.model.view;
 
-import dk.ek.smartprojectplanner.model.DailyNeed;
-
 /**
  * One project's numbers on the dashboard: its total estimated hours (US9) and hours per day (US10).
  * Built when the page is shown; nothing here is saved.

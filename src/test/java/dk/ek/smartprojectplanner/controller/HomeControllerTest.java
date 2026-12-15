@@ -2,7 +2,7 @@ package dk.ek.smartprojectplanner.controller;
 
 import dk.ek.smartprojectplanner.model.Competence;
 import dk.ek.smartprojectplanner.model.view.CompetenceLoad;
-import dk.ek.smartprojectplanner.model.DailyNeed;
+import dk.ek.smartprojectplanner.model.view.DailyNeed;
 import dk.ek.smartprojectplanner.model.view.EmployeeLoad;
 import dk.ek.smartprojectplanner.model.User;
 import dk.ek.smartprojectplanner.model.view.MyTask;

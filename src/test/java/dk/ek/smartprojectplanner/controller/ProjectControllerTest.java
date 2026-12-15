@@ -1,7 +1,7 @@
 package dk.ek.smartprojectplanner.controller;
 
 import dk.ek.smartprojectplanner.exception.ForbiddenException;
-import dk.ek.smartprojectplanner.model.DailyNeed;
+import dk.ek.smartprojectplanner.model.view.DailyNeed;
 import dk.ek.smartprojectplanner.model.User;
 import dk.ek.smartprojectplanner.exception.InvalidInputException;
 import dk.ek.smartprojectplanner.exception.NotFoundException;

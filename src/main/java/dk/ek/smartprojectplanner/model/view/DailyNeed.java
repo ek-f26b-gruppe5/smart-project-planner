@@ -1,4 +1,4 @@
-package dk.ek.smartprojectplanner.model;
+package dk.ek.smartprojectplanner.model.view;
 
 import java.util.Locale;
 
