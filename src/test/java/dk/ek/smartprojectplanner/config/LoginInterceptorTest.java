@@ -3,7 +3,7 @@ package dk.ek.smartprojectplanner.config;
 import dk.ek.smartprojectplanner.controller.HomeController;
 import dk.ek.smartprojectplanner.service.HealthService;
 import dk.ek.smartprojectplanner.service.ProjectService;
-import dk.ek.smartprojectplanner.service.TaskService;
+import dk.ek.smartprojectplanner.service.ProjectOverviewService;
 import dk.ek.smartprojectplanner.service.UserService;
 import dk.ek.smartprojectplanner.service.WorkloadService;
 import org.junit.jupiter.api.Test;
@@ -30,7 +30,7 @@ class LoginInterceptorTest {
     private ProjectService projectService;
 
     @MockitoBean
-    private TaskService taskService;
+    private ProjectOverviewService projectOverviewService;
 
     // US16: HomeController needs them for the dashboard's workload; only a manager gets it, so these tests never use them
     @MockitoBean

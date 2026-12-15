@@ -3,10 +3,7 @@ package dk.ek.smartprojectplanner.service;
 import dk.ek.smartprojectplanner.exception.InvalidInputException;
 import dk.ek.smartprojectplanner.exception.NotFoundException;
 import dk.ek.smartprojectplanner.model.Competence;
-import dk.ek.smartprojectplanner.model.view.DailyNeed;
 import dk.ek.smartprojectplanner.model.User;
-import dk.ek.smartprojectplanner.model.Project;
-import dk.ek.smartprojectplanner.model.view.ProjectSummary;
 import dk.ek.smartprojectplanner.model.Role;
 import dk.ek.smartprojectplanner.model.SubProject;
 import dk.ek.smartprojectplanner.model.view.SubProjectOverview;
@@ -53,25 +50,21 @@ public class TaskService {
     private final SubProjectRepository subProjectRepository;
     private final UserService userService;
     private final TaskAssignmentRepository taskAssignmentRepository;
-    private final DailyNeedCalculator dailyNeedCalculator;
 
     /**
      * Creates the service with what it needs.
      *
      * @param taskRepository       the SQL for tasks
      * @param subProjectRepository finds the subproject a task belongs to
-     * @param userService              owns the "only managers" rule and the list of employees, reused here
+     * @param userService              owns the list of employees and competences, reused here
      * @param taskAssignmentRepository the SQL for which employees are assigned to which tasks
-     * @param dailyNeedCalculator      works out the hours per day until a deadline (US10)
      */
     public TaskService(TaskRepository taskRepository, SubProjectRepository subProjectRepository,
-                       UserService userService, TaskAssignmentRepository taskAssignmentRepository,
-                       DailyNeedCalculator dailyNeedCalculator) {
+                       UserService userService, TaskAssignmentRepository taskAssignmentRepository) {
         this.taskRepository = taskRepository;
         this.subProjectRepository = subProjectRepository;
         this.userService = userService;
         this.taskAssignmentRepository = taskAssignmentRepository;
-        this.dailyNeedCalculator = dailyNeedCalculator;
     }
 
     /**
@@ -238,236 +231,6 @@ public class TaskService {
         return getSubProject(task.getSubProjectId()).getProjectId();
     }
 
-    /**
-     * Finds the subtasks of a task, earliest deadline first.
-     *
-     * @param task the task
-     * @return its subtasks; an empty list if it has none
-     */
-    public List<Task> getSubtasks(Task task) {
-        return taskRepository.findByParentTaskId(task.getId());
-    }
-
-    /**
-     * The hours a task counts as: the sum of its subtasks' hours if it has subtasks,
-     * otherwise its own estimated hours. Computed when read, so it is always up to date.
-     *
-     * @param task the task
-     * @return the effective hours
-     */
-    public int getEffectiveHours(Task task) {
-        return getEffectiveHours(task, getSubtasks(task));
-    }
-
-    /**
-     * Same rule as {@link #getEffectiveHours(Task)}, for when the subtasks are already fetched.
-     *
-     * @param task     the task
-     * @param subtasks the task's subtasks; an empty list if it has none
-     * @return the effective hours
-     */
-    public int getEffectiveHours(Task task, List<Task> subtasks) {
-        if (subtasks.isEmpty()) {
-            return task.getHours();
-        }
-        int sum = 0;
-        for (Task subtask : subtasks) {
-            sum += subtask.getHours();
-        }
-        return sum;
-    }
-
-    // ---------- US9: total estimated time ----------
-
-    /**
-     * Finds the tasks in a subproject, without their subtasks (those belong under each task).
-     *
-     * @param subProjectId the subproject's id
-     * @return the tasks, earliest deadline first; an empty list if there are none
-     */
-    public List<Task> getTasks(int subProjectId) {
-        List<Task> tasks = new ArrayList<>();
-        for (Task task : taskRepository.findBySubProjectId(subProjectId)) {
-            if (task.getParentTaskId() == null) {
-                tasks.add(task);
-            }
-        }
-        return tasks;
-    }
-
-    /**
-     * Builds a task with its subtasks and the hours it counts as.
-     *
-     * @param task the task
-     * @return the task's overview
-     */
-    public TaskOverview getTaskOverview(Task task) {
-        List<Task> subtasks = getSubtasks(task);
-        return new TaskOverview(task, subtasks, getEffectiveHours(task, subtasks), getRemainingHours(task, subtasks));
-    }
-
-    /**
-     * The hours a task still needs (US10): like {@link #getEffectiveHours(Task, List)}, but "Færdig" work counts as 0.
-     * A task with subtasks counts as its subtasks that aren't "Færdig"; its own status doesn't matter,
-     * because it can only be "Færdig" when all its subtasks are (decision log).
-     *
-     * @param task     the task
-     * @param subtasks the task's subtasks; an empty list if it has none
-     * @return the remaining hours; 0 if everything is "Færdig"
-     */
-    public int getRemainingHours(Task task, List<Task> subtasks) {
-        if (subtasks.isEmpty()) {
-            return task.getStatus() == WorkStatus.DONE ? 0 : task.getHours();
-        }
-        int remaining = 0;
-        for (Task subtask : subtasks) {
-            if (subtask.getStatus() != WorkStatus.DONE) {
-                remaining = remaining + subtask.getHours();
-            }
-        }
-        return remaining;
-    }
-
-    /**
-     * Builds every subproject in a project with its tasks and total hours.
-     * A subproject's hours are the sum of its tasks' hours, so nothing is stored twice.
-     *
-     * @param projectId the project's id
-     * @return the subprojects, earliest deadline first; an empty list if there are none
-     */
-    public List<SubProjectOverview> getSubProjectOverviews(int projectId) {
-        List<SubProjectOverview> overviews = new ArrayList<>();
-        for (SubProject subProject : subProjectRepository.findByProjectId(projectId)) {
-            List<TaskOverview> tasks = new ArrayList<>();
-            int hours = 0;
-            int remainingHours = 0;
-            for (Task task : getTasks(subProject.getId())) {
-                TaskOverview taskOverview = getTaskOverview(task);
-                tasks.add(taskOverview);
-                hours = hours + taskOverview.getHours();
-                remainingHours = remainingHours + taskOverview.getRemainingHours();
-            }
-            overviews.add(new SubProjectOverview(subProject, tasks, hours, remainingHours));
-        }
-        return overviews;
-    }
-
-    /**
-     * The project's total hours: the sum of its subprojects' hours.
-     *
-     * @param subProjects the project's subprojects, from {@link #getSubProjectOverviews(int)}
-     * @return the total hours; 0 if there are no subprojects
-     */
-    public int getTotalHours(List<SubProjectOverview> subProjects) {
-        int total = 0;
-        for (SubProjectOverview subProject : subProjects) {
-            total = total + subProject.getHours();
-        }
-        return total;
-    }
-
-    /**
-     * Counts the subtasks that aren't "Færdig" yet. A task can only be set to Færdig when this is 0 (decision log),
-     * so the edit panel shows the number as a hint.
-     *
-     * @param subtasks a task's subtasks
-     * @return how many aren't "Færdig"; 0 if there are none
-     */
-    public int countOpenSubtasks(List<Task> subtasks) {
-        int open = 0;
-        for (Task subtask : subtasks) {
-            if (subtask.getStatus() != WorkStatus.DONE) {
-                open++;
-            }
-        }
-        return open;
-    }
-
-    /**
-     * The project's remaining hours (US10): the sum of its subprojects' hours that aren't "Færdig".
-     *
-     * @param subProjects the project's subprojects, from {@link #getSubProjectOverviews(int)}
-     * @return the remaining hours; 0 if there are none
-     */
-    public int getRemainingHours(List<SubProjectOverview> subProjects) {
-        int remaining = 0;
-        for (SubProjectOverview subProject : subProjects) {
-            remaining = remaining + subProject.getRemainingHours();
-        }
-        return remaining;
-    }
-
-    /**
-     * Each project's numbers for the dashboard: its total hours (US9) and hours per day (US10).
-     * Each project's overviews are built once and used for both.
-     *
-     * @param projects the projects
-     * @return a map from project id to its summary
-     */
-    public Map<Integer, ProjectSummary> getProjectSummaries(List<Project> projects) {
-        Map<Integer, ProjectSummary> summaries = new HashMap<>();
-        for (Project project : projects) {
-            List<SubProjectOverview> subProjects = getSubProjectOverviews(project.getId());
-            DailyNeed dailyNeed = dailyNeedCalculator.calculate(getRemainingHours(subProjects),
-                    project.getStartDate(), project.getDeadline());
-            summaries.put(project.getId(), new ProjectSummary(getTotalHours(subProjects), dailyNeed));
-        }
-        return summaries;
-    }
-
-    // ---------- US10: hours per day on the project page, from the overviews already built (no extra queries) ----------
-    // Each level counts its remaining hours from today (or its start date, if later) to its own deadline.
-
-    /**
-     * The project's hours per working day until its deadline.
-     *
-     * @param project     the project
-     * @param subProjects its subprojects, from {@link #getSubProjectOverviews(int)}
-     * @return the hours per day, "Overskredet" or "–"
-     */
-    public DailyNeed getProjectDailyNeed(Project project, List<SubProjectOverview> subProjects) {
-        return dailyNeedCalculator.calculate(getRemainingHours(subProjects), project.getStartDate(), project.getDeadline());
-    }
-
-    /**
-     * Each subproject's hours per working day until its deadline.
-     *
-     * @param subProjects the project's subprojects, from {@link #getSubProjectOverviews(int)}
-     * @return the hours per day by subproject id
-     */
-    public Map<Integer, DailyNeed> getSubProjectDailyNeeds(List<SubProjectOverview> subProjects) {
-        Map<Integer, DailyNeed> needs = new HashMap<>();
-        for (SubProjectOverview subProject : subProjects) {
-            SubProject sp = subProject.getSubProject();
-            needs.put(sp.getId(), dailyNeedCalculator.calculate(subProject.getRemainingHours(), sp.getStartDate(), sp.getDeadline()));
-        }
-        return needs;
-    }
-
-    /**
-     * Each task's and subtask's hours per working day until its own deadline. They have no start date,
-     * so they use their subproject's; a subtask that is "Færdig" has no hours left.
-     *
-     * @param subProjects the project's subprojects, from {@link #getSubProjectOverviews(int)}
-     * @return the hours per day by task id, for tasks and subtasks alike
-     */
-    public Map<Integer, DailyNeed> getTaskDailyNeeds(List<SubProjectOverview> subProjects) {
-        Map<Integer, DailyNeed> needs = new HashMap<>();
-        for (SubProjectOverview subProject : subProjects) {
-            LocalDate start = subProject.getSubProject().getStartDate();
-            for (TaskOverview task : subProject.getTasks()) {
-                needs.put(task.getTask().getId(),
-                        dailyNeedCalculator.calculate(task.getRemainingHours(), start, task.getTask().getDeadline()));
-                for (Task subtask : task.getSubtasks()) {
-                    // a subtask has no subtasks of its own, so the same rule as for a task without subtasks applies
-                    int remaining = getRemainingHours(subtask, List.of());
-                    needs.put(subtask.getId(), dailyNeedCalculator.calculate(remaining, start, subtask.getDeadline()));
-                }
-            }
-        }
-        return needs;
-    }
-
     // ---------- US13: assign employees to tasks ----------
 
     /**
@@ -497,7 +260,7 @@ public class TaskService {
     /**
      * Finds the assignees of every task and subtask on the project page, in one query.
      *
-     * @param subProjects the project's subprojects, from {@link #getSubProjectOverviews(int)}
+     * @param subProjects the project's subprojects, from ProjectOverviewService
      * @return each task's assignees by task id, with their competences (US15); a task with no assignees is not in the map
      */
     public Map<Integer, List<User>> getAssigneesByTaskId(List<SubProjectOverview> subProjects) {
@@ -642,7 +405,7 @@ public class TaskService {
     /**
      * For the project page: for each task and subtask, which of its assignees lack its competence.
      *
-     * @param subProjects       the project's subprojects, from {@link #getSubProjectOverviews(int)}
+     * @param subProjects       the project's subprojects, from ProjectOverviewService
      * @param assigneesByTaskId the assignees, from {@link #getAssigneesByTaskId(List)}
      * @return the ids of the assignees lacking it, by task id; a task where nobody lacks it is not in the map
      */
@@ -658,13 +421,26 @@ public class TaskService {
         return lackingByTaskId;
     }
 
+    /** Counts the subtasks not "Færdig" yet (a task can only be set to "Færdig" when this is 0). */
+    private static int countOpenSubtasks(List<Task> subtasks) {
+        int open = 0;
+        for (Task subtask : subtasks) {
+            if (subtask.getStatus() != WorkStatus.DONE) {
+                open++;
+            }
+        }
+        return open;
+    }
+
     /** Every task and subtask on a project page, tasks before their subtasks. */
     private List<Task> allTasks(List<SubProjectOverview> subProjects) {
         List<Task> tasks = new ArrayList<>();
         for (SubProjectOverview subProject : subProjects) {
             for (TaskOverview task : subProject.getTasks()) {
                 tasks.add(task.getTask());
-                tasks.addAll(task.getSubtasks());
+                for (TaskOverview subtask : task.getSubtasks()) {
+                    tasks.add(subtask.getTask());
+                }
             }
         }
         return tasks;

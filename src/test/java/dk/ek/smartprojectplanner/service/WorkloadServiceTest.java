@@ -65,7 +65,7 @@ class WorkloadServiceTest {
         Clock clock = Clock.fixed(today.atStartOfDay(COPENHAGEN).toInstant(), COPENHAGEN);
         DailyNeedCalculator calculator = new DailyNeedCalculator(clock);
         // The real TaskService, for US15's lacksCompetence rule; it uses none of the other parts
-        TaskService taskService = new TaskService(taskRepository, null, userService, taskAssignmentRepository, calculator);
+        TaskService taskService = new TaskService(taskRepository, null, userService, taskAssignmentRepository);
         return new WorkloadService(taskRepository, taskAssignmentRepository, userService, taskService, calculator, clock);
     }
 

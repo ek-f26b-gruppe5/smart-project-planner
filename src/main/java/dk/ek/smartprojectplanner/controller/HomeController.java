@@ -4,8 +4,8 @@ import dk.ek.smartprojectplanner.model.User;
 import dk.ek.smartprojectplanner.model.Role;
 import dk.ek.smartprojectplanner.service.HealthService;
 import dk.ek.smartprojectplanner.model.Project;
+import dk.ek.smartprojectplanner.service.ProjectOverviewService;
 import dk.ek.smartprojectplanner.service.ProjectService;
-import dk.ek.smartprojectplanner.service.TaskService;
 import dk.ek.smartprojectplanner.service.UserService;
 import dk.ek.smartprojectplanner.service.WorkloadService;
 import org.springframework.stereotype.Controller;
@@ -28,30 +28,31 @@ public class HomeController {
 
     static final String HEALTH_PATH = "/health";
     static final String DASHBOARD_VIEW = "dashboard";
-    static final String PROJECT_SUMMARIES = "projectSummaries";   // project id → total hours and hours per day
+    static final String PROJECT_OVERVIEWS = "projectOverviews";   // each project with its total hours and hours per day
     static final String WORKLOAD = "workload";                    // US16: the week's workload; managers only
     static final String MY_WEEK = "myWeek";                       // US16: an employee's own week
 
     private final HealthService healthService;
     private final ProjectService projectService;
-    private final TaskService taskService;
+    private final ProjectOverviewService projectOverviewService;
     private final UserService userService;
     private final WorkloadService workloadService;
 
     /**
      * Creates the controller with the services it needs.
      *
-     * @param healthService   the service that checks the database
-     * @param projectService  the service that lists the user's projects
-     * @param taskService     computes each project's total hours
-     * @param userService     lists the employees with their competences and weekly hours (US16)
-     * @param workloadService works out the week's workload (US16)
+     * @param healthService          the service that checks the database
+     * @param projectService         the service that lists the user's projects
+     * @param projectOverviewService works out each project's total hours and hours per day
+     * @param userService            lists the employees with their competences and weekly hours (US16)
+     * @param workloadService        works out the week's workload (US16)
      */
-    public HomeController(HealthService healthService, ProjectService projectService, TaskService taskService,
-                          UserService userService, WorkloadService workloadService) {
+    public HomeController(HealthService healthService, ProjectService projectService,
+                          ProjectOverviewService projectOverviewService, UserService userService,
+                          WorkloadService workloadService) {
         this.healthService = healthService;
         this.projectService = projectService;
-        this.taskService = taskService;
+        this.projectOverviewService = projectOverviewService;
         this.userService = userService;
         this.workloadService = workloadService;
     }
@@ -78,7 +79,7 @@ public class HomeController {
                         Model model) {
         List<Project> projects = projectService.getProjectsFor(userId, userRole);
         model.addAttribute(ProjectController.PROJECTS, projects);
-        model.addAttribute(PROJECT_SUMMARIES, taskService.getProjectSummaries(projects));
+        model.addAttribute(PROJECT_OVERVIEWS, projectOverviewService.getProjectOverviews(projects));
         if (userRole == Role.MANAGER) {
             List<User> employees = userService.getEmployees(userRole);
             model.addAttribute(WORKLOAD, workloadService.getWeek(userRole, employees, toNumber(week), toNumber(year)));

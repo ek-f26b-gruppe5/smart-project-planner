@@ -42,6 +42,34 @@ class TaskRepositoryTest {
                 hours, LocalDate.of(2027, 3, 15), WorkStatus.NOT_STARTED);
     }
 
+    // ---------- findByProjectId (F10) ----------
+
+    /** The project → its tasks and subtasks from both subprojects in one list, earliest deadline first. */
+    @Test
+    void findByProjectId_tasksInSeveralSubProjects_returnsAllOrderedByDeadline() {
+        // Arrange: a subtask under task 1 (15.03) and a task in the second subproject (01.04), next to h2init.sql's two
+        int subtaskId = taskRepository.save(newTask(1, 4));
+        int otherId = taskRepository.save(new Task(null, 2, null, NEW_TASK_NAME, null, 6,
+                LocalDate.of(2027, 4, 1), WorkStatus.NOT_STARTED));
+
+        // Act
+        List<Task> result = taskRepository.findByProjectId(PROJECT_ID);
+
+        // Assert: task 1 (10.03), the subtask (15.03), task 2 (20.03), the other subproject's task (01.04)
+        assertEquals(List.of(1, subtaskId, 2, otherId), result.stream().map(Task::getId).toList());
+        assertEquals(1, result.get(1).getParentTaskId());
+    }
+
+    /** A project without tasks, or an unknown id → an empty list. */
+    @Test
+    void findByProjectId_unknownProject_returnsEmptyList() {
+        // Act
+        List<Task> result = taskRepository.findByProjectId(9999);
+
+        // Assert
+        assertTrue(result.isEmpty());
+    }
+
     // ---------- findBySubProjectId ----------
 
     /**
