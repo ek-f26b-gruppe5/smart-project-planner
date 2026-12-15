@@ -1,4 +1,4 @@
-package dk.ek.smartprojectplanner.model;
+package dk.ek.smartprojectplanner.model.view;
 
 /**
  * What the delete dialog on the project page shows before a manager confirms (US8):

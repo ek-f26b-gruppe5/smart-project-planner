@@ -1,16 +1,16 @@
 package dk.ek.smartprojectplanner.service;
 
 import dk.ek.smartprojectplanner.model.Competence;
-import dk.ek.smartprojectplanner.model.CompetenceLoad;
-import dk.ek.smartprojectplanner.model.EmployeeLoad;
+import dk.ek.smartprojectplanner.model.view.CompetenceLoad;
+import dk.ek.smartprojectplanner.model.view.EmployeeLoad;
 import dk.ek.smartprojectplanner.model.User;
-import dk.ek.smartprojectplanner.model.MyTask;
-import dk.ek.smartprojectplanner.model.MyWeek;
+import dk.ek.smartprojectplanner.model.view.MyTask;
+import dk.ek.smartprojectplanner.model.view.MyWeek;
 import dk.ek.smartprojectplanner.model.OpenTask;
 import dk.ek.smartprojectplanner.model.Role;
 import dk.ek.smartprojectplanner.model.Task;
-import dk.ek.smartprojectplanner.model.TaskWarning;
-import dk.ek.smartprojectplanner.model.Workload;
+import dk.ek.smartprojectplanner.model.view.TaskWarning;
+import dk.ek.smartprojectplanner.model.view.Workload;
 import dk.ek.smartprojectplanner.repository.TaskAssignmentRepository;
 import dk.ek.smartprojectplanner.repository.TaskRepository;
 import org.springframework.stereotype.Service;

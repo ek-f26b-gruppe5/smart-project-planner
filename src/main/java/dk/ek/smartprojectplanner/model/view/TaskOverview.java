@@ -1,4 +1,6 @@
-package dk.ek.smartprojectplanner.model;
+package dk.ek.smartprojectplanner.model.view;
+
+import dk.ek.smartprojectplanner.model.Task;
 
 import java.util.List;
 

@@ -1,20 +1,20 @@
 package dk.ek.smartprojectplanner.controller;
 
 import dk.ek.smartprojectplanner.model.Competence;
-import dk.ek.smartprojectplanner.model.CompetenceLoad;
+import dk.ek.smartprojectplanner.model.view.CompetenceLoad;
 import dk.ek.smartprojectplanner.model.DailyNeed;
-import dk.ek.smartprojectplanner.model.EmployeeLoad;
+import dk.ek.smartprojectplanner.model.view.EmployeeLoad;
 import dk.ek.smartprojectplanner.model.User;
-import dk.ek.smartprojectplanner.model.MyTask;
-import dk.ek.smartprojectplanner.model.MyWeek;
+import dk.ek.smartprojectplanner.model.view.MyTask;
+import dk.ek.smartprojectplanner.model.view.MyWeek;
 import dk.ek.smartprojectplanner.model.OpenTask;
 import dk.ek.smartprojectplanner.model.Project;
-import dk.ek.smartprojectplanner.model.ProjectSummary;
+import dk.ek.smartprojectplanner.model.view.ProjectSummary;
 import dk.ek.smartprojectplanner.model.Role;
 import dk.ek.smartprojectplanner.model.WorkStatus;
 import dk.ek.smartprojectplanner.model.Task;
-import dk.ek.smartprojectplanner.model.TaskWarning;
-import dk.ek.smartprojectplanner.model.Workload;
+import dk.ek.smartprojectplanner.model.view.TaskWarning;
+import dk.ek.smartprojectplanner.model.view.Workload;
 import dk.ek.smartprojectplanner.service.HealthService;
 import dk.ek.smartprojectplanner.service.ProjectService;
 import dk.ek.smartprojectplanner.service.TaskService;
