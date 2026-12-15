@@ -1,3 +1,5 @@
+-- Test schema for H2: drops and recreates the tables before each repository test, then adds the test data.
+-- The CREATE TABLE statements are a copy of src/main/resources/schema.sql: change both when a table changes.
 DROP TABLE IF EXISTS employee_competence;
 DROP TABLE IF EXISTS task_user;
 DROP TABLE IF EXISTS task;
