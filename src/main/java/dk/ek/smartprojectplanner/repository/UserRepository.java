@@ -4,9 +4,13 @@ import dk.ek.smartprojectplanner.model.User;
 import dk.ek.smartprojectplanner.model.Role;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
+import org.springframework.jdbc.support.GeneratedKeyHolder;
+import org.springframework.jdbc.support.KeyHolder;
 import org.springframework.stereotype.Repository;
 
+import java.sql.PreparedStatement;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 @Repository
@@ -81,10 +85,21 @@ public class UserRepository {
      * @param passwordHash the BCrypt hash of the password
      * @param role         the user's role; the service decides it, the repository just stores it
      * @param weeklyHours  the hours per week the user can work (US16), 0–60
+     * @return the id the database gave the new user
      * @throws org.springframework.dao.DataIntegrityViolationException if the e-mail is taken or the hours are out of range
      */
-    public void save(String name, String email, String passwordHash, Role role, int weeklyHours) {
-        jdbcTemplate.update(INSERT_USER, name, email, passwordHash, role.name(), weeklyHours);
+    public int save(String name, String email, String passwordHash, Role role, int weeklyHours) {
+        KeyHolder keyHolder = new GeneratedKeyHolder();
+        jdbcTemplate.update(connection -> {
+            PreparedStatement ps = connection.prepareStatement(INSERT_USER, new String[]{"id"});
+            ps.setString(1, name);
+            ps.setString(2, email);
+            ps.setString(3, passwordHash);
+            ps.setString(4, role.name());
+            ps.setInt(5, weeklyHours);
+            return ps;
+        }, keyHolder);
+        return Objects.requireNonNull(keyHolder.getKey(), "No id returned").intValue();
     }
 
     /**

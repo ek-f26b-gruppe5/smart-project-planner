@@ -81,6 +81,19 @@ class UserRepositoryTest {
 
     // ---------- save ----------
 
+    /** Saves a user → gets a new id (from 100) back, and the user can be found by that id. */
+    @Test
+    void save_newUser_returnsGeneratedId() {
+        // Act
+        int generatedId = userRepository.save(NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, "hash", Role.EMPLOYEE, User.DEFAULT_WEEKLY_HOURS);
+
+        // Assert: h2init.sql restarts the ids at 100, so a new row gets 100 or more
+        assertTrue(generatedId >= 100);
+        Optional<User> saved = userRepository.findById(generatedId);
+        assertTrue(saved.isPresent());
+        assertEquals(NEW_EMPLOYEE_EMAIL, saved.get().getEmail());
+    }
+
     /**
      * Saves a user with role MANAGER and finds them again with that role.
      */

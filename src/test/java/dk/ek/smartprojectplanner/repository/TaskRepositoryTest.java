@@ -184,7 +184,7 @@ class TaskRepositoryTest {
     // ---------- save ----------
 
     /**
-     * Saves a task → gets a new id (from 100) back, the id is set on the object, and the row is stored with parent_task_id NULL.
+     * Saves a task → gets a new id (from 100) back, and the row is stored with parent_task_id NULL.
      */
     @Test
     void save_newTask_generatesIdAndStoresRow() {
@@ -196,7 +196,6 @@ class TaskRepositoryTest {
 
         // Assert: h2init.sql restarts the ids at 100, so a new row gets 100 or more
         assertTrue(generatedId >= 100);
-        assertEquals(generatedId, task.getId());
 
         Integer count = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM task WHERE id = ? AND name = ? AND hours = ? AND parent_task_id IS NULL",

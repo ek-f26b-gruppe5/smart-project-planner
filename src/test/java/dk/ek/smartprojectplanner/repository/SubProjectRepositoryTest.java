@@ -103,7 +103,7 @@ class SubProjectRepositoryTest {
     // ---------- save ----------
 
     /**
-     * Saves a subproject → gets a new id (from 100) back, the id is set on the object, and the row is in the database with the status as its code.
+     * Saves a subproject → gets a new id (from 100) back, and the row is in the database with the status as its code.
      */
     @Test
     void save_newSubProject_generatesIdAndStoresRow() {
@@ -120,7 +120,6 @@ class SubProjectRepositoryTest {
 
         // Assert: h2init.sql restarts the ids at 100, so a new row gets 100 or more
         assertTrue(generatedId >= 100);
-        assertEquals(generatedId, subProject.getId());
 
         Integer count = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM sub_project WHERE id = ? AND status = ?",

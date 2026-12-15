@@ -888,10 +888,11 @@ class UserServiceTest {
      */
     @Test
     void createEmployee_withCompetences_savesThem() {
-        // Arrange: the e-mail is free before saving, and the new user has id 7 after
+        // Arrange: the e-mail is free, and the database gives the new user id 7
         givenCompetenceList();
-        User saved = new User(7, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, Role.EMPLOYEE);
-        when(repository.findByEmail(NEW_EMPLOYEE_EMAIL)).thenReturn(Optional.empty(), Optional.of(saved));
+        when(repository.findByEmail(NEW_EMPLOYEE_EMAIL)).thenReturn(Optional.empty());
+        when(repository.save(eq(NEW_EMPLOYEE_NAME), eq(NEW_EMPLOYEE_EMAIL), anyString(), eq(Role.EMPLOYEE), eq(User.DEFAULT_WEEKLY_HOURS)))
+                .thenReturn(7);
 
         // Act
         service.createEmployee(Role.MANAGER, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, VALID_PASSWORD, List.of(TEST.getId()), User.DEFAULT_WEEKLY_HOURS);

@@ -11,10 +11,10 @@ import org.springframework.stereotype.Repository;
 
 import java.sql.Date;
 import java.sql.PreparedStatement;
-import java.sql.Statement;
 import java.sql.Types;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -90,15 +90,14 @@ public class TaskRepository {
     /**
      * Saves a new task or subtask.
      *
-     * @param task the task to save; its id is ignored and set to the new id afterwards
+     * @param task the task to save; its id is ignored
      * @return the id the database gave the new task
-     * @throws IllegalStateException if the database returns no id
      */
     public int save(Task task) {
         KeyHolder keyHolder = new GeneratedKeyHolder();
 
         jdbcTemplate.update(connection -> {
-            PreparedStatement ps = connection.prepareStatement(INSERT, Statement.RETURN_GENERATED_KEYS);
+            PreparedStatement ps = connection.prepareStatement(INSERT, new String[]{"id"});
             ps.setInt(1, task.getSubProjectId());
             ps.setObject(2, task.getParentTaskId());   // null for a task, an id for a subtask
             ps.setString(3, task.getName());
@@ -110,12 +109,7 @@ public class TaskRepository {
             return ps;
         }, keyHolder);
 
-        Number key = keyHolder.getKey();
-        if (key == null) {
-            throw new IllegalStateException("No id returned");
-        }
-        task.setId(key.intValue());
-        return key.intValue();
+        return Objects.requireNonNull(keyHolder.getKey(), "No id returned").intValue();
     }
 
     /**
