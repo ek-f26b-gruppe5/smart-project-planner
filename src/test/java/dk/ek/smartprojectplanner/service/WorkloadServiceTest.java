@@ -116,7 +116,7 @@ class WorkloadServiceTest {
 
     /** A 20-hour task this week shared by Mads and Carla → 10 hours each. */
     @Test
-    void getThisWeek_sharedTask_isSplitBetweenAssignees() {
+    void getWeek_currentWeek_sharedTask_isSplitBetweenAssignees() {
         // Arrange
         givenTask(1, 20, UX_DESIGN, mads(), carla());
 
@@ -130,7 +130,7 @@ class WorkloadServiceTest {
 
     /** 50 hours this week on Mads, who has 37 → over capacity; Carla with nothing is not. */
     @Test
-    void getThisWeek_moreHoursThanCapacity_isMarked() {
+    void getWeek_currentWeek_moreHoursThanCapacity_isMarked() {
         // Arrange
         givenTask(1, 50, null, mads());
 
@@ -145,7 +145,7 @@ class WorkloadServiceTest {
 
     /** On a Wednesday only 3 of 5 working days are left → 37 hours a week gives 22,2 hours of capacity. */
     @Test
-    void getThisWeek_midWeek_capacityIsForTheDaysLeft() {
+    void getWeek_currentWeek_midWeek_capacityIsForTheDaysLeft() {
         // Act
         Workload workload = workloadOn(WEDNESDAY, List.of(mads()));
 
@@ -157,7 +157,7 @@ class WorkloadServiceTest {
 
     /** A manager gets no row, and an employee with 0 weekly hours has 0 capacity. */
     @Test
-    void getThisWeek_managerAndZeroHours_noRowAndZeroCapacity() {
+    void getWeek_currentWeek_managerAndZeroHours_noRowAndZeroCapacity() {
         // Arrange
         User away = mads();
         away.setWeeklyHours(0);
@@ -174,7 +174,7 @@ class WorkloadServiceTest {
 
     /** An unassigned 10-hour Frontend task → counts in Frontend's demand, but on nobody's hours. */
     @Test
-    void getThisWeek_unassignedTask_countsOnlyInDemand() {
+    void getWeek_currentWeek_unassignedTask_countsOnlyInDemand() {
         // Arrange
         givenTask(1, 10, FRONTEND);
 
@@ -192,7 +192,7 @@ class WorkloadServiceTest {
      * Frontend is available from both Mads and Carla: 74 hours.
      */
     @Test
-    void getThisWeek_demandAboveAvailable_isShort() {
+    void getWeek_currentWeek_demandAboveAvailable_isShort() {
         // Arrange
         givenTask(1, 80, UX_DESIGN, carla());
 
@@ -213,7 +213,7 @@ class WorkloadServiceTest {
 
     /** An employee asks for the workload → ForbiddenException, and nothing is read. */
     @Test
-    void getThisWeek_employee_throwsForbidden() {
+    void getWeek_currentWeek_employee_throwsForbidden() {
         // Arrange: the real RoleCheck refuses this role
 
         // Act + Assert
@@ -318,7 +318,7 @@ class WorkloadServiceTest {
 
     /** A UX-design task with nobody on it → "Ingen tildelt", and Carla and Dina (who have UX-design) are suggested. */
     @Test
-    void getThisWeek_unassignedTaskWithCompetence_isListedWithHelpers() {
+    void getWeek_currentWeek_unassignedTaskWithCompetence_isListedWithHelpers() {
         // Arrange
         givenTask(1, 10, UX_DESIGN);
 
@@ -334,7 +334,7 @@ class WorkloadServiceTest {
 
     /** A UX-design task with only Mads (Frontend) on it → "Ingen af de tildelte har kompetencen". */
     @Test
-    void getThisWeek_assigneeWithoutCompetence_isListed() {
+    void getWeek_currentWeek_assigneeWithoutCompetence_isListed() {
         // Arrange
         givenTask(1, 10, UX_DESIGN, mads());
 
@@ -347,7 +347,7 @@ class WorkloadServiceTest {
 
     /** Carla (UX-design) on a 20-hour UX task, with hours left → covered, so not on the list. */
     @Test
-    void getThisWeek_qualifiedAssigneeWithHoursLeft_isNotListed() {
+    void getWeek_currentWeek_qualifiedAssigneeWithHoursLeft_isNotListed() {
         // Arrange
         givenTask(1, 20, UX_DESIGN, carla());
 
@@ -363,7 +363,7 @@ class WorkloadServiceTest {
      * and Dina is suggested; Carla is not, as she is over and already on the task.
      */
     @Test
-    void getThisWeek_qualifiedAssigneeOverCapacity_isListedWithOthersAsHelpers() {
+    void getWeek_currentWeek_qualifiedAssigneeOverCapacity_isListedWithOthersAsHelpers() {
         // Arrange
         givenTask(1, 50, UX_DESIGN, carla());
 
@@ -378,7 +378,7 @@ class WorkloadServiceTest {
 
     /** Carla over capacity, but Dina (UX-design, free) is on the task too → covered, so not on the list. */
     @Test
-    void getThisWeek_anotherQualifiedAssigneeWithHoursLeft_isNotListed() {
+    void getWeek_currentWeek_anotherQualifiedAssigneeWithHoursLeft_isNotListed() {
         // Arrange
         givenTask(1, 50, UX_DESIGN, carla(), dina());
         givenTask(2, 40, null, carla());   // keeps Carla over capacity, even with the 50 hours split
@@ -392,7 +392,7 @@ class WorkloadServiceTest {
 
     /** A task without a competence, and a UX task that starts after the week → neither is listed. */
     @Test
-    void getThisWeek_noCompetenceOrNoHoursInWeek_isNotListed() {
+    void getWeek_currentWeek_noCompetenceOrNoHoursInWeek_isNotListed() {
         // Arrange
         givenTask(1, 10, null);
         Task later = new Task(2, 1, null, "Senere", null, 10, LocalDate.of(2027, 1, 15), WorkStatus.NOT_STARTED);

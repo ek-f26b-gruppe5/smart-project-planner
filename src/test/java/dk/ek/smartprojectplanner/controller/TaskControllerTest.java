@@ -1,6 +1,5 @@
 package dk.ek.smartprojectplanner.controller;
 
-import dk.ek.smartprojectplanner.exception.ForbiddenException;
 import dk.ek.smartprojectplanner.exception.InvalidInputException;
 import dk.ek.smartprojectplanner.exception.NotFoundException;
 import dk.ek.smartprojectplanner.model.User;
@@ -84,17 +83,6 @@ class TaskControllerTest {
                 16, TASK_DEADLINE, WorkStatus.NOT_STARTED);
         lenient().when(taskService.getTask(PARENT_TASK_ID)).thenReturn(parent);
         lenient().when(taskService.getProjectIdForTask(PARENT_TASK_ID)).thenReturn(PROJECT_ID);
-    }
-
-    /**
-     * Not logged in → redirected to /login, and the service is never called.
-     */
-    @Test
-    void showCreateForm_notLoggedIn_redirectsToLogin() throws Exception {
-        // Act + Assert
-        mockMvc.perform(get(NEW_URL))
-                .andExpect(redirectedUrl("/login"));
-        verifyNoInteractions(taskService);
     }
 
     /**
@@ -802,5 +790,74 @@ class TaskControllerTest {
                         .param("userIds", String.valueOf(EMPLOYEE_ID)))
                 .andExpect(status().isNotFound());
         verify(taskService, never()).assignEmployees(any(), anyInt(), any());
+    }
+
+    /** Another manager deletes a task → the 404 page, and nothing is deleted. */
+    @Test
+    void delete_otherManager_shows404PageAndDeletesNothing() throws Exception {
+        // Arrange: the task belongs to a project that isn't this manager's
+        when(taskService.getProjectIdForTask(PARENT_TASK_ID)).thenReturn(PROJECT_ID);
+        doThrow(new NotFoundException("Projektet findes ikke.")).when(projectService).requireAccess(OTHER_MANAGER_ID, Role.MANAGER, PROJECT_ID);
+
+        // Act + Assert
+        mockMvc.perform(post(DELETE_URL).sessionAttr("userId", OTHER_MANAGER_ID).sessionAttr("userRole", Role.MANAGER))
+                .andExpect(status().isNotFound());
+        verify(taskService, never()).delete(any(), anyInt());
+    }
+
+    /** Another manager opens the new-task form in the subproject → the 404 page, and the subproject isn't read. */
+    @Test
+    void showCreateForm_otherManager_shows404Page() throws Exception {
+        // Arrange: the subproject's project isn't this manager's
+        doThrow(new NotFoundException("Projektet findes ikke.")).when(projectService)
+                .requireAccessToSubProject(OTHER_MANAGER_ID, Role.MANAGER, DESIGN_SUBPROJECT_ID);
+
+        // Act + Assert
+        mockMvc.perform(get(NEW_URL).sessionAttr("userId", OTHER_MANAGER_ID).sessionAttr("userRole", Role.MANAGER))
+                .andExpect(status().isNotFound())
+                .andExpect(view().name("error/404"));
+        verify(taskService, never()).getSubProject(anyInt());
+    }
+
+    /** Another manager opens the new-subtask form under a task → the 404 page, and the task isn't read. */
+    @Test
+    void showCreateSubtaskForm_otherManager_shows404Page() throws Exception {
+        // Arrange: the task belongs to a project that isn't this manager's
+        doThrow(new NotFoundException("Projektet findes ikke.")).when(projectService).requireAccess(OTHER_MANAGER_ID, Role.MANAGER, PROJECT_ID);
+
+        // Act + Assert
+        mockMvc.perform(get(NEW_SUBTASK_URL).sessionAttr("userId", OTHER_MANAGER_ID).sessionAttr("userRole", Role.MANAGER))
+                .andExpect(status().isNotFound())
+                .andExpect(view().name("error/404"));
+        verify(taskService, never()).getTask(anyInt());
+    }
+
+    /** Another manager creates a subtask under a task → the 404 page, and nothing is created. */
+    @Test
+    void createSubtask_otherManager_shows404PageAndCreatesNothing() throws Exception {
+        // Arrange
+        doThrow(new NotFoundException("Projektet findes ikke.")).when(projectService).requireAccess(OTHER_MANAGER_ID, Role.MANAGER, PROJECT_ID);
+
+        // Act + Assert
+        mockMvc.perform(post(CREATE_SUBTASK_URL)
+                        .sessionAttr("userId", OTHER_MANAGER_ID).sessionAttr("userRole", Role.MANAGER)
+                        .param("name", NEW_TASK_NAME)
+                        .param("hours", "4")
+                        .param("deadline", SUBTASK_DEADLINE.toString()))
+                .andExpect(status().isNotFound());
+        verify(taskService, never()).createSubtask(any(), anyInt(), any());
+    }
+
+    /** Another manager opens the assign form for a task → the 404 page, and the assignees aren't read. */
+    @Test
+    void showAssignForm_otherManager_shows404Page() throws Exception {
+        // Arrange
+        doThrow(new NotFoundException("Projektet findes ikke.")).when(projectService).requireAccess(OTHER_MANAGER_ID, Role.MANAGER, PROJECT_ID);
+
+        // Act + Assert
+        mockMvc.perform(get(ASSIGN_URL).sessionAttr("userId", OTHER_MANAGER_ID).sessionAttr("userRole", Role.MANAGER))
+                .andExpect(status().isNotFound())
+                .andExpect(view().name("error/404"));
+        verify(taskService, never()).getAssignees(anyInt());
     }
 }

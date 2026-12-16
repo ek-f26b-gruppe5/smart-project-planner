@@ -2,12 +2,10 @@ package dk.ek.smartprojectplanner.model;
 
 import org.junit.jupiter.api.Test;
 
-import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
-/** Unit tests for Competence and the competences on User (US14). */
+/** Unit tests for Competence (US14). */
 class CompetenceTest {
 
     /**
@@ -18,20 +16,5 @@ class CompetenceTest {
         // Act + Assert
         assertEquals(new Competence(3, "Frontend"), new Competence(3, "Frontend (ny)"));
         assertNotEquals(new Competence(3, "Frontend"), new Competence(5, "Frontend"));
-    }
-
-    /**
-     * A user without competences set → an empty list, never null.
-     */
-    @Test
-    void user_noCompetencesSet_isEmptyList() {
-        // Arrange
-        User user = new User(2, "Mads Medarbejder", "mads@example.com", Role.EMPLOYEE);
-
-        // Act
-        user.setCompetences(null);
-
-        // Assert
-        assertEquals(List.of(), user.getCompetences());
     }
 }

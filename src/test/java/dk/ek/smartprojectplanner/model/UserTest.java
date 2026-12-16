@@ -129,4 +129,17 @@ class UserTest {
         assertTrue(tasks.isEmpty());
         assertTrue(user.isFree());
     }
+
+    /** null as the competence list (US14) → an empty list, so the page never meets a null. */
+    @Test
+    void setCompetences_null_isEmptyList() {
+        // Arrange
+        User user = new User(2, "Mads Medarbejder", "mads@example.com", Role.EMPLOYEE);
+
+        // Act
+        user.setCompetences(null);
+
+        // Assert
+        assertEquals(List.of(), user.getCompetences());
+    }
 }

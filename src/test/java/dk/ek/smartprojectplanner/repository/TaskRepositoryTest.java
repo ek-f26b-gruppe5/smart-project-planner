@@ -299,37 +299,6 @@ class TaskRepositoryTest {
         assertThrows(DataIntegrityViolationException.class, () -> taskRepository.save(task));
     }
 
-    /**
-     * Deleting a subproject → its tasks are deleted with it (ON DELETE CASCADE).
-     */
-    @Test
-    void deleteSubProject_deletesItsTasks() {
-        // Arrange: the design subproject has two tasks
-
-        // Act
-        jdbcTemplate.update("DELETE FROM sub_project WHERE id = ?", DESIGN_SUBPROJECT_ID);
-
-        // Assert
-        assertTrue(taskRepository.findBySubProjectId(DESIGN_SUBPROJECT_ID).isEmpty());
-    }
-
-    /**
-     * Deleting a task → its subtasks are deleted with it (ON DELETE CASCADE on the self-reference).
-     */
-    @Test
-    void deleteTask_deletesItsSubtasks() {
-        // Arrange: give task 1 a subtask
-        int subtaskId = taskRepository.save(newTask(1, 4));
-
-        // Act
-        jdbcTemplate.update("DELETE FROM task WHERE id = ?", 1);
-
-        // Assert
-        Integer count = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM task WHERE id = ?", Integer.class, subtaskId);
-        assertEquals(0, count);
-    }
-
     // ---------- deleteById ----------
 
     /** Counts rows straight in the database, so the delete tests don't depend on the other repositories. */

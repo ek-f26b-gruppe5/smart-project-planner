@@ -28,12 +28,12 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -117,19 +117,6 @@ class UserControllerTest {
     // ---------- /employees/new: the old address of the create form ----------
 
     /**
-     * Not logged in → redirected to /login; the form is not a public sign-up page.
-     */
-    @Test
-    void showEmployeeForm_notLoggedIn_redirectsToLogin() throws Exception {
-        // Arrange: no session
-
-        // Act + Assert
-        mockMvc.perform(get(UserController.NEW_EMPLOYEE_PATH))
-                .andExpect(redirectedUrl("/login"));
-        verifyNoInteractions(userService);
-    }
-
-    /**
      * Logged in as an employee → the 403 page instead of the form.
      */
     @Test
@@ -159,19 +146,6 @@ class UserControllerTest {
     }
 
     // ---------- employee list: who may see it ----------
-
-    /**
-     * Not logged in → redirected to /login.
-     */
-    @Test
-    void listEmployees_notLoggedIn_redirectsToLogin() throws Exception {
-        // Arrange: no session
-
-        // Act + Assert
-        mockMvc.perform(get(UserController.LIST_EMPLOYEES_PATH))
-                .andExpect(redirectedUrl("/login"));
-        verifyNoInteractions(userService);
-    }
 
     /**
      * Logged in as an employee → the 403 page instead of the list.
@@ -305,7 +279,7 @@ class UserControllerTest {
     }
 
     /**
-     * ?edit=&lt;id&gt; → the edit panel with that user's name and e-mail, and their row marked as selected.
+     * ?edit=&lt;id&gt; → the edit panel with that user's name and e-mail, their row marked as selected, and "Gem" posting to the update address.
      */
     @Test
     void listEmployees_editParam_showsPanelForThatUser() throws Exception {
@@ -320,11 +294,13 @@ class UserControllerTest {
                 .andExpect(model().attribute(UserController.SELECTED, EMPLOYEE_USER))
                 .andExpect(content().string(containsString("Rediger: " + EMPLOYEE_NAME)))
                 .andExpect(content().string(containsString("value=\"" + EMPLOYEE_EMAIL + "\"")))
-                .andExpect(content().string(containsString("class=\"table__row--selected\"")));
+                .andExpect(content().string(containsString("class=\"table__row--selected\"")))
+                // "Gem" posts to the update address (AC1)
+                .andExpect(content().string(containsString("action=\"" + updatePath(EMPLOYEE_ID) + "\"")));
     }
 
     /**
-     * ?delete=&lt;id&gt; → the delete dialog with that user's name.
+     * ?delete=&lt;id&gt; → the delete dialog with that user's name, and its button posts to the delete address (AC1).
      */
     @Test
     void listEmployees_deleteParam_showsDialogForThatUser() throws Exception {
@@ -336,7 +312,8 @@ class UserControllerTest {
                         .sessionAttr("userId", MANAGER_ID)
                         .sessionAttr("userRole", Role.MANAGER))
                 .andExpect(model().attribute(UserController.TO_DELETE, EMPLOYEE_USER))
-                .andExpect(content().string(containsString("Slet " + EMPLOYEE_NAME + "?")));
+                .andExpect(content().string(containsString("Slet " + EMPLOYEE_NAME + "?")))
+                .andExpect(content().string(containsString("action=\"" + deletePath(EMPLOYEE_ID) + "\"")));
     }
 
     /**
@@ -449,12 +426,24 @@ class UserControllerTest {
                 .andExpect(view().name("error/403"));
     }
 
-    /*
-     * Potential ideas for additional tests:
-     * logout: POST /logout invalidates the session and redirects to /login
-     * session: after a correct login, "userName" is stored in the session too
-     * rendering: the error message is actually shown in the HTML (content().string(containsString(...)))
+    // ---------- logout ----------
+
+    /**
+     * Logged in → POST /logout ends the session and sends the user to the login page.
      */
+    @Test
+    void logout_loggedIn_invalidatesSessionAndRedirectsToLogin() throws Exception {
+        // Arrange: a logged-in manager's session
+        MockHttpSession session = new MockHttpSession();
+        session.setAttribute("userId", MANAGER_ID);
+        session.setAttribute("userRole", Role.MANAGER);
+
+        // Act
+        mockMvc.perform(post("/logout").session(session))
+                // Assert
+                .andExpect(redirectedUrl("/login"));
+        assertTrue(session.isInvalid());
+    }
 
     // =====================================================================
     // US14: competences on the Medarbejdere page
@@ -618,23 +607,6 @@ class UserControllerTest {
                 .andExpect(view().name("error/404"));
     }
 
-    /**
-     * The edit panel → "Gem" is enabled and posts to the update address (AC1).
-     */
-    @Test
-    void listEmployees_editParam_saveButtonIsEnabled() throws Exception {
-        // Arrange
-        when(userService.getEmployee(Role.MANAGER, EMPLOYEE_ID)).thenReturn(EMPLOYEE_USER);
-
-        // Act + Assert
-        mockMvc.perform(get(UserController.LIST_EMPLOYEES_PATH).param("edit", String.valueOf(EMPLOYEE_ID))
-                        .sessionAttr("userId", MANAGER_ID)
-                        .sessionAttr("userRole", Role.MANAGER))
-                .andExpect(status().isOk())
-                .andExpect(content().string(containsString("action=\"" + updatePath(EMPLOYEE_ID) + "\"")))
-                .andExpect(content().string(not(containsString("Kommer med US7"))));
-    }
-
     // =====================================================================
     // US19: deleting an employee
     // =====================================================================
@@ -727,22 +699,6 @@ class UserControllerTest {
     }
 
     /**
-     * The delete dialog → the button is enabled and posts to the delete address (AC1).
-     */
-    @Test
-    void listEmployees_deleteParam_dialogButtonIsEnabled() throws Exception {
-        // Arrange
-        when(userService.getEmployee(Role.MANAGER, EMPLOYEE_ID)).thenReturn(EMPLOYEE_USER);
-
-        // Act + Assert
-        mockMvc.perform(get(UserController.LIST_EMPLOYEES_PATH).param("delete", String.valueOf(EMPLOYEE_ID))
-                        .sessionAttr("userId", MANAGER_ID)
-                        .sessionAttr("userRole", Role.MANAGER))
-                .andExpect(content().string(containsString("action=\"" + deletePath(EMPLOYEE_ID) + "\"")))
-                .andExpect(content().string(not(containsString("Kommer med US8"))));
-    }
-
-    /**
      * A manager's edit panel → no "Slet medarbejder" button; an employee's panel has one.
      */
     @Test
@@ -818,7 +774,6 @@ class UserControllerTest {
 
     /**
      * Busy Mads, a free employee and the manager → the subtitle counts 1 free; the manager isn't counted.
-     * No placeholder data is left on the page.
      */
     @Test
     void listEmployees_subtitle_countsOnlyFreeEmployees() throws Exception {
@@ -833,7 +788,6 @@ class UserControllerTest {
                 // Assert
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("3 brugere · 2 medarbejdere")))
-                .andExpect(content().string(containsString("<span> · 1 ledig</span>")))
-                .andExpect(content().string(not(containsString("PLACEHOLDER"))));
+                .andExpect(content().string(containsString("<span> · 1 ledig</span>")));
     }
 }

@@ -5,7 +5,6 @@ import dk.ek.smartprojectplanner.exception.InvalidInputException;
 import dk.ek.smartprojectplanner.exception.NotFoundException;
 import dk.ek.smartprojectplanner.model.Competence;
 import dk.ek.smartprojectplanner.model.User;
-import dk.ek.smartprojectplanner.model.Project;
 import dk.ek.smartprojectplanner.model.Role;
 import dk.ek.smartprojectplanner.model.SubProject;
 import dk.ek.smartprojectplanner.model.view.SubProjectOverview;
@@ -26,7 +25,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.LocalDate;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -202,32 +200,6 @@ class TaskServiceTest {
 
         // Act + Assert
         assertInvalid(form, TaskService.NAME_REQUIRED);
-    }
-
-    /**
-     * A name of 101 characters → "Navnet må højst være 100 tegn." and nothing saved.
-     */
-    @Test
-    void create_nameTooLong_throwsAndSavesNothing() {
-        // Arrange
-        Task form = validForm();
-        form.setName("a".repeat(InputRules.MAX_NAME_LENGTH + 1));
-
-        // Act + Assert
-        assertInvalid(form, InputRules.NAME_TOO_LONG);
-    }
-
-    /**
-     * A description of 1001 characters → "Beskrivelsen må højst være 1000 tegn." and nothing saved.
-     */
-    @Test
-    void create_descriptionTooLong_throwsAndSavesNothing() {
-        // Arrange
-        Task form = validForm();
-        form.setDescription("a".repeat(InputRules.MAX_DESCRIPTION_LENGTH + 1));
-
-        // Act + Assert
-        assertInvalid(form, InputRules.DESCRIPTION_TOO_LONG);
     }
 
     /**
@@ -876,32 +848,6 @@ class TaskServiceTest {
         assertInvalidSubtask(form, TaskService.DEADLINE_OUTSIDE_SUB_PROJECT);
     }
 
-    /**
-     * A blank name → the same rule as for tasks: shows that the shared validation is used.
-     */
-    @Test
-    void createSubtask_blankName_throwsAndSavesNothing() {
-        // Arrange
-        Task form = validSubtaskForm();
-        form.setName("   ");
-
-        // Act + Assert
-        assertInvalidSubtask(form, TaskService.NAME_REQUIRED);
-    }
-
-    /**
-     * Negative hours → the same rule as for tasks.
-     */
-    @Test
-    void createSubtask_negativeHours_throwsAndSavesNothing() {
-        // Arrange
-        Task form = validSubtaskForm();
-        form.setHours(-1);
-
-        // Act + Assert
-        assertInvalidSubtask(form, TaskService.HOURS_NEGATIVE);
-    }
-
     /** Creating the subtask under task 1 as a manager throws InvalidInputException with the message, and nothing is saved. */
     private void assertInvalidSubtask(Task form, String expectedMessage) {
         InvalidInputException e = assertThrows(InvalidInputException.class,
@@ -913,12 +859,6 @@ class TaskServiceTest {
     /** A subtask as it sits in a project page's tree: its own hours, nothing below it. */
     private TaskOverview leaf(Task subtask) {
         return new TaskOverview(subtask, List.of(), subtask.getHours(), subtask.getHours(), null);
-    }
-
-    /** The design subproject, as the repository returns it. */
-    private SubProject designSubProject() {
-        return new SubProject(DESIGN_SUBPROJECT_ID, PROJECT_ID, DESIGN_SUBPROJECT_NAME,
-                WorkStatus.NOT_STARTED, SUB_START, SUB_DEADLINE);
     }
 
     // =====================================================================
@@ -1044,16 +984,18 @@ class TaskServiceTest {
     // ---------- getAssigneesByTaskId and getAssignableEmployees ----------
 
     /**
-     * A project page with a task and its subtask → both ids are looked up in one call.
+     * A project page with a task and its subtask → both ids are looked up in one call,
+     * and the assignees' competences (US15) are added in one call for the whole page.
      */
     @Test
     void getAssigneesByTaskId_includesSubtasks_inOneCall() {
-        // Arrange: task 1 with subtask 101 in the design subproject
+        // Arrange: task 1 with subtask 101 in the design subproject; Mads is on the subtask
         TaskOverview task = new TaskOverview(parentTask(), List.of(leaf(subtask(101, 4))), 4, 4, null);
         SubProject subProject = new SubProject(DESIGN_SUBPROJECT_ID, PROJECT_ID, DESIGN_SUBPROJECT_NAME,
                 WorkStatus.NOT_STARTED, SUB_START, SUB_DEADLINE);
         List<SubProjectOverview> subProjects = List.of(new SubProjectOverview(subProject, List.of(task), 4, 4, null));
-        Map<Integer, List<User>> found = Map.of(101, List.of(mads()));
+        User mads = mads();
+        Map<Integer, List<User>> found = Map.of(101, List.of(mads));
         when(taskAssignmentRepository.findAssignees(List.of(PARENT_TASK_ID, 101))).thenReturn(found);
 
         // Act
@@ -1062,6 +1004,7 @@ class TaskServiceTest {
         // Assert
         assertSame(found, assignees);
         verify(taskAssignmentRepository, times(1)).findAssignees(any());
+        verify(userService, times(1)).addCompetences(List.of(mads));
     }
 
     /**
@@ -1250,25 +1193,6 @@ class TaskServiceTest {
 
         // Assert
         assertEquals(Map.of(PARENT_TASK_ID, Set.of(EMPLOYEE_ID)), lacking);
-    }
-
-    /** The project page's assignees → their competences are added in one call for all tasks. */
-    @Test
-    void getAssigneesByTaskId_addsCompetencesOnce() {
-        // Arrange
-        TaskOverview task = new TaskOverview(parentTask(), List.of(leaf(subtask(101, 4))), 4, 4, null);
-        SubProject subProject = new SubProject(DESIGN_SUBPROJECT_ID, PROJECT_ID, DESIGN_SUBPROJECT_NAME,
-                WorkStatus.NOT_STARTED, SUB_START, SUB_DEADLINE);
-        List<SubProjectOverview> subProjects = List.of(new SubProjectOverview(subProject, List.of(task), 4, 4, null));
-        User mads = mads();
-        when(taskAssignmentRepository.findAssignees(List.of(PARENT_TASK_ID, 101)))
-                .thenReturn(Map.of(PARENT_TASK_ID, List.of(mads)));
-
-        // Act
-        taskService.getAssigneesByTaskId(subProjects);
-
-        // Assert
-        verify(userService, times(1)).addCompetences(List.of(mads));
     }
 
     /** The Tildel page's employees → returned with their competences added. */

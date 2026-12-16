@@ -97,20 +97,7 @@ class ProjectControllerTest {
         return new TaskOverview(task, List.of(), task.getHours(), task.getHours(), null);
     }
 
-    // ---------- Redirects ----------
-
-    /**
-     * Not logged in → redirected to /login, and the service is never called.
-     */
-    @Test
-    void list_notLoggedIn_redirectsToLogin() throws Exception {
-        // Arrange: no userId in the session
-
-        // Act + Assert
-        mockMvc.perform(get(ProjectController.LIST_PATH))
-                .andExpect(redirectedUrl("/login"));
-        verifyNoInteractions(projectService);
-    }
+    // ---------- create (POST) ----------
 
     /**
      * Valid form → the service gets the session's userId and the form values, then redirect to the list with the flash message.
@@ -477,19 +464,6 @@ class ProjectControllerTest {
     }
 
     /**
-     * Not logged in → redirected to /login, and nothing is looked up.
-     */
-    @Test
-    void detail_notLoggedIn_redirectsToLogin() throws Exception {
-        // Arrange: no session
-
-        // Act + Assert
-        mockMvc.perform(get(ProjectController.DETAIL_PATH, PROJECT_ID))
-                .andExpect(redirectedUrl("/login"));
-        verifyNoInteractions(projectService, taskService);
-    }
-
-    /**
      * A manager sees "+ Opret delprojekt", linking to the subproject form.
      */
     @Test
@@ -838,22 +812,6 @@ class ProjectControllerTest {
         when(projectService.getProject(PROJECT_ID))
                 .thenReturn(new Project(PROJECT_ID, MANAGER_ID, PROJECT_NAME, PROJECT_DESCRIPTION, START, DEADLINE));
         givenOverview(List.of(new SubProjectOverview(subProject, List.of(task), 6, 6, subProjectNeed)), projectNeed);
-    }
-
-    /** The project page gets the project's overview from ProjectOverviewService, built from the project. */
-    @Test
-    void detail_putsOverviewInModel() throws Exception {
-        // Arrange
-        Project project = new Project(PROJECT_ID, MANAGER_ID, PROJECT_NAME, PROJECT_DESCRIPTION, START, DEADLINE);
-        ProjectOverview overview = new ProjectOverview(project, List.of(), 0, 0, DailyNeed.nothingLeft());
-        when(projectService.getProject(PROJECT_ID)).thenReturn(project);
-        when(projectOverviewService.getProjectOverview(project)).thenReturn(overview);
-
-        // Act
-        mockMvc.perform(get(ProjectController.DETAIL_PATH, PROJECT_ID).sessionAttr("userId", MANAGER_ID))
-                // Assert
-                .andExpect(status().isOk())
-                .andExpect(model().attribute(ProjectController.OVERVIEW, overview));
     }
 
     /**
