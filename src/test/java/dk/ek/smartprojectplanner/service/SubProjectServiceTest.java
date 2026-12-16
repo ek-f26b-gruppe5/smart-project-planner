@@ -45,9 +45,6 @@ class SubProjectServiceTest {
     @Mock
     private TaskRepository taskRepository;
 
-    @Mock
-    private UserService userService;
-
     @InjectMocks
     private SubProjectService subProjectService;
 
@@ -139,7 +136,7 @@ class SubProjectServiceTest {
     void create_nameAtMaxLengthWithSpaces_isAccepted() {
         // Arrange: 100 characters once trimmed, 104 before
         givenProjectExists();
-        String name = "  " + "a".repeat(SubProjectService.MAX_NAME_LENGTH) + "  ";
+        String name = "  " + "a".repeat(InputRules.MAX_NAME_LENGTH) + "  ";
         SubProject subProject = new SubProject(null, PROJECT_ID, name, null, START, DEADLINE);
 
         // Act
@@ -169,7 +166,7 @@ class SubProjectServiceTest {
     }
 
     /**
-     * Project id null, 0 or -1 → "Under projekt SKAL have id fra forældre projekt" and nothing saved.
+     * Project id null, 0 or -1 → "Delprojektet mangler sit projekt." and nothing saved.
      */
     @ParameterizedTest
     @NullSource
@@ -186,18 +183,18 @@ class SubProjectServiceTest {
     }
 
     /**
-     * A name of 101 characters → "Navn må højst være 100 karakter" and nothing saved.
+     * A name of 101 characters → "Navnet må højst være 100 tegn." and nothing saved.
      */
     @Test
     void create_nameOneOverMaxLength_throwsAndSavesNothing() {
         // Arrange: everything valid except the name is one character too long
-        String name = "a".repeat(SubProjectService.MAX_NAME_LENGTH + 1);
+        String name = "a".repeat(InputRules.MAX_NAME_LENGTH + 1);
         SubProject subProject = new SubProject(null, PROJECT_ID, name, null, START, DEADLINE);
 
         // Act + Assert
         InvalidInputException e = assertThrows(InvalidInputException.class,
                 () -> subProjectService.create(Role.MANAGER, subProject));
-        assertEquals(SubProjectService.NAME_TOO_LONG, e.getMessage());
+        assertEquals(InputRules.NAME_TOO_LONG, e.getMessage());
         verify(subProjectRepository, never()).save(any());
     }
 
@@ -215,7 +212,7 @@ class SubProjectServiceTest {
         // Act + Assert
         NotFoundException e = assertThrows(NotFoundException.class,
                 () -> subProjectService.create(Role.MANAGER, subProject));
-        assertEquals(SubProjectService.PROJECT_NOT_FOUND, e.getMessage());
+        assertEquals(ProjectService.PROJECT_NOT_FOUND, e.getMessage());
         verify(subProjectRepository, never()).save(any());
     }
 
@@ -361,7 +358,7 @@ class SubProjectServiceTest {
         // Act + Assert
         InvalidInputException e = assertThrows(InvalidInputException.class,
                 () -> subProjectService.update(Role.MANAGER, DESIGN_SUBPROJECT_ID, form));
-        assertEquals(SubProjectService.DEADLINE_BEFORE_START, e.getMessage());
+        assertEquals(InputRules.DEADLINE_BEFORE_START, e.getMessage());
         verify(subProjectRepository, never()).update(any());
     }
 
@@ -430,7 +427,42 @@ class SubProjectServiceTest {
 
         // Act
         subProjectService.update(Role.MANAGER, DESIGN_SUBPROJECT_ID,
-                form(NEW_SUBPROJECT_NAME, WorkStatus.DONE, START, DEADLINE.minusDays(1)));
+                form(NEW_SUBPROJECT_NAME, WorkStatus.IN_PROGRESS, START, DEADLINE.minusDays(1)));
+
+        // Assert
+        verify(subProjectRepository).update(any());
+    }
+
+    // ---------- update: "Færdig" goes bottom-up (F11) ----------
+
+    /** "Færdig" while a task is still open → rejected, and nothing updated. */
+    @Test
+    void update_toDoneWithOpenTask_throwsAndUpdatesNothing() {
+        // Arrange: the subproject is IN_PROGRESS, and its one task is NOT_STARTED
+        givenProjectExists();
+        givenSubProjectExists();
+        givenTaskWithDeadline(DEADLINE.minusDays(1));
+
+        // Act + Assert
+        InvalidInputException e = assertThrows(InvalidInputException.class, () -> subProjectService.update(
+                Role.MANAGER, DESIGN_SUBPROJECT_ID, form(NEW_SUBPROJECT_NAME, WorkStatus.DONE, START, DEADLINE)));
+        assertEquals(SubProjectService.TASKS_NOT_DONE, e.getMessage());
+        verify(subProjectRepository, never()).update(any());
+    }
+
+    /** "Færdig" when every task is "Færdig" → updated. */
+    @Test
+    void update_toDoneWithAllTasksDone_isAccepted() {
+        // Arrange
+        givenProjectExists();
+        givenSubProjectExists();
+        Task done = new Task(1, DESIGN_SUBPROJECT_ID, null, SKETCH_TASK_NAME, null, 16, DEADLINE.minusDays(1),
+                WorkStatus.DONE);
+        when(taskRepository.findBySubProjectId(DESIGN_SUBPROJECT_ID)).thenReturn(List.of(done));
+
+        // Act
+        subProjectService.update(Role.MANAGER, DESIGN_SUBPROJECT_ID,
+                form(NEW_SUBPROJECT_NAME, WorkStatus.DONE, START, DEADLINE));
 
         // Assert
         verify(subProjectRepository).update(any());
@@ -444,7 +476,6 @@ class SubProjectServiceTest {
     @Test
     void create_creatorIsEmployee_throwsForbiddenAndSavesNothing() {
         // Arrange
-        doThrow(new ForbiddenException(UserService.ACCESS_DENIED)).when(userService).requireManager(Role.EMPLOYEE);
         SubProject subProject = form(NEW_SUBPROJECT_NAME, null, START, DEADLINE);
         subProject.setProjectId(PROJECT_ID);
 
@@ -459,7 +490,6 @@ class SubProjectServiceTest {
     @Test
     void update_editorIsEmployee_throwsForbiddenAndUpdatesNothing() {
         // Arrange
-        doThrow(new ForbiddenException(UserService.ACCESS_DENIED)).when(userService).requireManager(Role.EMPLOYEE);
         SubProject form = form(NEW_SUBPROJECT_NAME, WorkStatus.DONE, START, DEADLINE);
 
         // Act + Assert
@@ -475,8 +505,7 @@ class SubProjectServiceTest {
      */
     @Test
     void delete_editorIsEmployee_throwsForbiddenAndDeletesNothing() {
-        // Arrange
-        doThrow(new ForbiddenException(UserService.ACCESS_DENIED)).when(userService).requireManager(Role.EMPLOYEE);
+        // Arrange: the real RoleCheck refuses this role
 
         // Act + Assert
         assertThrows(ForbiddenException.class, () -> subProjectService.delete(Role.EMPLOYEE, DESIGN_SUBPROJECT_ID));
@@ -508,42 +537,6 @@ class SubProjectServiceTest {
         subProjectService.delete(Role.MANAGER, DESIGN_SUBPROJECT_ID);
 
         // Assert
-        verify(userService).requireManager(Role.MANAGER);
         verify(subProjectRepository).deleteById(DESIGN_SUBPROJECT_ID);
-    }
-
-    // ---------- getSubProjects ----------
-
-    /**
-     * The project has subprojects → they are returned as the repository gives them.
-     */
-    @Test
-    void getSubProjects_projectHasSubProjects_returnsThem() {
-        // Arrange
-        List<SubProject> subProjects = new ArrayList<>();
-        subProjects.add(new SubProject(1, PROJECT_ID, DESIGN_SUBPROJECT_NAME, WorkStatus.NOT_STARTED, START, DEADLINE));
-        when(subProjectRepository.findByProjectId(PROJECT_ID)).thenReturn(subProjects);
-
-        // Act
-        List<SubProject> result = subProjectService.getSubProjects(PROJECT_ID);
-
-        // Assert
-        assertEquals(1, result.size());
-        assertEquals(DESIGN_SUBPROJECT_NAME, result.get(0).getName());
-    }
-
-    /**
-     * The project has no subprojects → an empty list.
-     */
-    @Test
-    void getSubProjects_noSubProjects_returnsEmptyList() {
-        // Arrange
-        when(subProjectRepository.findByProjectId(PROJECT_ID)).thenReturn(new ArrayList<>());
-
-        // Act
-        List<SubProject> result = subProjectService.getSubProjects(PROJECT_ID);
-
-        // Assert
-        assertTrue(result.isEmpty());
     }
 }

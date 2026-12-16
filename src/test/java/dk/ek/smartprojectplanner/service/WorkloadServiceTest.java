@@ -65,7 +65,7 @@ class WorkloadServiceTest {
         Clock clock = Clock.fixed(today.atStartOfDay(COPENHAGEN).toInstant(), COPENHAGEN);
         DailyNeedCalculator calculator = new DailyNeedCalculator(clock);
         // The real TaskService, for US15's lacksCompetence rule; it uses none of the other parts
-        TaskService taskService = new TaskService(taskRepository, null, userService, taskAssignmentRepository, calculator);
+        TaskService taskService = new TaskService(taskRepository, null, userService, taskAssignmentRepository);
         return new WorkloadService(taskRepository, taskAssignmentRepository, userService, taskService, calculator, clock);
     }
 
@@ -103,7 +103,7 @@ class WorkloadServiceTest {
         when(taskRepository.findOpenWork()).thenReturn(openWork);
         lenient().when(taskAssignmentRepository.findAssignees(any())).thenReturn(assignees);
         when(userService.getCompetenceList(Role.MANAGER)).thenReturn(List.of(FRONTEND, UX_DESIGN));
-        return serviceOn(today).getThisWeek(Role.MANAGER, employees);
+        return serviceOn(today).getWeek(Role.MANAGER, employees, null, null);   // null: the current week
     }
 
     /** The row for one competence. */
@@ -214,11 +214,10 @@ class WorkloadServiceTest {
     /** An employee asks for the workload → ForbiddenException, and nothing is read. */
     @Test
     void getThisWeek_employee_throwsForbidden() {
-        // Arrange
-        doThrow(new ForbiddenException(UserService.ACCESS_DENIED)).when(userService).requireManager(Role.EMPLOYEE);
+        // Arrange: the real RoleCheck refuses this role
 
         // Act + Assert
-        assertThrows(ForbiddenException.class, () -> serviceOn(MONDAY).getThisWeek(Role.EMPLOYEE, List.of()));
+        assertThrows(ForbiddenException.class, () -> serviceOn(MONDAY).getWeek(Role.EMPLOYEE, List.of(), null, null));
         verifyNoInteractions(taskRepository, taskAssignmentRepository);
     }
 

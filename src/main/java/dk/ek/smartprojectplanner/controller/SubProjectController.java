@@ -5,9 +5,9 @@ import dk.ek.smartprojectplanner.model.Project;
 import dk.ek.smartprojectplanner.model.Role;
 import dk.ek.smartprojectplanner.model.SubProject;
 import dk.ek.smartprojectplanner.model.WorkStatus;
+import dk.ek.smartprojectplanner.service.RoleCheck;
 import dk.ek.smartprojectplanner.service.ProjectService;
 import dk.ek.smartprojectplanner.service.SubProjectService;
-import dk.ek.smartprojectplanner.service.UserService;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
@@ -45,21 +45,17 @@ public class SubProjectController {
 
     private final SubProjectService subProjectService;
     private final ProjectService projectService;
-    private final UserService userService;
 
     /**
      * Creates the controller with the services it needs.
      *
      * @param subProjectService creates subprojects
      * @param projectService    finds the parent project
-     * @param userService       owns the "only managers" rule
      */
     public SubProjectController(SubProjectService subProjectService,
-                                ProjectService projectService,
-                                UserService userService) {
+                                ProjectService projectService) {
         this.subProjectService = subProjectService;
         this.projectService = projectService;
-        this.userService = userService;
     }
 
     /**
@@ -67,15 +63,18 @@ public class SubProjectController {
      * and an unknown project gives the 404 page.
      *
      * @param projectId the parent project's id, from the URL
+     * @param userId    the logged-in user's id, from the session; only their own projects (F2)
      * @param userRole  the logged-in user's role from the session, or null if there is none
      * @param model     gets the project, an empty subproject and the status choices
      * @return the form template
      */
     @GetMapping(NEW_PATH)
     public String showCreateForm(@PathVariable int projectId,
+                                 @SessionAttribute("userId") int userId,
                                  @SessionAttribute(name = "userRole", required = false) Role userRole,
                                  Model model) {
-        userService.requireManager(userRole);                    // employees get the 403 page
+        RoleCheck.requireManager(userRole);                    // employees get the 403 page
+        projectService.requireAccess(userId, userRole, projectId);   // F2: only a project this user has access to
         Project project = projectService.getProject(projectId);  // unknown id gives the 404 page
 
         SubProject subProject = new SubProject();
@@ -93,6 +92,7 @@ public class SubProjectController {
      * with the error message and what the user typed.
      *
      * @param projectId     the parent project's id, from the URL; never taken from the form
+     * @param userId        the logged-in user's id, from the session; only their own projects (F2)
      * @param userRole      the logged-in user's role from the session; only managers may create
      * @param form          the form fields, bound into a SubProject
      * @param bindingResult errors from turning the text into a SubProject, e.g. an unreadable date
@@ -102,12 +102,14 @@ public class SubProjectController {
      */
     @PostMapping(CREATE_PATH)
     public String create(@PathVariable int projectId,
+                         @SessionAttribute("userId") int userId,
                          @SessionAttribute(name = "userRole", required = false) Role userRole,
                          @ModelAttribute(SUB_PROJECT) SubProject form,
                          BindingResult bindingResult,
                          Model model,
                          RedirectAttributes redirect) {
-        userService.requireManager(userRole);                    // first, so an employee never gets further
+        RoleCheck.requireManager(userRole);                    // first, so an employee never gets further
+        projectService.requireAccess(userId, userRole, projectId);   // F2: only a project this user has access to
         Project project = projectService.getProject(projectId);
         form.setProjectId(projectId);                             // the URL decides the project, not the form
 
@@ -133,6 +135,7 @@ public class SubProjectController {
      * An unknown id gives the 404 page.
      *
      * @param id            the subproject's id, from the URL; never taken from the form
+     * @param userId        the logged-in user's id, from the session; only their own projects (F2)
      * @param userRole      the logged-in user's role from the session; only managers may update
      * @param form          the panel's fields, bound into a SubProject
      * @param bindingResult errors from turning the text into a SubProject, e.g. an unreadable date
@@ -141,11 +144,13 @@ public class SubProjectController {
      */
     @PostMapping(UPDATE_PATH)
     public String update(@PathVariable int id,
+                         @SessionAttribute("userId") int userId,
                          @SessionAttribute(name = "userRole", required = false) Role userRole,
                          @ModelAttribute(SUB_PROJECT) SubProject form,
                          BindingResult bindingResult,
                          RedirectAttributes redirect) {
-        userService.requireManager(userRole);   // first, so an employee never gets further
+        RoleCheck.requireManager(userRole);   // first, so an employee never gets further
+        projectService.requireAccessToSubProject(userId, userRole, id);   // F2: only a project this user has access to
         String projectPage = "redirect:/projects/" + subProjectService.getSubProject(id).getProjectId();
         String panel = projectPage + "?editSubProject=" + id;
         if (bindingResult.hasErrors()) {
@@ -168,15 +173,18 @@ public class SubProjectController {
      * and an unknown id the 404 page (GlobalExceptionHandler).
      *
      * @param id       the subproject's id, from the URL
+     * @param userId   the logged-in user's id, from the session; only their own projects (F2)
      * @param userRole the logged-in user's role from the session; only managers may delete
      * @param redirect carries the confirmation across the redirect
      * @return a redirect to the project page the subproject belonged to
      */
     @PostMapping(DELETE_PATH)
     public String delete(@PathVariable int id,
+                         @SessionAttribute("userId") int userId,
                          @SessionAttribute(name = "userRole", required = false) Role userRole,
                          RedirectAttributes redirect) {
-        userService.requireManager(userRole);   // first, so an employee can't learn which ids exist
+        RoleCheck.requireManager(userRole);   // first, so an employee can't learn which ids exist
+        projectService.requireAccessToSubProject(userId, userRole, id);   // F2: only a project this user has access to
         int projectId = subProjectService.getSubProject(id).getProjectId();   // before deleting; afterwards it's gone
         subProjectService.delete(userRole, id);
         redirect.addFlashAttribute(FLASH, DELETED);

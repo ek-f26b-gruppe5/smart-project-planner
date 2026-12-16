@@ -4,10 +4,8 @@ import dk.ek.smartprojectplanner.exception.ForbiddenException;
 import dk.ek.smartprojectplanner.exception.InvalidInputException;
 import dk.ek.smartprojectplanner.exception.NotFoundException;
 import dk.ek.smartprojectplanner.model.Competence;
-import dk.ek.smartprojectplanner.model.view.DailyNeed;
 import dk.ek.smartprojectplanner.model.User;
 import dk.ek.smartprojectplanner.model.Project;
-import dk.ek.smartprojectplanner.model.view.ProjectSummary;
 import dk.ek.smartprojectplanner.model.Role;
 import dk.ek.smartprojectplanner.model.SubProject;
 import dk.ek.smartprojectplanner.model.view.SubProjectOverview;
@@ -66,9 +64,6 @@ class TaskServiceTest {
 
     @Mock
     private TaskAssignmentRepository taskAssignmentRepository;
-
-    @Mock
-    private DailyNeedCalculator dailyNeedCalculator;   // returns null unless a test stubs it
 
     @InjectMocks
     private TaskService taskService;
@@ -184,8 +179,7 @@ class TaskServiceTest {
      */
     @Test
     void create_creatorIsEmployee_throwsForbiddenAndSavesNothing() {
-        // Arrange
-        doThrow(new ForbiddenException(UserService.ACCESS_DENIED)).when(userService).requireManager(Role.EMPLOYEE);
+        // Arrange: the real RoleCheck refuses this role
 
         // Act + Assert
         assertThrows(ForbiddenException.class,
@@ -217,10 +211,10 @@ class TaskServiceTest {
     void create_nameTooLong_throwsAndSavesNothing() {
         // Arrange
         Task form = validForm();
-        form.setName("a".repeat(TaskService.MAX_NAME_LENGTH + 1));
+        form.setName("a".repeat(InputRules.MAX_NAME_LENGTH + 1));
 
         // Act + Assert
-        assertInvalid(form, TaskService.NAME_TOO_LONG);
+        assertInvalid(form, InputRules.NAME_TOO_LONG);
     }
 
     /**
@@ -230,10 +224,10 @@ class TaskServiceTest {
     void create_descriptionTooLong_throwsAndSavesNothing() {
         // Arrange
         Task form = validForm();
-        form.setDescription("a".repeat(TaskService.MAX_DESCRIPTION_LENGTH + 1));
+        form.setDescription("a".repeat(InputRules.MAX_DESCRIPTION_LENGTH + 1));
 
         // Act + Assert
-        assertInvalid(form, TaskService.DESCRIPTION_TOO_LONG);
+        assertInvalid(form, InputRules.DESCRIPTION_TOO_LONG);
     }
 
     /**
@@ -272,7 +266,7 @@ class TaskServiceTest {
         form.setDeadline(null);
 
         // Act + Assert
-        assertInvalid(form, TaskService.DEADLINE_REQUIRED);
+        assertInvalid(form, InputRules.DEADLINE_REQUIRED);
     }
 
     /**
@@ -372,8 +366,7 @@ class TaskServiceTest {
      */
     @Test
     void update_editorIsEmployee_throwsForbiddenAndUpdatesNothing() {
-        // Arrange
-        doThrow(new ForbiddenException(UserService.ACCESS_DENIED)).when(userService).requireManager(Role.EMPLOYEE);
+        // Arrange: the real RoleCheck refuses this role
 
         // Act + Assert
         assertThrows(ForbiddenException.class, () -> taskService.update(Role.EMPLOYEE, EDIT_TASK_ID, validForm()));
@@ -668,72 +661,6 @@ class TaskServiceTest {
         verify(taskRepository).update(updated.capture());
         assertEquals(WorkStatus.IN_PROGRESS, updated.getValue().getStatus());
     }
-    // ---------- getEffectiveHours ----------
-
-    /**
-     * A task without subtasks → its own estimated hours.
-     */
-    @Test
-    void getEffectiveHours_noSubtasks_returnsOwnHours() {
-        // Arrange
-        when(taskRepository.findByParentTaskId(PARENT_TASK_ID)).thenReturn(List.of());
-
-        // Act
-        int hours = taskService.getEffectiveHours(parentTask());
-
-        // Assert
-        assertEquals(16, hours);
-    }
-
-    /**
-     * A task of 16 hours with subtasks of 2 and 6 hours → 8: the sum replaces the task's own estimate.
-     */
-    @Test
-    void getEffectiveHours_withSubtasks_returnsSumOfSubtasks() {
-        // Arrange
-        when(taskRepository.findByParentTaskId(PARENT_TASK_ID)).thenReturn(List.of(subtask(101, 2), subtask(102, 6)));
-
-        // Act
-        int hours = taskService.getEffectiveHours(parentTask());
-
-        // Assert
-        assertEquals(8, hours);
-    }
-
-    /**
-     * A task with one subtask of 0 hours → 0, not the task's own 16: once it has subtasks, only they count.
-     */
-    @Test
-    void getEffectiveHours_subtaskWithZeroHours_returnsZero() {
-        // Arrange
-        when(taskRepository.findByParentTaskId(PARENT_TASK_ID)).thenReturn(List.of(subtask(101, 0)));
-
-        // Act
-        int hours = taskService.getEffectiveHours(parentTask());
-
-        // Assert
-        assertEquals(0, hours);
-    }
-
-    // ---------- getSubtasks ----------
-
-    /**
-     * getSubtasks → the repository's subtasks of that task, so the page can show how many there are.
-     */
-    @Test
-    void getSubtasks_returnsTheTasksSubtasks() {
-        // Arrange
-        List<Task> subtasks = List.of(subtask(101, 2), subtask(102, 6));
-        when(taskRepository.findByParentTaskId(PARENT_TASK_ID)).thenReturn(subtasks);
-
-        // Act
-        List<Task> result = taskService.getSubtasks(parentTask());
-
-        // Assert
-        assertEquals(2, result.size());
-        assertEquals(subtasks, result);
-    }
-
     // ---------- delete ----------
 
     /**
@@ -741,8 +668,7 @@ class TaskServiceTest {
      */
     @Test
     void delete_editorIsEmployee_throwsForbiddenAndDeletesNothing() {
-        // Arrange
-        doThrow(new ForbiddenException(UserService.ACCESS_DENIED)).when(userService).requireManager(Role.EMPLOYEE);
+        // Arrange: the real RoleCheck refuses this role
 
         // Act + Assert
         assertThrows(ForbiddenException.class, () -> taskService.delete(Role.EMPLOYEE, PARENT_TASK_ID));
@@ -774,7 +700,6 @@ class TaskServiceTest {
         taskService.delete(Role.MANAGER, PARENT_TASK_ID);
 
         // Assert
-        verify(userService).requireManager(Role.MANAGER);
         verify(taskRepository).deleteById(PARENT_TASK_ID);
     }
 
@@ -865,8 +790,7 @@ class TaskServiceTest {
      */
     @Test
     void createSubtask_creatorIsEmployee_throwsForbiddenAndSavesNothing() {
-        // Arrange
-        doThrow(new ForbiddenException(UserService.ACCESS_DENIED)).when(userService).requireManager(Role.EMPLOYEE);
+        // Arrange: the real RoleCheck refuses this role
 
         // Act + Assert
         assertThrows(ForbiddenException.class,
@@ -986,133 +910,15 @@ class TaskServiceTest {
         verify(taskRepository, never()).save(any());
     }
 
-    // ---------- US9: total estimated time ----------
-
-    /** Task 2: 8 hours, no subtasks. */
-    private Task userTestTask() {
-        return new Task(2, DESIGN_SUBPROJECT_ID, null, USER_TEST_TASK_NAME, null,
-                8, SUB_DEADLINE, WorkStatus.NOT_STARTED);
+    /** A subtask as it sits in a project page's tree: its own hours, nothing below it. */
+    private TaskOverview leaf(Task subtask) {
+        return new TaskOverview(subtask, List.of(), subtask.getHours(), subtask.getHours(), null);
     }
 
     /** The design subproject, as the repository returns it. */
     private SubProject designSubProject() {
         return new SubProject(DESIGN_SUBPROJECT_ID, PROJECT_ID, DESIGN_SUBPROJECT_NAME,
                 WorkStatus.NOT_STARTED, SUB_START, SUB_DEADLINE);
-    }
-
-    /**
-     * The repository returns tasks and subtasks together → getTasks keeps only the tasks.
-     */
-    @Test
-    void getTasks_tasksAndSubtasks_returnsOnlyTasks() {
-        // Arrange
-        when(taskRepository.findBySubProjectId(DESIGN_SUBPROJECT_ID))
-                .thenReturn(List.of(parentTask(), subtask(101, 2), userTestTask()));
-
-        // Act
-        List<Task> tasks = taskService.getTasks(DESIGN_SUBPROJECT_ID);
-
-        // Assert
-        assertEquals(2, tasks.size());
-        assertEquals(SKETCH_TASK_NAME, tasks.get(0).getName());
-        assertEquals(USER_TEST_TASK_NAME, tasks.get(1).getName());
-    }
-
-    /**
-     * A task of 16 hours with subtasks of 2 and 6, and a task of 8 hours without subtasks
-     * → the tasks count as 8 and 8, and the subproject as 16.
-     */
-    @Test
-    void getSubProjectOverviews_sumsTaskHoursPerSubProject() {
-        // Arrange
-        when(subProjectRepository.findByProjectId(PROJECT_ID)).thenReturn(List.of(designSubProject()));
-        when(taskRepository.findBySubProjectId(DESIGN_SUBPROJECT_ID))
-                .thenReturn(List.of(parentTask(), subtask(101, 2), subtask(102, 6), userTestTask()));
-        when(taskRepository.findByParentTaskId(PARENT_TASK_ID)).thenReturn(List.of(subtask(101, 2), subtask(102, 6)));
-        when(taskRepository.findByParentTaskId(2)).thenReturn(List.of());
-
-        // Act
-        List<SubProjectOverview> overviews = taskService.getSubProjectOverviews(PROJECT_ID);
-
-        // Assert
-        assertEquals(1, overviews.size());
-        SubProjectOverview overview = overviews.get(0);
-        assertEquals(16, overview.getHours());
-        assertEquals(2, overview.getTasks().size());
-
-        TaskOverview sketch = overview.getTasks().get(0);
-        assertEquals(8, sketch.getHours());
-        assertEquals(2, sketch.getSubtasks().size());
-        assertEquals(8, overview.getTasks().get(1).getHours());
-    }
-
-    /**
-     * A subproject without tasks → no tasks and 0 hours.
-     */
-    @Test
-    void getSubProjectOverviews_subProjectWithoutTasks_hasZeroHours() {
-        // Arrange
-        when(subProjectRepository.findByProjectId(PROJECT_ID)).thenReturn(List.of(designSubProject()));
-        when(taskRepository.findBySubProjectId(DESIGN_SUBPROJECT_ID)).thenReturn(List.of());
-
-        // Act
-        List<SubProjectOverview> overviews = taskService.getSubProjectOverviews(PROJECT_ID);
-
-        // Assert
-        assertEquals(0, overviews.get(0).getHours());
-        assertTrue(overviews.get(0).getTasks().isEmpty());
-    }
-
-    /**
-     * Subprojects of 10 and 8 hours → the project is 18 hours.
-     */
-    @Test
-    void getTotalHours_sumsSubProjects() {
-        // Arrange
-        List<SubProjectOverview> subProjects = new ArrayList<>();
-        subProjects.add(new SubProjectOverview(designSubProject(), new ArrayList<>(), 10, 10));
-        subProjects.add(new SubProjectOverview(designSubProject(), new ArrayList<>(), 8, 8));
-
-        // Act
-        int total = taskService.getTotalHours(subProjects);
-
-        // Assert
-        assertEquals(18, total);
-    }
-
-    /**
-     * No subprojects → 0 hours.
-     */
-    @Test
-    void getTotalHours_noSubProjects_returnsZero() {
-        // Act
-        int total = taskService.getTotalHours(new ArrayList<>());
-
-        // Assert
-        assertEquals(0, total);
-    }
-
-    /**
-     * One project whose only task is 8 hours → the dashboard gets 8 hours, and the hours per day
-     * worked out from 8 remaining hours and the project's own dates.
-     */
-    @Test
-    void getProjectSummaries_returnsHoursAndDailyNeedPerProject() {
-        // Arrange
-        Project project = new Project(PROJECT_ID, MANAGER_ID, PROJECT_NAME, null, SUB_START, SUB_DEADLINE);
-        when(subProjectRepository.findByProjectId(PROJECT_ID)).thenReturn(List.of(designSubProject()));
-        when(taskRepository.findBySubProjectId(DESIGN_SUBPROJECT_ID)).thenReturn(List.of(userTestTask()));
-        when(taskRepository.findByParentTaskId(2)).thenReturn(List.of());
-        DailyNeed need = DailyNeed.perDay(2.0);
-        when(dailyNeedCalculator.calculate(8, SUB_START, SUB_DEADLINE)).thenReturn(need);
-
-        // Act
-        Map<Integer, ProjectSummary> summaries = taskService.getProjectSummaries(List.of(project));
-
-        // Assert
-        assertEquals(8, summaries.get(PROJECT_ID).getHours());
-        assertSame(need, summaries.get(PROJECT_ID).getDailyNeed());
-        verify(subProjectRepository, times(1)).findByProjectId(PROJECT_ID);   // overviews built once
     }
 
     // =====================================================================
@@ -1184,8 +990,7 @@ class TaskServiceTest {
      */
     @Test
     void assignEmployees_employeeRole_throwsForbiddenAndSavesNothing() {
-        // Arrange
-        doThrow(new ForbiddenException(UserService.ACCESS_DENIED)).when(userService).requireManager(Role.EMPLOYEE);
+        // Arrange: the real RoleCheck refuses this role
 
         // Act + Assert
         assertThrows(ForbiddenException.class,
@@ -1244,10 +1049,10 @@ class TaskServiceTest {
     @Test
     void getAssigneesByTaskId_includesSubtasks_inOneCall() {
         // Arrange: task 1 with subtask 101 in the design subproject
-        TaskOverview task = new TaskOverview(parentTask(), List.of(subtask(101, 4)), 4, 4);
+        TaskOverview task = new TaskOverview(parentTask(), List.of(leaf(subtask(101, 4))), 4, 4, null);
         SubProject subProject = new SubProject(DESIGN_SUBPROJECT_ID, PROJECT_ID, DESIGN_SUBPROJECT_NAME,
                 WorkStatus.NOT_STARTED, SUB_START, SUB_DEADLINE);
-        List<SubProjectOverview> subProjects = List.of(new SubProjectOverview(subProject, List.of(task), 4, 4));
+        List<SubProjectOverview> subProjects = List.of(new SubProjectOverview(subProject, List.of(task), 4, 4, null));
         Map<Integer, List<User>> found = Map.of(101, List.of(mads()));
         when(taskAssignmentRepository.findAssignees(List.of(PARENT_TASK_ID, 101))).thenReturn(found);
 
@@ -1264,172 +1069,11 @@ class TaskServiceTest {
      */
     @Test
     void getAssignableEmployees_employeeRole_throwsForbidden() {
-        // Arrange
-        doThrow(new ForbiddenException(UserService.ACCESS_DENIED)).when(userService).requireManager(Role.EMPLOYEE);
+        // Arrange: the real RoleCheck refuses this role
 
         // Act + Assert
         assertThrows(ForbiddenException.class, () -> taskService.getAssignableEmployees(Role.EMPLOYEE));
         verify(userService, never()).getAssignableEmployees();
-    }
-
-    // =====================================================================
-    // US10: remaining hours (what isn't "Færdig" yet)
-    // =====================================================================
-
-    /**
-     * Two open subtasks and a finished one → 2 open; the edit panel's hint and the "Færdig" rule use this count.
-     */
-    @Test
-    void countOpenSubtasks_mixedStatuses_countsOnlyOpen() {
-        // Arrange
-        Task done = subtask(101, 4);
-        done.setStatus(WorkStatus.DONE);
-
-        // Act
-        int open = taskService.countOpenSubtasks(List.of(done, subtask(102, 2), subtask(103, 3)));
-
-        // Assert
-        assertEquals(2, open);
-    }
-
-    /**
-     * A task without subtasks that is "Færdig" → 0 remaining hours.
-     */
-    @Test
-    void getRemainingHours_doneTaskWithoutSubtasks_isZero() {
-        // Arrange
-        Task task = parentTask();
-        task.setStatus(WorkStatus.DONE);
-
-        // Act
-        int remaining = taskService.getRemainingHours(task, List.of());
-
-        // Assert
-        assertEquals(0, remaining);
-    }
-
-    /**
-     * A task without subtasks that isn't "Færdig" → all its hours remain.
-     */
-    @Test
-    void getRemainingHours_openTaskWithoutSubtasks_isItsHours() {
-        // Act
-        int remaining = taskService.getRemainingHours(parentTask(), List.of());
-
-        // Assert
-        assertEquals(16, remaining);
-    }
-
-    /**
-     * A task with subtasks → only the subtasks that aren't "Færdig" count, not the task's own hours.
-     */
-    @Test
-    void getRemainingHours_taskWithSubtasks_countsOnlyOpenSubtasks() {
-        // Arrange: 4 hours done, 2 + 3 hours open
-        Task done = subtask(101, 4);
-        done.setStatus(WorkStatus.DONE);
-
-        // Act
-        int remaining = taskService.getRemainingHours(parentTask(), List.of(done, subtask(102, 2), subtask(103, 3)));
-
-        // Assert
-        assertEquals(5, remaining);
-    }
-
-    /**
-     * A subproject's overview → its remaining hours are the sum of its tasks' remaining hours.
-     */
-    @Test
-    void getSubProjectOverviews_sumsRemainingHours() {
-        // Arrange: task 1 with one done and one open subtask, and a done task 2 without subtasks
-        SubProject subProject = designSubProject();
-        Task task2 = userTestTask();
-        task2.setStatus(WorkStatus.DONE);
-        Task doneSubtask = subtask(101, 4);
-        doneSubtask.setStatus(WorkStatus.DONE);
-        when(subProjectRepository.findByProjectId(PROJECT_ID)).thenReturn(List.of(subProject));
-        when(taskRepository.findBySubProjectId(DESIGN_SUBPROJECT_ID))
-                .thenReturn(List.of(parentTask(), task2, doneSubtask, subtask(102, 2)));
-        when(taskRepository.findByParentTaskId(PARENT_TASK_ID)).thenReturn(List.of(doneSubtask, subtask(102, 2)));
-
-        // Act
-        List<SubProjectOverview> overviews = taskService.getSubProjectOverviews(PROJECT_ID);
-
-        // Assert: only subtask 102's 2 hours remain
-        assertEquals(2, overviews.get(0).getRemainingHours());
-    }
-
-    // =====================================================================
-    // US10: hours per day on the project page (the calculator is mocked; its own tests check the arithmetic)
-    // =====================================================================
-
-    private static final LocalDate PROJECT_START = LocalDate.of(2027, 2, 1);
-    private static final LocalDate PROJECT_DEADLINE = LocalDate.of(2027, 6, 30);
-    private static final LocalDate SUBTASK_DEADLINE = LocalDate.of(2027, 3, 5);
-
-    /**
-     * The project page's overviews: task 1 (6 of 10 hours left) with an open subtask 101 (6 hours)
-     * and a finished subtask 102 (4 hours), in the design subproject (6 hours left).
-     */
-    private List<SubProjectOverview> overviewsWithTaskAndSubtasks() {
-        Task open = new Task(101, DESIGN_SUBPROJECT_ID, PARENT_TASK_ID, "Åben", null, 6, SUBTASK_DEADLINE,
-                WorkStatus.IN_PROGRESS);
-        Task done = new Task(102, DESIGN_SUBPROJECT_ID, PARENT_TASK_ID, "Færdig", null, 4, SUBTASK_DEADLINE,
-                WorkStatus.DONE);
-        TaskOverview task = new TaskOverview(parentTask(), List.of(open, done), 10, 6);
-        return List.of(new SubProjectOverview(designSubProject(), List.of(task), 10, 6));
-    }
-
-    /**
-     * The project's number → its remaining hours (the subprojects' sum) and its own start date and deadline.
-     */
-    @Test
-    void getProjectDailyNeed_usesRemainingHoursAndProjectDates() {
-        // Arrange
-        Project project = new Project(PROJECT_ID, MANAGER_ID, PROJECT_NAME, null, PROJECT_START, PROJECT_DEADLINE);
-        DailyNeed need = DailyNeed.perDay(1.0);
-        when(dailyNeedCalculator.calculate(6, PROJECT_START, PROJECT_DEADLINE)).thenReturn(need);
-
-        // Act
-        DailyNeed result = taskService.getProjectDailyNeed(project, overviewsWithTaskAndSubtasks());
-
-        // Assert
-        assertSame(need, result);
-    }
-
-    /**
-     * Each subproject's number → its remaining hours and its own start date and deadline, by subproject id.
-     */
-    @Test
-    void getSubProjectDailyNeeds_usesEachSubProjectsHoursAndDates() {
-        // Arrange
-        DailyNeed need = DailyNeed.perDay(1.0);
-        when(dailyNeedCalculator.calculate(6, SUB_START, SUB_DEADLINE)).thenReturn(need);
-
-        // Act
-        Map<Integer, DailyNeed> needs = taskService.getSubProjectDailyNeeds(overviewsWithTaskAndSubtasks());
-
-        // Assert
-        assertSame(need, needs.get(DESIGN_SUBPROJECT_ID));
-    }
-
-    /**
-     * Tasks and subtasks get their own number with the subproject's start date and their own deadline;
-     * an open subtask counts its hours, a finished one 0.
-     */
-    @Test
-    void getTaskDailyNeeds_tasksAndSubtasks_useSubProjectStartAndOwnDeadline() {
-        // Arrange
-        when(dailyNeedCalculator.calculate(anyInt(), any(), any())).thenReturn(DailyNeed.perDay(1.0));
-
-        // Act
-        Map<Integer, DailyNeed> needs = taskService.getTaskDailyNeeds(overviewsWithTaskAndSubtasks());
-
-        // Assert
-        verify(dailyNeedCalculator).calculate(6, SUB_START, PARENT_DEADLINE);    // task 1: its subtasks' open hours
-        verify(dailyNeedCalculator).calculate(6, SUB_START, SUBTASK_DEADLINE);   // subtask 101, open
-        verify(dailyNeedCalculator).calculate(0, SUB_START, SUBTASK_DEADLINE);   // subtask 102, Færdig
-        assertEquals(3, needs.size());
     }
 
     // =====================================================================
@@ -1593,10 +1237,10 @@ class TaskServiceTest {
     void findLackingCompetenceByTaskId_onlyTasksWhereSomeoneLacksIt() {
         // Arrange
         Task subtask = subtask(101, 4);
-        TaskOverview task = new TaskOverview(parentTaskRequiring(UX_DESIGN.getId()), List.of(subtask), 4, 4);
+        TaskOverview task = new TaskOverview(parentTaskRequiring(UX_DESIGN.getId()), List.of(leaf(subtask)), 4, 4, null);
         SubProject subProject = new SubProject(DESIGN_SUBPROJECT_ID, PROJECT_ID, DESIGN_SUBPROJECT_NAME,
                 WorkStatus.NOT_STARTED, SUB_START, SUB_DEADLINE);
-        List<SubProjectOverview> subProjects = List.of(new SubProjectOverview(subProject, List.of(task), 4, 4));
+        List<SubProjectOverview> subProjects = List.of(new SubProjectOverview(subProject, List.of(task), 4, 4, null));
         Map<Integer, List<User>> assignees = Map.of(
                 PARENT_TASK_ID, List.of(madsWith(FRONTEND)),
                 101, List.of(madsWith(FRONTEND)));
@@ -1612,10 +1256,10 @@ class TaskServiceTest {
     @Test
     void getAssigneesByTaskId_addsCompetencesOnce() {
         // Arrange
-        TaskOverview task = new TaskOverview(parentTask(), List.of(subtask(101, 4)), 4, 4);
+        TaskOverview task = new TaskOverview(parentTask(), List.of(leaf(subtask(101, 4))), 4, 4, null);
         SubProject subProject = new SubProject(DESIGN_SUBPROJECT_ID, PROJECT_ID, DESIGN_SUBPROJECT_NAME,
                 WorkStatus.NOT_STARTED, SUB_START, SUB_DEADLINE);
-        List<SubProjectOverview> subProjects = List.of(new SubProjectOverview(subProject, List.of(task), 4, 4));
+        List<SubProjectOverview> subProjects = List.of(new SubProjectOverview(subProject, List.of(task), 4, 4, null));
         User mads = mads();
         when(taskAssignmentRepository.findAssignees(List.of(PARENT_TASK_ID, 101)))
                 .thenReturn(Map.of(PARENT_TASK_ID, List.of(mads)));

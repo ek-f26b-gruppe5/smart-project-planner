@@ -59,32 +59,6 @@ class UserServiceTest {
     @InjectMocks
     private UserService service;
 
-    // ---------- requireManager ----------
-
-    /**
-     * A manager → no exception.
-     */
-    @Test
-    void requireManager_manager_doesNotThrow() {
-        // Arrange: nothing
-
-        // Act + Assert
-        assertDoesNotThrow(() -> service.requireManager(Role.MANAGER));
-    }
-
-    /**
-     * An employee → ForbiddenException with "Du har ikke adgang til denne side."
-     */
-    @Test
-    void requireManager_employee_throwsForbidden() {
-        // Arrange: nothing
-
-        // Act + Assert
-        ForbiddenException ex = assertThrows(ForbiddenException.class,
-                () -> service.requireManager(Role.EMPLOYEE));
-        assertEquals(UserService.ACCESS_DENIED, ex.getMessage());
-    }
-
     // ---------- createEmployee: who may create ----------
 
     /**
@@ -98,7 +72,7 @@ class UserServiceTest {
         ForbiddenException ex = assertThrows(ForbiddenException.class,
                 () -> service.createEmployee(Role.EMPLOYEE, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, VALID_PASSWORD, List.of(), User.DEFAULT_WEEKLY_HOURS));
 
-        assertEquals(UserService.ACCESS_DENIED, ex.getMessage());
+        assertEquals(RoleCheck.ACCESS_DENIED, ex.getMessage());
         verifyNoInteractions(repository, passwordEncoder);
     }
 
@@ -153,7 +127,7 @@ class UserServiceTest {
     @Test
     void createEmployee_nameAtMaxLength_saves() {
         // Arrange: a name exactly at the limit, and the e-mail is free
-        String maxLengthName = "a".repeat(UserService.MAX_NAME_LENGTH);
+        String maxLengthName = "a".repeat(InputRules.MAX_NAME_LENGTH);
         when(repository.findByEmail(NEW_EMPLOYEE_EMAIL)).thenReturn(Optional.empty());
 
         // Act
@@ -204,13 +178,13 @@ class UserServiceTest {
     @Test
     void createEmployee_nameTooLong_throwsAndDoesNotSave() {
         // Arrange: a name one character too long
-        String tooLongName = "a".repeat(UserService.MAX_NAME_LENGTH + 1);
+        String tooLongName = "a".repeat(InputRules.MAX_NAME_LENGTH + 1);
 
         // Act + Assert
         InvalidInputException ex = assertThrows(InvalidInputException.class,
                 () -> service.createEmployee(Role.MANAGER, tooLongName, NEW_EMPLOYEE_EMAIL, VALID_PASSWORD, List.of(), User.DEFAULT_WEEKLY_HOURS));
 
-        assertEquals(UserService.NAME_TOO_LONG, ex.getMessage());
+        assertEquals(InputRules.NAME_TOO_LONG, ex.getMessage());
         verify(repository, never()).save(anyString(), anyString(), anyString(), any(Role.class), anyInt());
     }
 

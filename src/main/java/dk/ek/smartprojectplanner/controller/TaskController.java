@@ -4,6 +4,8 @@ import dk.ek.smartprojectplanner.exception.InvalidInputException;
 import dk.ek.smartprojectplanner.model.User;
 import dk.ek.smartprojectplanner.model.Role;
 import dk.ek.smartprojectplanner.model.Task;
+import dk.ek.smartprojectplanner.service.ProjectService;
+import dk.ek.smartprojectplanner.service.RoleCheck;
 import dk.ek.smartprojectplanner.service.TaskService;
 import dk.ek.smartprojectplanner.service.UserService;
 import org.springframework.stereotype.Controller;
@@ -63,16 +65,19 @@ public class TaskController {
 
     private final TaskService taskService;
     private final UserService userService;
+    private final ProjectService projectService;
 
     /**
      * Creates the controller with the services it needs.
      *
-     * @param taskService the service that creates tasks
-     * @param userService owns the competence list (US15), reused here
+     * @param taskService    the service that creates tasks
+     * @param userService    owns the competence list (US15), reused here
+     * @param projectService decides which projects the user has access to (F2)
      */
-    public TaskController(TaskService taskService, UserService userService) {
+    public TaskController(TaskService taskService, UserService userService, ProjectService projectService) {
         this.taskService = taskService;
         this.userService = userService;
+        this.projectService = projectService;
     }
 
     /**
@@ -80,15 +85,18 @@ public class TaskController {
      * anyone else gets the 403 page, and an unknown subproject gives the 404 page.
      *
      * @param subProjectId the subproject from the URL
+     * @param userId       the logged-in user's id, from the session; only their own projects (F2)
      * @param userRole     the logged-in user's role from the session, or null if there is none
      * @param model        gets an empty task to bind to and the subproject to show
      * @return the form template
      */
     @GetMapping(NEW_PATH)
     public String showCreateForm(@PathVariable int subProjectId,
+                                 @SessionAttribute("userId") int userId,
                                  @SessionAttribute(name = "userRole", required = false) Role userRole,
                                  Model model) {
-        taskService.requireCanCreate(userRole);
+        RoleCheck.requireManager(userRole);
+        projectService.requireAccessToSubProject(userId, userRole, subProjectId);   // F2: only a project this user has access to
         model.addAttribute(SUB_PROJECT, taskService.getSubProject(subProjectId));
         model.addAttribute(COMPETENCES, userService.getCompetenceList(userRole));
         model.addAttribute(TASK, new Task());
@@ -101,6 +109,7 @@ public class TaskController {
      * form is shown again with the error message and what the user typed.
      *
      * @param subProjectId  the subproject from the URL; never taken from the form
+     * @param userId        the logged-in user's id, from the session; only their own projects (F2)
      * @param userRole      the logged-in user's role from the session; only managers may create
      * @param form          the form fields, bound into a Task
      * @param bindingResult errors from turning the text into a Task, e.g. hours that aren't a number
@@ -110,12 +119,14 @@ public class TaskController {
      */
     @PostMapping(CREATE_PATH)
     public String create(@PathVariable int subProjectId,
+                         @SessionAttribute("userId") int userId,
                          @SessionAttribute(name = "userRole", required = false) Role userRole,
                          @ModelAttribute(TASK) Task form,
                          BindingResult bindingResult,
                          Model model,
                          RedirectAttributes redirect) {
-        taskService.requireCanCreate(userRole);   // first, so an employee never even gets an input message
+        RoleCheck.requireManager(userRole);   // first, so an employee never even gets an input message
+        projectService.requireAccessToSubProject(userId, userRole, subProjectId);   // F2: only a project this user has access to
         if (bindingResult.hasErrors()) {
             return showFormAgain(subProjectId, userRole, UNREADABLE_INPUT, model);
         }
@@ -142,15 +153,18 @@ public class TaskController {
      * anyone else gets the 403 page, and an unknown task or a subtask gives the 404 page.
      *
      * @param taskId   the parent task from the URL
+     * @param userId   the logged-in user's id, from the session; only their own projects (F2)
      * @param userRole the logged-in user's role from the session, or null if there is none
      * @param model    gets an empty task to bind to, the parent task and the project id for the back link
      * @return the subtask form template
      */
     @GetMapping(NEW_SUBTASK_PATH)
     public String showCreateSubtaskForm(@PathVariable int taskId,
+                                        @SessionAttribute("userId") int userId,
                                         @SessionAttribute(name = "userRole", required = false) Role userRole,
                                         Model model) {
-        taskService.requireCanCreate(userRole);
+        RoleCheck.requireManager(userRole);
+        projectService.requireAccess(userId, userRole, taskService.getProjectIdForTask(taskId));   // F2: only a project this user has access to
         addSubtaskFormData(taskId, userRole, model);
         model.addAttribute(TASK, new Task());
         return SUBTASK_FORM_VIEW;
@@ -162,6 +176,7 @@ public class TaskController {
      * and what the user typed.
      *
      * @param taskId        the parent task from the URL; never taken from the form
+     * @param userId        the logged-in user's id, from the session; only their own projects (F2)
      * @param userRole      the logged-in user's role from the session; only managers may create
      * @param form          the form fields, bound into a Task
      * @param bindingResult errors from turning the text into a Task, e.g. hours that aren't a number
@@ -171,12 +186,14 @@ public class TaskController {
      */
     @PostMapping(CREATE_SUBTASK_PATH)
     public String createSubtask(@PathVariable int taskId,
+                                @SessionAttribute("userId") int userId,
                                 @SessionAttribute(name = "userRole", required = false) Role userRole,
                                 @ModelAttribute(TASK) Task form,
                                 BindingResult bindingResult,
                                 Model model,
                                 RedirectAttributes redirect) {
-        taskService.requireCanCreate(userRole);   // first, so an employee never even gets an input message
+        RoleCheck.requireManager(userRole);   // first, so an employee never even gets an input message
+        projectService.requireAccess(userId, userRole, taskService.getProjectIdForTask(taskId));   // F2: only a project this user has access to
         if (bindingResult.hasErrors()) {
             return showSubtaskFormAgain(taskId, userRole, UNREADABLE_INPUT, model);
         }
@@ -212,15 +229,18 @@ public class TaskController {
      * anyone else gets the 403 page, and an unknown task gives the 404 page.
      *
      * @param taskId   the task or subtask from the URL
+     * @param userId   the logged-in user's id, from the session; only their own projects (F2)
      * @param userRole the logged-in user's role from the session, or null if there is none
      * @param model    gets the task, the project id for the back link, the employees and the ticked ids
      * @return the assignment form template
      */
     @GetMapping(ASSIGN_PATH)
     public String showAssignForm(@PathVariable int taskId,
+                                 @SessionAttribute("userId") int userId,
                                  @SessionAttribute(name = "userRole", required = false) Role userRole,
                                  Model model) {
-        taskService.requireCanCreate(userRole);
+        RoleCheck.requireManager(userRole);
+        projectService.requireAccess(userId, userRole, taskService.getProjectIdForTask(taskId));   // F2: only a project this user has access to
         List<Integer> assignedIds = new ArrayList<>();
         for (User assignee : taskService.getAssignees(taskId)) {
             assignedIds.add(assignee.getId());
@@ -235,6 +255,7 @@ public class TaskController {
      * error message and the boxes the user ticked.
      *
      * @param taskId   the task or subtask from the URL; never taken from the form
+     * @param userId   the logged-in user's id, from the session; only their own projects (F2)
      * @param userRole the logged-in user's role from the session; only managers may assign
      * @param userIds  the ticked employees' ids; null if no box is ticked, which removes everyone
      * @param model    gets the error message and the form data if something is wrong
@@ -243,11 +264,13 @@ public class TaskController {
      */
     @PostMapping(ASSIGN_PATH)
     public String assign(@PathVariable int taskId,
+                         @SessionAttribute("userId") int userId,
                          @SessionAttribute(name = "userRole", required = false) Role userRole,
                          @RequestParam(name = "userIds", required = false) List<Integer> userIds,
                          Model model,
                          RedirectAttributes redirect) {
-        taskService.requireCanCreate(userRole);   // first, so an employee never even gets an input message
+        RoleCheck.requireManager(userRole);   // first, so an employee never even gets an input message
+        projectService.requireAccess(userId, userRole, taskService.getProjectIdForTask(taskId));   // F2: only a project this user has access to
         try {
             taskService.assignEmployees(userRole, taskId, userIds);
             redirect.addFlashAttribute(FLASH, ASSIGNED);
@@ -280,6 +303,7 @@ public class TaskController {
      * A task with subtasks sends no hours; the service then keeps its stored hours. An unknown id gives the 404 page.
      *
      * @param taskId        the task's id, from the URL; never taken from the form
+     * @param userId        the logged-in user's id, from the session; only their own projects (F2)
      * @param userRole      the logged-in user's role from the session; only managers may update
      * @param form          the panel's fields, bound into a Task
      * @param bindingResult errors from turning the text into a Task, e.g. hours that aren't a number
@@ -288,11 +312,13 @@ public class TaskController {
      */
     @PostMapping(UPDATE_PATH)
     public String update(@PathVariable int taskId,
+                         @SessionAttribute("userId") int userId,
                          @SessionAttribute(name = "userRole", required = false) Role userRole,
                          @ModelAttribute(TASK) Task form,
                          BindingResult bindingResult,
                          RedirectAttributes redirect) {
-        taskService.requireCanCreate(userRole);   // first, so an employee never gets further
+        RoleCheck.requireManager(userRole);   // first, so an employee never gets further
+        projectService.requireAccess(userId, userRole, taskService.getProjectIdForTask(taskId));   // F2: only a project this user has access to
         String projectPage = "redirect:/projects/" + taskService.getProjectIdForTask(taskId);
         String panel = projectPage + "?editTask=" + taskId;
         if (bindingResult.hasErrors()) {
@@ -315,15 +341,18 @@ public class TaskController {
      * gets the 403 page, and an unknown id the 404 page (GlobalExceptionHandler).
      *
      * @param taskId   the task's id, from the URL
+     * @param userId   the logged-in user's id, from the session; only their own projects (F2)
      * @param userRole the logged-in user's role from the session; only managers may delete
      * @param redirect carries the confirmation across the redirect
      * @return a redirect to the project page the task belonged to
      */
     @PostMapping(DELETE_PATH)
     public String delete(@PathVariable int taskId,
+                         @SessionAttribute("userId") int userId,
                          @SessionAttribute(name = "userRole", required = false) Role userRole,
                          RedirectAttributes redirect) {
-        taskService.requireCanCreate(userRole);   // first, so an employee can't learn which ids exist
+        RoleCheck.requireManager(userRole);   // first, so an employee can't learn which ids exist
+        projectService.requireAccess(userId, userRole, taskService.getProjectIdForTask(taskId));   // F2: only a project this user has access to
         int projectId = taskService.getProjectIdForTask(taskId);   // before deleting; afterwards it's gone
         taskService.delete(userRole, taskId);
         redirect.addFlashAttribute(FLASH, DELETED);

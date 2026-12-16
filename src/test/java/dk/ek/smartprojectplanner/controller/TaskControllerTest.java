@@ -8,6 +8,7 @@ import dk.ek.smartprojectplanner.model.Role;
 import dk.ek.smartprojectplanner.model.SubProject;
 import dk.ek.smartprojectplanner.model.WorkStatus;
 import dk.ek.smartprojectplanner.model.Task;
+import dk.ek.smartprojectplanner.service.ProjectService;
 import dk.ek.smartprojectplanner.service.TaskService;
 import dk.ek.smartprojectplanner.service.UserService;
 import dk.ek.smartprojectplanner.model.Competence;
@@ -65,6 +66,9 @@ class TaskControllerTest {
     @MockitoBean
     private UserService userService;   // US15: the competence list; returns an empty list unless a test stubs it
 
+    @MockitoBean
+    private ProjectService projectService;   // F2: the access check; does nothing unless told to throw
+
     /** The design subproject exists, so the form can show its name and period. */
     @BeforeEach
     void givenSubProjectExists() {
@@ -112,9 +116,7 @@ class TaskControllerTest {
      */
     @Test
     void showCreateForm_employee_shows403Page() throws Exception {
-        // Arrange
-        doThrow(new ForbiddenException("Du har ikke adgang til denne side."))
-                .when(taskService).requireCanCreate(Role.EMPLOYEE);
+        // Arrange: the real RoleCheck refuses this role
 
         // Act + Assert
         mockMvc.perform(get(NEW_URL).sessionAttr("userId", EMPLOYEE_ID).sessionAttr("userRole", Role.EMPLOYEE))
@@ -200,9 +202,7 @@ class TaskControllerTest {
      */
     @Test
     void create_employee_shows403PageAndCreatesNothing() throws Exception {
-        // Arrange
-        doThrow(new ForbiddenException("Du har ikke adgang til denne side."))
-                .when(taskService).requireCanCreate(Role.EMPLOYEE);
+        // Arrange: the real RoleCheck refuses this role
 
         // Act + Assert
         mockMvc.perform(post(CREATE_URL).sessionAttr("userId", EMPLOYEE_ID).sessionAttr("userRole", Role.EMPLOYEE)
@@ -239,9 +239,7 @@ class TaskControllerTest {
      */
     @Test
     void showCreateSubtaskForm_employee_shows403Page() throws Exception {
-        // Arrange
-        doThrow(new ForbiddenException("Du har ikke adgang til denne side."))
-                .when(taskService).requireCanCreate(Role.EMPLOYEE);
+        // Arrange: the real RoleCheck refuses this role
 
         // Act + Assert
         mockMvc.perform(get(NEW_SUBTASK_URL).sessionAttr("userId", EMPLOYEE_ID).sessionAttr("userRole", Role.EMPLOYEE))
@@ -347,9 +345,7 @@ class TaskControllerTest {
      */
     @Test
     void createSubtask_employee_shows403PageAndCreatesNothing() throws Exception {
-        // Arrange
-        doThrow(new ForbiddenException("Du har ikke adgang til denne side."))
-                .when(taskService).requireCanCreate(Role.EMPLOYEE);
+        // Arrange: the real RoleCheck refuses this role
 
         // Act + Assert
         mockMvc.perform(post(CREATE_SUBTASK_URL).sessionAttr("userId", EMPLOYEE_ID).sessionAttr("userRole", Role.EMPLOYEE)
@@ -415,9 +411,7 @@ class TaskControllerTest {
      */
     @Test
     void showAssignForm_employee_shows403Page() throws Exception {
-        // Arrange
-        doThrow(new ForbiddenException("Du har ikke adgang til denne side."))
-                .when(taskService).requireCanCreate(Role.EMPLOYEE);
+        // Arrange: the real RoleCheck refuses this role
 
         // Act
         mockMvc.perform(get(ASSIGN_URL).sessionAttr("userId", EMPLOYEE_ID).sessionAttr("userRole", Role.EMPLOYEE))
@@ -493,9 +487,7 @@ class TaskControllerTest {
      */
     @Test
     void assign_employee_shows403PageAndAssignsNothing() throws Exception {
-        // Arrange
-        doThrow(new ForbiddenException("Du har ikke adgang til denne side."))
-                .when(taskService).requireCanCreate(Role.EMPLOYEE);
+        // Arrange: the real RoleCheck refuses this role
 
         // Act
         mockMvc.perform(post(ASSIGN_URL).sessionAttr("userId", EMPLOYEE_ID).sessionAttr("userRole", Role.EMPLOYEE)
@@ -587,9 +579,7 @@ class TaskControllerTest {
      */
     @Test
     void update_employee_shows403PageAndUpdatesNothing() throws Exception {
-        // Arrange
-        doThrow(new ForbiddenException("Du har ikke adgang til denne side."))
-                .when(taskService).requireCanCreate(Role.EMPLOYEE);
+        // Arrange: the real RoleCheck refuses this role
 
         // Act + Assert
         mockMvc.perform(post(UPDATE_URL).sessionAttr("userId", EMPLOYEE_ID).sessionAttr("userRole", Role.EMPLOYEE)
@@ -623,9 +613,7 @@ class TaskControllerTest {
      */
     @Test
     void delete_employee_shows403PageAndDeletesNothing() throws Exception {
-        // Arrange
-        doThrow(new ForbiddenException("Du har ikke adgang til denne side."))
-                .when(taskService).requireCanCreate(Role.EMPLOYEE);
+        // Arrange: the real RoleCheck refuses this role
 
         // Act + Assert
         mockMvc.perform(post(DELETE_URL).sessionAttr("userId", EMPLOYEE_ID).sessionAttr("userRole", Role.EMPLOYEE))
@@ -767,5 +755,52 @@ class TaskControllerTest {
                 .andExpect(content().string(containsString("<span class=\"competence\">Frontend</span>")))
                 .andExpect(content().string(containsString("<span class=\"warning-text\">Mangler UX-design</span>")))
                 .andExpect(content().string(containsString("name=\"userIds\" value=\"" + EMPLOYEE_ID + "\"")));
+    }
+
+    // ---------- F2: another manager's project ----------
+
+    /** Another manager creates a task in the subproject → the 404 page, and nothing is created. */
+    @Test
+    void create_otherManager_shows404PageAndCreatesNothing() throws Exception {
+        // Arrange: the subproject's project isn't this manager's
+        doThrow(new NotFoundException("Projektet findes ikke.")).when(projectService)
+                .requireAccessToSubProject(OTHER_MANAGER_ID, Role.MANAGER, DESIGN_SUBPROJECT_ID);
+
+        // Act + Assert
+        mockMvc.perform(post(CREATE_URL)
+                        .sessionAttr("userId", OTHER_MANAGER_ID).sessionAttr("userRole", Role.MANAGER)
+                        .param("name", "Ny opgave"))
+                .andExpect(status().isNotFound());
+        verify(taskService, never()).create(any(), anyInt(), any());
+    }
+
+    /** Another manager changes a task → the 404 page, and nothing is updated. */
+    @Test
+    void update_otherManager_shows404PageAndUpdatesNothing() throws Exception {
+        // Arrange: the task belongs to a project that isn't this manager's
+        when(taskService.getProjectIdForTask(PARENT_TASK_ID)).thenReturn(PROJECT_ID);
+        doThrow(new NotFoundException("Projektet findes ikke.")).when(projectService).requireAccess(OTHER_MANAGER_ID, Role.MANAGER, PROJECT_ID);
+
+        // Act + Assert
+        mockMvc.perform(post(TaskController.UPDATE_PATH, PARENT_TASK_ID)
+                        .sessionAttr("userId", OTHER_MANAGER_ID).sessionAttr("userRole", Role.MANAGER)
+                        .param("name", "Nyt navn"))
+                .andExpect(status().isNotFound());
+        verify(taskService, never()).update(any(), anyInt(), any());
+    }
+
+    /** Another manager assigns employees to a task → the 404 page, and nothing is assigned. */
+    @Test
+    void assign_otherManager_shows404PageAndAssignsNothing() throws Exception {
+        // Arrange
+        when(taskService.getProjectIdForTask(PARENT_TASK_ID)).thenReturn(PROJECT_ID);
+        doThrow(new NotFoundException("Projektet findes ikke.")).when(projectService).requireAccess(OTHER_MANAGER_ID, Role.MANAGER, PROJECT_ID);
+
+        // Act + Assert
+        mockMvc.perform(post(ASSIGN_URL)
+                        .sessionAttr("userId", OTHER_MANAGER_ID).sessionAttr("userRole", Role.MANAGER)
+                        .param("userIds", String.valueOf(EMPLOYEE_ID)))
+                .andExpect(status().isNotFound());
+        verify(taskService, never()).assignEmployees(any(), anyInt(), any());
     }
 }

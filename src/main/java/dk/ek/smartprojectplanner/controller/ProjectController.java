@@ -6,10 +6,12 @@ import dk.ek.smartprojectplanner.model.view.DeletePreview;
 import dk.ek.smartprojectplanner.model.User;
 import dk.ek.smartprojectplanner.model.Project;
 import dk.ek.smartprojectplanner.model.Role;
+import dk.ek.smartprojectplanner.model.view.ProjectOverview;
 import dk.ek.smartprojectplanner.model.view.SubProjectOverview;
 import dk.ek.smartprojectplanner.model.WorkStatus;
-import dk.ek.smartprojectplanner.model.Task;
 import dk.ek.smartprojectplanner.model.view.TaskOverview;
+import dk.ek.smartprojectplanner.service.RoleCheck;
+import dk.ek.smartprojectplanner.service.ProjectOverviewService;
 import dk.ek.smartprojectplanner.service.ProjectService;
 import dk.ek.smartprojectplanner.service.TaskService;
 import dk.ek.smartprojectplanner.service.UserService;
@@ -49,13 +51,9 @@ public class ProjectController {
     // Model and flash names the templates read. "error" and "flash" match login.html and layout.html
     static final String PROJECT = "project";
     static final String PROJECTS = "projects";
-    static final String SUB_PROJECTS = "subProjects";
-    static final String TOTAL_HOURS = "totalHours";
+    static final String OVERVIEW = "overview";   // the project with its subprojects, tasks, hours and hours per day
     static final String ASSIGNEES = "assignees";   // task id → assigned employees, for every task and subtask
     // US10: hours per working day until each deadline
-    static final String PROJECT_DAILY_NEED = "projectDailyNeed";
-    static final String SUB_PROJECT_DAILY_NEEDS = "subProjectDailyNeeds";   // subproject id → hours per day
-    static final String TASK_DAILY_NEEDS = "taskDailyNeeds";                // task id → hours per day, tasks and subtasks
     // US15: the competence list (chips and the edit panel's select) and who lacks a task's competence. Managers only
     static final String COMPETENCES = "competences";
     static final String LACKING_COMPETENCE = "lackingCompetence";       // task id → ids of assignees who lack it
@@ -83,18 +81,22 @@ public class ProjectController {
     static final String TASK_NOT_ON_PROJECT = "Opgaven findes ikke på dette projekt.";
 
     private final ProjectService projectService;
+    private final ProjectOverviewService projectOverviewService;
     private final TaskService taskService;
     private final UserService userService;
 
     /**
      * Creates the controller with the services it needs.
      *
-     * @param projectService the service that creates, finds and lists projects
-     * @param taskService    builds the subprojects with their tasks and hours (for the project page)
-     * @param userService    owns the competence list (US15), reused here
+     * @param projectService         the service that creates, finds and lists projects
+     * @param projectOverviewService builds the project page's tree with hours and hours per day
+     * @param taskService            finds the assignees and competence warnings (US13, US15)
+     * @param userService            owns the competence list (US15), reused here
      */
-    public ProjectController(ProjectService projectService, TaskService taskService, UserService userService) {
+    public ProjectController(ProjectService projectService, ProjectOverviewService projectOverviewService,
+                             TaskService taskService, UserService userService) {
         this.projectService = projectService;
+        this.projectOverviewService = projectOverviewService;
         this.taskService = taskService;
         this.userService = userService;
     }
@@ -111,9 +113,7 @@ public class ProjectController {
     public String list(@SessionAttribute("userId") int userId,
                        @SessionAttribute(name = "userRole", required = false) Role userRole,
                        Model model) {
-        model.addAttribute(PROJECTS, userRole == Role.EMPLOYEE
-                ? projectService.getAssignedProjects(userId)
-                : projectService.getProjects(userId));
+        model.addAttribute(PROJECTS, projectService.getProjectsFor(userId, userRole));
         return LIST_VIEW;
     }
 
@@ -124,6 +124,7 @@ public class ProjectController {
      * and a delete dialog (US8) with one of the delete parameters.
      *
      * @param id               the project's id, from the URL
+     * @param userId           the logged-in user's id, from the session; only their own projects (F2)
      * @param editProject      true opens the panel for the project
      * @param editSubProject   the id of a subproject on this project to open the panel for, or null
      * @param editTask         the id of a task or subtask on this project to open the panel for, or null
@@ -131,12 +132,13 @@ public class ProjectController {
      * @param deleteSubProject the id of a subproject on this project to open the delete dialog for, or null
      * @param deleteTask       the id of a task or subtask on this project to open the delete dialog for, or null
      * @param userRole         the logged-in user's role from the session; only managers may open a panel or dialog
-     * @param model            gets the project, its subprojects with tasks, hours and assignees, the competences
-     *                         and warnings for a manager (US15), and what is open
+     * @param model            gets the project, its overview (subprojects, tasks, hours and hours per day), the
+     *                         assignees, the competences and warnings for a manager (US15), and what is open
      * @return the project page template
      */
     @GetMapping(DETAIL_PATH)
     public String detail(@PathVariable int id,
+                         @SessionAttribute("userId") int userId,
                          @RequestParam(required = false) Boolean editProject,
                          @RequestParam(required = false) Integer editSubProject,
                          @RequestParam(required = false) Integer editTask,
@@ -145,19 +147,17 @@ public class ProjectController {
                          @RequestParam(required = false) Integer deleteTask,
                          @SessionAttribute(name = "userRole", required = false) Role userRole,
                          Model model) {
+        projectService.requireAccess(userId, userRole, id);   // F2, first: only a project this user has access to
         Project project = projectService.getProject(id);   // first, so an unknown id gives 404
         model.addAttribute(PROJECT, project);
-        List<SubProjectOverview> subProjects = taskService.getSubProjectOverviews(id);
-        model.addAttribute(SUB_PROJECTS, subProjects);
-        model.addAttribute(TOTAL_HOURS, taskService.getTotalHours(subProjects));
+        ProjectOverview overview = projectOverviewService.getProjectOverview(project);
+        model.addAttribute(OVERVIEW, overview);
+        List<SubProjectOverview> subProjects = overview.getSubProjects();
         Map<Integer, List<User>> assignees = taskService.getAssigneesByTaskId(subProjects);
         model.addAttribute(ASSIGNEES, assignees);
-        model.addAttribute(PROJECT_DAILY_NEED, taskService.getProjectDailyNeed(project, subProjects));
-        model.addAttribute(SUB_PROJECT_DAILY_NEEDS, taskService.getSubProjectDailyNeeds(subProjects));
-        model.addAttribute(TASK_DAILY_NEEDS, taskService.getTaskDailyNeeds(subProjects));
         addCompetences(subProjects, assignees, userRole, model);
-        addEditPanel(project, subProjects, editProject, editSubProject, editTask, userRole, model);
-        addDeleteDialog(project, subProjects, deleteProject, deleteSubProject, deleteTask, userRole, model);
+        addEditPanel(overview, editProject, editSubProject, editTask, userRole, model);
+        addDeleteDialog(overview, deleteProject, deleteSubProject, deleteTask, userRole, model);
         return DETAIL_VIEW;
     }
 
@@ -183,13 +183,14 @@ public class ProjectController {
      * @throws dk.ek.smartprojectplanner.exception.ForbiddenException if a dialog is asked for and the role isn't MANAGER
      * @throws NotFoundException if the subproject or task isn't on this project
      */
-    private void addDeleteDialog(Project project, List<SubProjectOverview> subProjects, Boolean deleteProject,
+    private void addDeleteDialog(ProjectOverview overview, Boolean deleteProject,
                                  Integer deleteSubProject, Integer deleteTask, Role userRole, Model model) {
         boolean wantsProject = Boolean.TRUE.equals(deleteProject);
         if (!wantsProject && deleteSubProject == null && deleteTask == null) {
             return;   // no dialog asked for
         }
-        taskService.requireCanCreate(userRole);
+        RoleCheck.requireManager(userRole);
+        Project project = overview.getProject();
         String projectPage = "/projects/" + project.getId();
 
         if (wantsProject) {
@@ -198,33 +199,17 @@ public class ProjectController {
             return;
         }
         if (deleteSubProject != null) {
-            for (SubProjectOverview subProject : subProjects) {
-                if (deleteSubProject.equals(subProject.getSubProject().getId())) {
-                    model.addAttribute(TO_DELETE, new DeletePreview("delprojekt", subProject.getSubProject().getName(),
-                            "/subprojects/" + deleteSubProject + "/delete", projectPage + "?editSubProject=" + deleteSubProject));
-                    return;
-                }
-            }
-            throw new NotFoundException(SUB_PROJECT_NOT_ON_PROJECT);
+            SubProjectOverview subProject = overview.findSubProject(deleteSubProject)
+                    .orElseThrow(() -> new NotFoundException(SUB_PROJECT_NOT_ON_PROJECT));
+            model.addAttribute(TO_DELETE, new DeletePreview("delprojekt", subProject.getSubProject().getName(),
+                    "/subprojects/" + deleteSubProject + "/delete", projectPage + "?editSubProject=" + deleteSubProject));
+            return;
         }
-        String cancelUrl = projectPage + "?editTask=" + deleteTask;
-        for (SubProjectOverview subProject : subProjects) {
-            for (TaskOverview task : subProject.getTasks()) {
-                if (deleteTask.equals(task.getTask().getId())) {
-                    model.addAttribute(TO_DELETE, new DeletePreview("opgave", task.getTask().getName(),
-                            "/tasks/" + deleteTask + "/delete", cancelUrl));
-                    return;
-                }
-                for (Task subtask : task.getSubtasks()) {
-                    if (deleteTask.equals(subtask.getId())) {
-                        model.addAttribute(TO_DELETE, new DeletePreview("delopgave", subtask.getName(),
-                                "/tasks/" + deleteTask + "/delete", cancelUrl));
-                        return;
-                    }
-                }
-            }
-        }
-        throw new NotFoundException(TASK_NOT_ON_PROJECT);
+        ProjectOverview.TaskLocation found = overview.findTask(deleteTask)
+                .orElseThrow(() -> new NotFoundException(TASK_NOT_ON_PROJECT));
+        model.addAttribute(TO_DELETE, new DeletePreview(found.parent() == null ? "opgave" : "delopgave",
+                found.task().getTask().getName(), "/tasks/" + deleteTask + "/delete",
+                projectPage + "?editTask=" + deleteTask));
     }
 
     /**
@@ -235,58 +220,35 @@ public class ProjectController {
      * @throws dk.ek.smartprojectplanner.exception.ForbiddenException if a panel is asked for and the role isn't MANAGER
      * @throws NotFoundException if the subproject or task isn't on this project
      */
-    private void addEditPanel(Project project, List<SubProjectOverview> subProjects, Boolean editProject,
+    private void addEditPanel(ProjectOverview overview, Boolean editProject,
                               Integer editSubProject, Integer editTask, Role userRole, Model model) {
         boolean wantsProject = Boolean.TRUE.equals(editProject);
         if (!wantsProject && editSubProject == null && editTask == null) {
             return;   // no panel asked for
         }
-        taskService.requireCanCreate(userRole);
+        RoleCheck.requireManager(userRole);
         model.addAttribute(STATUSES, WorkStatus.values());
 
         if (wantsProject) {
-            model.addAttribute(EDIT_PROJECT, project);
+            model.addAttribute(EDIT_PROJECT, overview.getProject());
             return;
         }
         if (editSubProject != null) {
-            for (SubProjectOverview subProject : subProjects) {
-                if (editSubProject.equals(subProject.getSubProject().getId())) {
-                    model.addAttribute(EDIT_SUB_PROJECT, subProject.getSubProject());
-                    return;
-                }
-            }
-            throw new NotFoundException(SUB_PROJECT_NOT_ON_PROJECT);
+            SubProjectOverview subProject = overview.findSubProject(editSubProject)
+                    .orElseThrow(() -> new NotFoundException(SUB_PROJECT_NOT_ON_PROJECT));
+            model.addAttribute(EDIT_SUB_PROJECT, subProject.getSubProject());
+            return;
         }
-        for (SubProjectOverview subProject : subProjects) {
-            for (TaskOverview task : subProject.getTasks()) {
-                if (editTask.equals(task.getTask().getId())) {
-                    // A task with subtasks counts as their sum (US9), so its own hours can't be edited
-                    Integer sumHours = task.getSubtasks().isEmpty() ? null : task.getHours();
-                    addEditTask(task.getTask(), subProject, null, sumHours, model);
-                    model.addAttribute(EDIT_TASK_OPEN_SUBTASKS, taskService.countOpenSubtasks(task.getSubtasks()));
-                    return;
-                }
-                for (Task subtask : task.getSubtasks()) {
-                    if (editTask.equals(subtask.getId())) {
-                        addEditTask(subtask, subProject, task.getTask(), null, model);
-                        model.addAttribute(EDIT_TASK_OPEN_SUBTASKS, 0);
-                        return;
-                    }
-                }
-            }
-        }
-        throw new NotFoundException(TASK_NOT_ON_PROJECT);
-    }
-
-    /**
-     * Puts a task or subtask in the edit panel, with its subproject, its parent task (for a subtask)
-     * and the subtasks' sum (for a task with subtasks, whose own hours then can't be edited).
-     */
-    private void addEditTask(Task task, SubProjectOverview subProject, Task parent, Integer sumHours, Model model) {
-        model.addAttribute(EDIT_TASK, task);
-        model.addAttribute(EDIT_TASK_SUB_PROJECT, subProject.getSubProject());
-        model.addAttribute(EDIT_TASK_PARENT, parent);
+        ProjectOverview.TaskLocation found = overview.findTask(editTask)
+                .orElseThrow(() -> new NotFoundException(TASK_NOT_ON_PROJECT));
+        TaskOverview task = found.task();
+        // A task with subtasks counts as their sum (US9), so its own hours can't be edited
+        Integer sumHours = task.getSubtasks().isEmpty() ? null : task.getHours();
+        model.addAttribute(EDIT_TASK, task.getTask());
+        model.addAttribute(EDIT_TASK_SUB_PROJECT, found.subProject().getSubProject());
+        model.addAttribute(EDIT_TASK_PARENT, found.parent() == null ? null : found.parent().getTask());
         model.addAttribute(EDIT_TASK_SUM_HOURS, sumHours);
+        model.addAttribute(EDIT_TASK_OPEN_SUBTASKS, task.getOpenSubtaskCount());
     }
 
     /**
@@ -300,7 +262,7 @@ public class ProjectController {
     @GetMapping(NEW_PATH)
     public String showCreateForm(@SessionAttribute(name = "userRole", required = false) Role userRole,
                                  Model model) {
-        projectService.requireCanCreate(userRole);   // employees get the 403 page
+        RoleCheck.requireManager(userRole);   // employees get the 403 page
         model.addAttribute(PROJECT, new Project());
         return FORM_VIEW;
     }
@@ -325,7 +287,7 @@ public class ProjectController {
                          BindingResult bindingResult,
                          Model model,
                          RedirectAttributes redirect) {
-        projectService.requireCanCreate(userRole);   // first, so an employee never even gets the date message
+        RoleCheck.requireManager(userRole);   // first, so an employee never even gets the date message
         if (bindingResult.hasErrors()) {
             model.addAttribute(ERROR, INVALID_DATE);
             return FORM_VIEW;
@@ -345,6 +307,7 @@ public class ProjectController {
      * goes back to the project page with a confirmation. If not, the panel opens again with the error message.
      *
      * @param id            the project's id, from the URL; never taken from the form
+     * @param userId        the logged-in user's id, from the session; only their own projects (F2)
      * @param userRole      the logged-in user's role from the session; only managers may update
      * @param form          the panel's fields, bound into a Project
      * @param bindingResult errors from turning the text into a Project, e.g. an unreadable date
@@ -353,11 +316,13 @@ public class ProjectController {
      */
     @PostMapping(UPDATE_PATH)
     public String update(@PathVariable int id,
+                         @SessionAttribute("userId") int userId,
                          @SessionAttribute(name = "userRole", required = false) Role userRole,
                          @ModelAttribute(PROJECT) Project form,
                          BindingResult bindingResult,
                          RedirectAttributes redirect) {
-        projectService.requireCanCreate(userRole);   // first, so an employee never even gets the date message
+        RoleCheck.requireManager(userRole);   // first, so an employee never even gets the date message
+        projectService.requireAccess(userId, userRole, id);   // F2: only a project this user has access to
         String projectPage = "redirect:/projects/" + id;
         if (bindingResult.hasErrors()) {
             redirect.addFlashAttribute(ERROR, INVALID_DATE);
@@ -379,14 +344,18 @@ public class ProjectController {
      * and an unknown id the 404 page (GlobalExceptionHandler).
      *
      * @param id       the project's id, from the URL
+     * @param userId   the logged-in user's id, from the session; only their own projects (F2)
      * @param userRole the logged-in user's role from the session; only managers may delete
      * @param redirect carries the confirmation across the redirect
      * @return a redirect to the project list
      */
     @PostMapping(DELETE_PATH)
     public String delete(@PathVariable int id,
+                         @SessionAttribute("userId") int userId,
                          @SessionAttribute(name = "userRole", required = false) Role userRole,
                          RedirectAttributes redirect) {
+        RoleCheck.requireManager(userRole);   // first: only managers may change anything
+        projectService.requireAccess(userId, userRole, id);   // F2: only a project this user has access to
         projectService.delete(userRole, id);
         redirect.addFlashAttribute(FLASH, DELETED);
         return "redirect:" + LIST_PATH;

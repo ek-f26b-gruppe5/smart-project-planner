@@ -39,6 +39,12 @@ public class TaskRepository {
             "SELECT id, sub_project_id, parent_task_id, name, description, hours, deadline, status, competence_id FROM task "
                     + "WHERE sub_project_id = ? ORDER BY deadline, id";
 
+    // F10: all of a project's tasks and subtasks in one query; ProjectOverviewService groups them in Java
+    private static final String SELECT_BY_PROJECT_ID =
+            "SELECT t.id, t.sub_project_id, t.parent_task_id, t.name, t.description, t.hours, t.deadline, t.status, "
+                    + "t.competence_id FROM task t JOIN sub_project sp ON sp.id = t.sub_project_id "
+                    + "WHERE sp.project_id = ? ORDER BY t.deadline, t.id";
+
     private static final String SELECT_BY_ID =
             "SELECT id, sub_project_id, parent_task_id, name, description, hours, deadline, status, competence_id FROM task "
                     + "WHERE id = ?";
@@ -122,6 +128,16 @@ public class TaskRepository {
     public void update(Task task) {
         jdbcTemplate.update(UPDATE, task.getName(), task.getDescription(), task.getHours(),
                 task.getDeadline(), task.getStatus().name(), task.getCompetenceId(), task.getId());
+    }
+
+    /**
+     * Finds all tasks and subtasks in a project, across its subprojects, earliest deadline first (F10).
+     *
+     * @param projectId the project's id
+     * @return the tasks and subtasks; an empty list if there are none
+     */
+    public List<Task> findByProjectId(int projectId) {
+        return jdbcTemplate.query(SELECT_BY_PROJECT_ID, TASK_MAPPER, projectId);
     }
 
     /**

@@ -8,14 +8,17 @@ import dk.ek.smartprojectplanner.exception.NotFoundException;
 import dk.ek.smartprojectplanner.model.Project;
 import dk.ek.smartprojectplanner.model.Role;
 import dk.ek.smartprojectplanner.model.SubProject;
+import dk.ek.smartprojectplanner.model.view.ProjectOverview;
 import dk.ek.smartprojectplanner.model.view.SubProjectOverview;
 import dk.ek.smartprojectplanner.model.WorkStatus;
 import dk.ek.smartprojectplanner.model.Task;
 import dk.ek.smartprojectplanner.model.view.TaskOverview;
+import dk.ek.smartprojectplanner.service.ProjectOverviewService;
 import dk.ek.smartprojectplanner.service.ProjectService;
 import dk.ek.smartprojectplanner.service.TaskService;
 import dk.ek.smartprojectplanner.service.UserService;
 import dk.ek.smartprojectplanner.model.Competence;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -56,10 +59,43 @@ class ProjectControllerTest {
     private ProjectService projectService;
 
     @MockitoBean
+    private ProjectOverviewService projectOverviewService;
+
+    @MockitoBean
     private TaskService taskService;
 
     @MockitoBean
     private UserService userService;   // US15: the competence list; returns an empty list unless a test stubs it
+
+    /** By default a project page has no subprojects; tests that need a tree give one with givenOverview. */
+    @BeforeEach
+    void givenEmptyOverview() {
+        givenOverview(List.of());
+    }
+
+    /**
+     * The project page's tree: the project from projectService.getProject with the given subprojects.
+     * The project's hours are the subprojects' sum; its hours per day are left out ("–").
+     */
+    private void givenOverview(List<SubProjectOverview> subProjects) {
+        givenOverview(subProjects, null);
+    }
+
+    /** The same, with the project's own hours per day. */
+    private void givenOverview(List<SubProjectOverview> subProjects, DailyNeed projectNeed) {
+        int hours = 0;
+        for (SubProjectOverview subProject : subProjects) {
+            hours += subProject.getHours();
+        }
+        int total = hours;
+        when(projectOverviewService.getProjectOverview(any())).thenAnswer(invocation ->
+                new ProjectOverview(invocation.getArgument(0), subProjects, total, total, projectNeed));
+    }
+
+    /** A subtask, or a task without subtasks, as it sits in the tree: its own hours, nothing below it. */
+    private static TaskOverview leaf(Task task) {
+        return new TaskOverview(task, List.of(), task.getHours(), task.getHours(), null);
+    }
 
     // ---------- Redirects ----------
 
@@ -111,7 +147,7 @@ class ProjectControllerTest {
     void list_loggedIn_putsUsersProjectsInModel() throws Exception {
         // Arrange
         List<Project> projects = List.of(new Project(5, MANAGER_ID, PROJECT_NAME, PROJECT_DESCRIPTION, START, DEADLINE));
-        when(projectService.getProjects(MANAGER_ID)).thenReturn(projects);
+        when(projectService.getProjectsFor(eq(MANAGER_ID), any())).thenReturn(projects);
 
         // Act + Assert
         mockMvc.perform(get(ProjectController.LIST_PATH).sessionAttr("userId", MANAGER_ID))
@@ -127,14 +163,13 @@ class ProjectControllerTest {
     void list_employee_showsAssignedProjects() throws Exception {
         // Arrange
         List<Project> projects = List.of(new Project(PROJECT_ID, MANAGER_ID, PROJECT_NAME, PROJECT_DESCRIPTION, START, DEADLINE));
-        when(projectService.getAssignedProjects(EMPLOYEE_ID)).thenReturn(projects);
+        when(projectService.getProjectsFor(EMPLOYEE_ID, Role.EMPLOYEE)).thenReturn(projects);
 
         // Act
         mockMvc.perform(get(ProjectController.LIST_PATH).sessionAttr("userId", EMPLOYEE_ID).sessionAttr("userRole", Role.EMPLOYEE))
                 // Assert
                 .andExpect(status().isOk())
                 .andExpect(model().attribute(ProjectController.PROJECTS, projects));
-        verify(projectService, never()).getProjects(anyInt());
     }
 
     /**
@@ -154,19 +189,18 @@ class ProjectControllerTest {
         Task userTest = new Task(2, DESIGN_SUBPROJECT_ID, null, USER_TEST_TASK_NAME, null, 6, START, WorkStatus.NOT_STARTED);
 
         List<TaskOverview> tasks = new ArrayList<>();
-        tasks.add(new TaskOverview(sketch, List.of(subtask1, subtask2), 4, 4));
-        tasks.add(new TaskOverview(userTest, new ArrayList<>(), 6, 6));
+        tasks.add(new TaskOverview(sketch, List.of(leaf(subtask1), leaf(subtask2)), 4, 4, null));
+        tasks.add(new TaskOverview(userTest, new ArrayList<>(), 6, 6, null));
         List<SubProjectOverview> subProjects = new ArrayList<>();
-        subProjects.add(new SubProjectOverview(subProject, tasks, 10, 10));
+        subProjects.add(new SubProjectOverview(subProject, tasks, 10, 10, null));
 
         when(projectService.getProject(PROJECT_ID)).thenReturn(project);
-        when(taskService.getSubProjectOverviews(PROJECT_ID)).thenReturn(subProjects);
-        when(taskService.getTotalHours(subProjects)).thenReturn(10);
+        givenOverview(subProjects);
 
         // Act + Assert
         mockMvc.perform(get(ProjectController.DETAIL_PATH, PROJECT_ID).sessionAttr("userId", MANAGER_ID))
                 .andExpect(status().isOk())
-                .andExpect(model().attribute(ProjectController.TOTAL_HOURS, 10))
+                .andExpect(model().attributeExists(ProjectController.OVERVIEW))
                 .andExpect(content().string(containsString("10 timer")))
                 .andExpect(content().string(containsString(SKETCH_TASK_NAME)))
                 .andExpect(content().string(containsString("(sum af delopgaver)")))
@@ -184,13 +218,13 @@ class ProjectControllerTest {
                 WorkStatus.NOT_STARTED, START, DEADLINE);
         Task sketch = new Task(1, DESIGN_SUBPROJECT_ID, null, SKETCH_TASK_NAME, null, 16, START, WorkStatus.NOT_STARTED);
         Task userTest = new Task(2, DESIGN_SUBPROJECT_ID, null, USER_TEST_TASK_NAME, null, 6, START, WorkStatus.NOT_STARTED);
-        List<TaskOverview> tasks = List.of(new TaskOverview(sketch, List.of(), 16, 16), new TaskOverview(userTest, List.of(), 6, 6));
-        List<SubProjectOverview> subProjects = List.of(new SubProjectOverview(subProject, tasks, 22, 22));
+        List<TaskOverview> tasks = List.of(new TaskOverview(sketch, List.of(), 16, 16, null), new TaskOverview(userTest, List.of(), 6, 6, null));
+        List<SubProjectOverview> subProjects = List.of(new SubProjectOverview(subProject, tasks, 22, 22, null));
         User mads = new User(EMPLOYEE_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, Role.EMPLOYEE);
 
         when(projectService.getProject(PROJECT_ID))
                 .thenReturn(new Project(PROJECT_ID, MANAGER_ID, PROJECT_NAME, null, START, DEADLINE));
-        when(taskService.getSubProjectOverviews(PROJECT_ID)).thenReturn(subProjects);
+        givenOverview(subProjects);
         when(taskService.getAssigneesByTaskId(subProjects)).thenReturn(Map.of(1, List.of(mads)));
 
         // Act
@@ -211,10 +245,10 @@ class ProjectControllerTest {
         SubProject subProject = new SubProject(DESIGN_SUBPROJECT_ID, PROJECT_ID, DESIGN_SUBPROJECT_NAME,
                 WorkStatus.NOT_STARTED, START, DEADLINE);
         List<SubProjectOverview> subProjects = new ArrayList<>();
-        subProjects.add(new SubProjectOverview(subProject, new ArrayList<>(), 0, 0));
+        subProjects.add(new SubProjectOverview(subProject, new ArrayList<>(), 0, 0, null));
         when(projectService.getProject(PROJECT_ID))
                 .thenReturn(new Project(PROJECT_ID, MANAGER_ID, PROJECT_NAME, null, START, DEADLINE));
-        when(taskService.getSubProjectOverviews(PROJECT_ID)).thenReturn(subProjects);
+        givenOverview(subProjects);
 
         // Act + Assert
         mockMvc.perform(get(ProjectController.DETAIL_PATH, PROJECT_ID).sessionAttr("userId", MANAGER_ID))
@@ -231,10 +265,10 @@ class ProjectControllerTest {
         SubProject subProject = new SubProject(DESIGN_SUBPROJECT_ID, PROJECT_ID, DESIGN_SUBPROJECT_NAME,
                 WorkStatus.NOT_STARTED, START, DEADLINE);
         List<SubProjectOverview> subProjects = new ArrayList<>();
-        subProjects.add(new SubProjectOverview(subProject, new ArrayList<>(), 0, 0));
+        subProjects.add(new SubProjectOverview(subProject, new ArrayList<>(), 0, 0, null));
         when(projectService.getProject(PROJECT_ID))
                 .thenReturn(new Project(PROJECT_ID, MANAGER_ID, PROJECT_NAME, null, START, DEADLINE));
-        when(taskService.getSubProjectOverviews(PROJECT_ID)).thenReturn(subProjects);
+        givenOverview(subProjects);
 
         // Act + Assert
         mockMvc.perform(get(ProjectController.DETAIL_PATH, PROJECT_ID).sessionAttr("userId", MANAGER_ID)
@@ -335,9 +369,7 @@ class ProjectControllerTest {
      */
     @Test
     void showCreateForm_employee_shows403Page() throws Exception {
-        // Arrange
-        doThrow(new ForbiddenException("Du har ikke adgang til denne side."))
-                .when(projectService).requireCanCreate(Role.EMPLOYEE);
+        // Arrange: the real RoleCheck refuses this role
 
         // Act + Assert
         mockMvc.perform(get(ProjectController.NEW_PATH).sessionAttr("userId", EMPLOYEE_ID)
@@ -351,9 +383,7 @@ class ProjectControllerTest {
      */
     @Test
     void create_employee_shows403PageAndCreatesNothing() throws Exception {
-        // Arrange
-        doThrow(new ForbiddenException("Du har ikke adgang til denne side."))
-                .when(projectService).requireCanCreate(Role.EMPLOYEE);
+        // Arrange: the real RoleCheck refuses this role
 
         // Act + Assert
         mockMvc.perform(post(ProjectController.CREATE_PATH).sessionAttr("userId", EMPLOYEE_ID)
@@ -403,16 +433,16 @@ class ProjectControllerTest {
         Project project = new Project(PROJECT_ID, MANAGER_ID, PROJECT_NAME, PROJECT_DESCRIPTION, START, DEADLINE);
         List<SubProjectOverview> subProjects = new ArrayList<>();
         subProjects.add(new SubProjectOverview(new SubProject(10, PROJECT_ID, DESIGN_SUBPROJECT_NAME,
-                WorkStatus.IN_PROGRESS, START, START.plusDays(14)), new ArrayList<>(), 0, 0));
+                WorkStatus.IN_PROGRESS, START, START.plusDays(14)), new ArrayList<>(), 0, 0, null));
         when(projectService.getProject(PROJECT_ID)).thenReturn(project);
-        when(taskService.getSubProjectOverviews(PROJECT_ID)).thenReturn(subProjects);
+        givenOverview(subProjects);
 
         // Act + Assert
         mockMvc.perform(get(ProjectController.DETAIL_PATH, PROJECT_ID).sessionAttr("userId", MANAGER_ID))
                 .andExpect(status().isOk())
                 .andExpect(view().name(ProjectController.DETAIL_VIEW))
                 .andExpect(model().attribute(ProjectController.PROJECT, project))
-                .andExpect(model().attribute(ProjectController.SUB_PROJECTS, subProjects))
+                .andExpect(model().attributeExists(ProjectController.OVERVIEW))
                 .andExpect(content().string(containsString(DESIGN_SUBPROJECT_NAME)));
     }
 
@@ -421,7 +451,7 @@ class ProjectControllerTest {
      */
     @Test
     void detail_noSubProjects_showsEmptyText() throws Exception {
-        // Arrange: getSubProjectOverviews returns an empty list (the mock's default)
+        // Arrange: the overview has no subprojects (the default from givenEmptyOverview)
         when(projectService.getProject(PROJECT_ID))
                 .thenReturn(new Project(PROJECT_ID, MANAGER_ID, PROJECT_NAME, null, START, DEADLINE));
 
@@ -502,10 +532,10 @@ class ProjectControllerTest {
         Task sketch = new Task(1, DESIGN_SUBPROJECT_ID, null, SKETCH_TASK_NAME, null, 16, DEADLINE, WorkStatus.NOT_STARTED);
         Task subtask = new Task(101, DESIGN_SUBPROJECT_ID, 1, "Skitse af kurven", null, 6, START, WorkStatus.NOT_STARTED);
         List<SubProjectOverview> subProjects =
-                List.of(new SubProjectOverview(subProject, List.of(new TaskOverview(sketch, List.of(subtask), 6, 6)), 6, 6));
+                List.of(new SubProjectOverview(subProject, List.of(new TaskOverview(sketch, List.of(leaf(subtask)), 6, 6, null)), 6, 6, null));
         when(projectService.getProject(PROJECT_ID))
                 .thenReturn(new Project(PROJECT_ID, MANAGER_ID, PROJECT_NAME, PROJECT_DESCRIPTION, START, DEADLINE));
-        when(taskService.getSubProjectOverviews(PROJECT_ID)).thenReturn(subProjects);
+        givenOverview(subProjects);
         return subProjects;
     }
 
@@ -609,8 +639,6 @@ class ProjectControllerTest {
     void detail_editTask_employee_shows403Page() throws Exception {
         // Arrange
         givenProjectWithTaskAndSubtask();
-        doThrow(new ForbiddenException("Du har ikke adgang til denne side."))
-                .when(taskService).requireCanCreate(Role.EMPLOYEE);
 
         // Act
         mockMvc.perform(get(ProjectController.DETAIL_PATH, PROJECT_ID).param("editTask", "1")
@@ -721,9 +749,7 @@ class ProjectControllerTest {
      */
     @Test
     void update_employee_shows403PageAndUpdatesNothing() throws Exception {
-        // Arrange
-        doThrow(new ForbiddenException("Du har ikke adgang til denne side."))
-                .when(projectService).requireCanCreate(Role.EMPLOYEE);
+        // Arrange: the real RoleCheck refuses this role
 
         // Act + Assert
         mockMvc.perform(post(ProjectController.UPDATE_PATH, PROJECT_ID)
@@ -763,7 +789,6 @@ class ProjectControllerTest {
     void detail_editTaskWithOpenSubtask_showsDoneHint() throws Exception {
         // Arrange: task 1's subtask 101 is not started
         givenProjectWithTaskAndSubtask();
-        when(taskService.countOpenSubtasks(any())).thenReturn(1);
 
         // Act
         mockMvc.perform(get(ProjectController.DETAIL_PATH, PROJECT_ID).param("editTask", "1")
@@ -785,8 +810,7 @@ class ProjectControllerTest {
         Task done = new Task(1, DESIGN_SUBPROJECT_ID, null, SKETCH_TASK_NAME, null, 16, DEADLINE, WorkStatus.DONE);
         when(projectService.getProject(PROJECT_ID))
                 .thenReturn(new Project(PROJECT_ID, MANAGER_ID, PROJECT_NAME, PROJECT_DESCRIPTION, START, DEADLINE));
-        when(taskService.getSubProjectOverviews(PROJECT_ID))
-                .thenReturn(List.of(new SubProjectOverview(subProject, List.of(new TaskOverview(done, List.of(), 16, 0)), 16, 0)));   // Færdig: nothing left
+        givenOverview(List.of(new SubProjectOverview(subProject, List.of(new TaskOverview(done, List.of(), 16, 0, null)), 16, 0, null)));   // Færdig: nothing left
 
         // Act
         mockMvc.perform(get(ProjectController.DETAIL_PATH, PROJECT_ID)
@@ -801,26 +825,35 @@ class ProjectControllerTest {
     // =====================================================================
 
     /**
-     * The project page gets the hours per day for the project, each subproject, and each task and subtask.
+     * The project with one subproject holding task 1 and its subtask 101, with an hours-per-day value on every level.
      */
+    private void givenTreeWithDailyNeeds(DailyNeed projectNeed, DailyNeed subProjectNeed,
+                                         DailyNeed taskNeed, DailyNeed subtaskNeed) {
+        SubProject subProject = new SubProject(DESIGN_SUBPROJECT_ID, PROJECT_ID, DESIGN_SUBPROJECT_NAME,
+                WorkStatus.IN_PROGRESS, START, DEADLINE);
+        Task sketch = new Task(1, DESIGN_SUBPROJECT_ID, null, SKETCH_TASK_NAME, null, 16, DEADLINE, WorkStatus.NOT_STARTED);
+        Task subtask = new Task(101, DESIGN_SUBPROJECT_ID, 1, "Skitse af kurven", null, 6, START, WorkStatus.NOT_STARTED);
+        TaskOverview subtaskOverview = new TaskOverview(subtask, List.of(), 6, 6, subtaskNeed);
+        TaskOverview task = new TaskOverview(sketch, List.of(subtaskOverview), 6, 6, taskNeed);
+        when(projectService.getProject(PROJECT_ID))
+                .thenReturn(new Project(PROJECT_ID, MANAGER_ID, PROJECT_NAME, PROJECT_DESCRIPTION, START, DEADLINE));
+        givenOverview(List.of(new SubProjectOverview(subProject, List.of(task), 6, 6, subProjectNeed)), projectNeed);
+    }
+
+    /** The project page gets the project's overview from ProjectOverviewService, built from the project. */
     @Test
-    void detail_putsDailyNeedsInModel() throws Exception {
+    void detail_putsOverviewInModel() throws Exception {
         // Arrange
-        List<SubProjectOverview> subProjects = givenProjectWithTaskAndSubtask();
-        DailyNeed projectNeed = DailyNeed.perDay(2.0);
-        Map<Integer, DailyNeed> subProjectNeeds = Map.of(DESIGN_SUBPROJECT_ID, DailyNeed.perDay(3.0));
-        Map<Integer, DailyNeed> taskNeeds = Map.of(1, DailyNeed.perDay(4.0));
-        when(taskService.getProjectDailyNeed(any(Project.class), eq(subProjects))).thenReturn(projectNeed);
-        when(taskService.getSubProjectDailyNeeds(subProjects)).thenReturn(subProjectNeeds);
-        when(taskService.getTaskDailyNeeds(subProjects)).thenReturn(taskNeeds);
+        Project project = new Project(PROJECT_ID, MANAGER_ID, PROJECT_NAME, PROJECT_DESCRIPTION, START, DEADLINE);
+        ProjectOverview overview = new ProjectOverview(project, List.of(), 0, 0, DailyNeed.nothingLeft());
+        when(projectService.getProject(PROJECT_ID)).thenReturn(project);
+        when(projectOverviewService.getProjectOverview(project)).thenReturn(overview);
 
         // Act
         mockMvc.perform(get(ProjectController.DETAIL_PATH, PROJECT_ID).sessionAttr("userId", MANAGER_ID))
                 // Assert
                 .andExpect(status().isOk())
-                .andExpect(model().attribute(ProjectController.PROJECT_DAILY_NEED, projectNeed))
-                .andExpect(model().attribute(ProjectController.SUB_PROJECT_DAILY_NEEDS, subProjectNeeds))
-                .andExpect(model().attribute(ProjectController.TASK_DAILY_NEEDS, taskNeeds));
+                .andExpect(model().attribute(ProjectController.OVERVIEW, overview));
     }
 
     /**
@@ -830,11 +863,7 @@ class ProjectControllerTest {
     @Test
     void detail_showsDailyNeedOnEveryLevel() throws Exception {
         // Arrange
-        List<SubProjectOverview> subProjects = givenProjectWithTaskAndSubtask();
-        when(taskService.getProjectDailyNeed(any(Project.class), eq(subProjects))).thenReturn(DailyNeed.perDay(2.0));
-        when(taskService.getSubProjectDailyNeeds(subProjects)).thenReturn(Map.of(DESIGN_SUBPROJECT_ID, DailyNeed.perDay(3.0)));
-        when(taskService.getTaskDailyNeeds(subProjects))
-                .thenReturn(Map.of(1, DailyNeed.perDay(4.0), 101, DailyNeed.perDay(1.5)));
+        givenTreeWithDailyNeeds(DailyNeed.perDay(2.0), DailyNeed.perDay(3.0), DailyNeed.perDay(4.0), DailyNeed.perDay(1.5));
 
         // Act
         mockMvc.perform(get(ProjectController.DETAIL_PATH, PROJECT_ID).sessionAttr("userId", MANAGER_ID))
@@ -854,9 +883,7 @@ class ProjectControllerTest {
     @Test
     void detail_overdueTask_showsOverdueInRedAndDoneSubtaskDash() throws Exception {
         // Arrange
-        List<SubProjectOverview> subProjects = givenProjectWithTaskAndSubtask();
-        when(taskService.getTaskDailyNeeds(subProjects))
-                .thenReturn(Map.of(1, DailyNeed.overdue(), 101, DailyNeed.nothingLeft()));
+        givenTreeWithDailyNeeds(null, null, DailyNeed.overdue(), DailyNeed.nothingLeft());
 
         // Act
         mockMvc.perform(get(ProjectController.DETAIL_PATH, PROJECT_ID).sessionAttr("userId", MANAGER_ID))
@@ -979,8 +1006,6 @@ class ProjectControllerTest {
     void detail_deleteProject_employee_shows403Page() throws Exception {
         // Arrange
         givenProjectWithTaskAndSubtask();
-        doThrow(new ForbiddenException("Du har ikke adgang til denne side."))
-                .when(taskService).requireCanCreate(Role.EMPLOYEE);
 
         // Act
         mockMvc.perform(get(ProjectController.DETAIL_PATH, PROJECT_ID).param("deleteProject", "true")
@@ -1056,13 +1081,13 @@ class ProjectControllerTest {
         Task sketch = new Task(1, DESIGN_SUBPROJECT_ID, null, SKETCH_TASK_NAME, null, 16, DEADLINE, WorkStatus.NOT_STARTED);
         sketch.setCompetenceId(UX_DESIGN.getId());
         List<SubProjectOverview> subProjects =
-                List.of(new SubProjectOverview(subProject, List.of(new TaskOverview(sketch, List.of(), 16, 16)), 16, 16));
+                List.of(new SubProjectOverview(subProject, List.of(new TaskOverview(sketch, List.of(), 16, 16, null)), 16, 16, null));
         Map<Integer, List<User>> assignees =
                 Map.of(1, List.of(new User(EMPLOYEE_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, Role.EMPLOYEE)));
 
         when(projectService.getProject(PROJECT_ID))
                 .thenReturn(new Project(PROJECT_ID, MANAGER_ID, PROJECT_NAME, PROJECT_DESCRIPTION, START, DEADLINE));
-        when(taskService.getSubProjectOverviews(PROJECT_ID)).thenReturn(subProjects);
+        givenOverview(subProjects);
         when(taskService.getAssigneesByTaskId(subProjects)).thenReturn(assignees);
         lenient().when(userService.getCompetenceList(Role.MANAGER)).thenReturn(List.of(UX_DESIGN, FRONTEND));
         lenient().when(taskService.findLackingCompetenceByTaskId(subProjects, assignees))
@@ -1120,5 +1145,48 @@ class ProjectControllerTest {
                 .andExpect(content().string(containsString("<option value=\"\">Ingen</option>")))
                 .andExpect(content().string(containsString("<option value=\"2\" selected=\"selected\">UX-design</option>")))
                 .andExpect(content().string(containsString("<option value=\"3\">Frontend</option>")));
+    }
+
+    // ---------- F2: another manager's project ----------
+
+    /** Another manager opens the project page → the 404 page, and the project is never loaded. */
+    @Test
+    void detail_otherManager_shows404Page() throws Exception {
+        // Arrange: the project isn't this manager's
+        doThrow(new NotFoundException("Projektet findes ikke.")).when(projectService).requireAccess(OTHER_MANAGER_ID, Role.MANAGER, PROJECT_ID);
+
+        // Act + Assert
+        mockMvc.perform(get(ProjectController.DETAIL_PATH, PROJECT_ID)
+                        .sessionAttr("userId", OTHER_MANAGER_ID).sessionAttr("userRole", Role.MANAGER))
+                .andExpect(status().isNotFound())
+                .andExpect(view().name("error/404"));
+        verify(projectService, never()).getProject(anyInt());
+    }
+
+    /** Another manager changes the project → the 404 page, and nothing is updated. */
+    @Test
+    void update_otherManager_shows404PageAndUpdatesNothing() throws Exception {
+        // Arrange
+        doThrow(new NotFoundException("Projektet findes ikke.")).when(projectService).requireAccess(OTHER_MANAGER_ID, Role.MANAGER, PROJECT_ID);
+
+        // Act + Assert
+        mockMvc.perform(post(ProjectController.UPDATE_PATH, PROJECT_ID)
+                        .sessionAttr("userId", OTHER_MANAGER_ID).sessionAttr("userRole", Role.MANAGER)
+                        .param("name", PROJECT_NAME))
+                .andExpect(status().isNotFound());
+        verify(projectService, never()).update(any(), anyInt(), any());
+    }
+
+    /** Another manager deletes the project → the 404 page, and nothing is deleted. */
+    @Test
+    void delete_otherManager_shows404PageAndDeletesNothing() throws Exception {
+        // Arrange
+        doThrow(new NotFoundException("Projektet findes ikke.")).when(projectService).requireAccess(OTHER_MANAGER_ID, Role.MANAGER, PROJECT_ID);
+
+        // Act + Assert
+        mockMvc.perform(post(ProjectController.DELETE_PATH, PROJECT_ID)
+                        .sessionAttr("userId", OTHER_MANAGER_ID).sessionAttr("userRole", Role.MANAGER))
+                .andExpect(status().isNotFound());
+        verify(projectService, never()).delete(any(), anyInt());
     }
 }

@@ -9,15 +9,15 @@ import dk.ek.smartprojectplanner.model.view.MyTask;
 import dk.ek.smartprojectplanner.model.view.MyWeek;
 import dk.ek.smartprojectplanner.model.OpenTask;
 import dk.ek.smartprojectplanner.model.Project;
-import dk.ek.smartprojectplanner.model.view.ProjectSummary;
+import dk.ek.smartprojectplanner.model.view.ProjectOverview;
 import dk.ek.smartprojectplanner.model.Role;
 import dk.ek.smartprojectplanner.model.WorkStatus;
 import dk.ek.smartprojectplanner.model.Task;
 import dk.ek.smartprojectplanner.model.view.TaskWarning;
 import dk.ek.smartprojectplanner.model.view.Workload;
 import dk.ek.smartprojectplanner.service.HealthService;
+import dk.ek.smartprojectplanner.service.ProjectOverviewService;
 import dk.ek.smartprojectplanner.service.ProjectService;
-import dk.ek.smartprojectplanner.service.TaskService;
 import dk.ek.smartprojectplanner.service.UserService;
 import dk.ek.smartprojectplanner.service.WorkloadService;
 import org.junit.jupiter.api.Test;
@@ -37,6 +37,7 @@ import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -53,7 +54,7 @@ class HomeControllerTest {
     @MockitoBean
     ProjectService projectService;
     @MockitoBean
-    TaskService taskService;
+    ProjectOverviewService projectOverviewService;   // each project's hours and hours per day; no projects unless stubbed
     @MockitoBean
     UserService userService;           // US16: the employees for the workload
     @MockitoBean
@@ -73,7 +74,7 @@ class HomeControllerTest {
         project.setDeadline(DEADLINE);
         List<Project> projects = new ArrayList<>();
         projects.add(project);
-        when(projectService.getProjects(MANAGER_ID)).thenReturn(projects);
+        when(projectService.getProjectsFor(eq(MANAGER_ID), any())).thenReturn(projects);
 
         // Act + Assert
         mockMvc.perform(get("/").sessionAttr("userId", MANAGER_ID))
@@ -92,15 +93,14 @@ class HomeControllerTest {
         Project project = new Project(PROJECT_ID, MANAGER_ID, PROJECT_NAME, null, START, DEADLINE);
         List<Project> projects = new ArrayList<>();
         projects.add(project);
-        Map<Integer, ProjectSummary> summaries = new HashMap<>();
-        summaries.put(PROJECT_ID, new ProjectSummary(18, DailyNeed.perDay(3.5)));
-        when(projectService.getProjects(MANAGER_ID)).thenReturn(projects);
-        when(taskService.getProjectSummaries(projects)).thenReturn(summaries);
+        List<ProjectOverview> overviews = List.of(new ProjectOverview(project, List.of(), 18, 18, DailyNeed.perDay(3.5)));
+        when(projectService.getProjectsFor(eq(MANAGER_ID), any())).thenReturn(projects);
+        when(projectOverviewService.getProjectOverviews(projects)).thenReturn(overviews);
 
         // Act
         mockMvc.perform(get("/").sessionAttr("userId", MANAGER_ID))
                 // Assert
-                .andExpect(model().attribute(HomeController.PROJECT_SUMMARIES, summaries))
+                .andExpect(model().attribute(HomeController.PROJECT_OVERVIEWS, overviews))
                 .andExpect(content().string(containsString("18 t")))
                 .andExpect(content().string(containsString("3,5 t/dag")));
     }
@@ -114,10 +114,9 @@ class HomeControllerTest {
         Project project = new Project(PROJECT_ID, MANAGER_ID, PROJECT_NAME, null, START, DEADLINE);
         List<Project> projects = new ArrayList<>();
         projects.add(project);
-        Map<Integer, ProjectSummary> summaries = new HashMap<>();
-        summaries.put(PROJECT_ID, new ProjectSummary(18, DailyNeed.overdue()));
-        when(projectService.getProjects(MANAGER_ID)).thenReturn(projects);
-        when(taskService.getProjectSummaries(projects)).thenReturn(summaries);
+        when(projectService.getProjectsFor(eq(MANAGER_ID), any())).thenReturn(projects);
+        when(projectOverviewService.getProjectOverviews(projects))
+                .thenReturn(List.of(new ProjectOverview(project, List.of(), 18, 18, DailyNeed.overdue())));
 
         // Act
         mockMvc.perform(get("/").sessionAttr("userId", MANAGER_ID))
@@ -132,7 +131,7 @@ class HomeControllerTest {
     @Test
     void index_noProjects_showsEmptyDashboard() throws Exception {
         // Arrange: the user has no projects
-        when(projectService.getProjects(MANAGER_ID)).thenReturn(new ArrayList<>());
+        when(projectService.getProjectsFor(eq(MANAGER_ID), any())).thenReturn(new ArrayList<>());
 
         // Act + Assert
         mockMvc.perform(get("/").sessionAttr("userId", 1))
@@ -233,7 +232,7 @@ class HomeControllerTest {
     void index_employee_showsMyWeekAndAssignedProjects() throws Exception {
         // Arrange
         when(workloadService.getMyWeek(EMPLOYEE_ID, null, null)).thenReturn(madsWeek52());
-        when(projectService.getAssignedProjects(EMPLOYEE_ID))
+        when(projectService.getProjectsFor(EMPLOYEE_ID, Role.EMPLOYEE))
                 .thenReturn(List.of(new Project(PROJECT_ID, MANAGER_ID, PROJECT_NAME, null, START, DEADLINE)));
 
         // Act
@@ -246,7 +245,6 @@ class HomeControllerTest {
                 .andExpect(content().string(containsString("<td class=\"table__cell\">12,5 t</td>")))
                 .andExpect(content().string(containsString(PROJECT_NAME)))
                 .andExpect(content().string(org.hamcrest.Matchers.not(containsString("Arbejdsbelastning · Uge"))));
-        verify(projectService, never()).getProjects(anyInt());
         verify(userService, never()).getEmployees(any());
     }
 

@@ -18,24 +18,17 @@ import java.util.List;
 @Service
 public class SubProjectService {
 
-    final static int MAX_NAME_LENGTH = 100;
-
-    final static String PROJECT_NOT_FOUND = "Projektet findes ikke";
-    final static String PROJECT_ID_REQUIRED = "Under projekt SKAL have id fra forældre projekt";
-    final static String NAME_REQUIRED = "Under projekt SKAL have navn";
-    final static String NAME_TOO_LONG = "Navn må højst være 100 karakter";
-    static final String START_DATE_REQUIRED = "Vælg en startdato.";
-    static final String DEADLINE_REQUIRED = "Vælg en deadline.";
-    static final String DEADLINE_BEFORE_START = "Deadline kan ikke ligge før startdatoen.";
+    final static String PROJECT_ID_REQUIRED = "Delprojektet mangler sit projekt.";
+    final static String NAME_REQUIRED = "Giv delprojektet et navn.";
     static final String START_BEFORE_PROJECT = "Delprojektet kan ikke starte før projektet.";
     static final String DEADLINE_AFTER_PROJECT = "Delprojektet kan ikke slutte efter projektets deadline.";
     static final String SUB_PROJECT_NOT_FOUND = "Delprojektet findes ikke.";
     static final String TASK_OUTSIDE = "Opgaven '%s' ligger uden for den nye periode. Ret den først.";
+    static final String TASKS_NOT_DONE = "Delprojektet kan først blive færdigt, når alle opgaver er færdige.";
 
     private final SubProjectRepository subProjectRepository;
     private final ProjectRepository projectRepository;
     private final TaskRepository taskRepository;
-    private final UserService userService;
 
     /**
      * Creates the service with what it needs.
@@ -43,14 +36,12 @@ public class SubProjectService {
      * @param subProjectRepository               the SQL for subprojects
      * @param projectRepository finds the project a subproject belongs to
      * @param taskRepository    finds a subproject's tasks, so they still fit when its dates change
-     * @param userService       owns the "only managers" rule, reused here
      */
     public SubProjectService(SubProjectRepository subProjectRepository, ProjectRepository projectRepository,
-                             TaskRepository taskRepository, UserService userService) {
+                             TaskRepository taskRepository) {
         this.subProjectRepository = subProjectRepository;
         this.projectRepository = projectRepository;
         this.taskRepository = taskRepository;
-        this.userService = userService;
     }
 
     /**
@@ -65,7 +56,7 @@ public class SubProjectService {
      */
     public int create(Role creatorRole, SubProject subProject) {
         // 0. Only managers may create subprojects. Checked first, so nothing else happens if not
-        userService.requireManager(creatorRole);
+        RoleCheck.requireManager(creatorRole);
 
         // 1. clean and validate the input on its own
         SubProject cleaned = cleanAndValidate(subProject);
@@ -93,7 +84,7 @@ public class SubProjectService {
      */
     public void update(Role editorRole, int id, SubProject form) {
         // 0. Only managers may update subprojects. Checked first, so nothing else happens if not
-        userService.requireManager(editorRole);
+        RoleCheck.requireManager(editorRole);
 
         // 1. the subproject must exist
         SubProject existing = getSubProject(id);
@@ -110,9 +101,20 @@ public class SubProjectService {
         requireInsideProject(cleaned);
 
         // 5. its tasks must still fit inside its period
-        requireTasksInside(id, cleaned);
+        List<Task> tasks = taskRepository.findBySubProjectId(id);
+        requireTasksInside(tasks, cleaned);
 
-        // 6. save
+        // 6. it can only become "Færdig" when all its tasks and subtasks are (F11: "Færdig" goes bottom-up,
+        //    the same rule as for a task and its subtasks)
+        if (existing.getStatus() != WorkStatus.DONE && cleaned.getStatus() == WorkStatus.DONE) {
+            for (Task task : tasks) {
+                if (task.getStatus() != WorkStatus.DONE) {
+                    throw new InvalidInputException(TASKS_NOT_DONE);
+                }
+            }
+        }
+
+        // 7. save
         subProjectRepository.update(cleaned);
     }
 
@@ -127,7 +129,7 @@ public class SubProjectService {
      */
     public void delete(Role editorRole, int id) {
         // 0. Only managers may delete subprojects. Checked first, so nothing else happens if not
-        userService.requireManager(editorRole);
+        RoleCheck.requireManager(editorRole);
 
         // 1. the subproject must exist
         getSubProject(id);
@@ -148,15 +150,6 @@ public class SubProjectService {
                 .orElseThrow(() -> new NotFoundException(SUB_PROJECT_NOT_FOUND));
     }
 
-    /**
-     * Finds all subprojects of a project, earliest deadline first.
-     *
-     * @param projectId the parent project's id
-     * @return the subprojects; an empty list if there are none
-     */
-    public List<SubProject> getSubProjects(int projectId) {
-        return subProjectRepository.findByProjectId(projectId);
-    }
 
     /**
      * The rules shared by create and update: trims the name, and checks it and the dates.
@@ -166,13 +159,10 @@ public class SubProjectService {
      * @throws InvalidInputException if a rule is broken
      */
     private SubProject cleanAndValidate(SubProject form) {
-        String name = form.getName() == null ? "" : form.getName().trim();
+        String name = InputRules.clean(form.getName());
 
-        if (name.isEmpty()) throw new InvalidInputException(NAME_REQUIRED);
-        if (name.length() > MAX_NAME_LENGTH) throw new InvalidInputException(NAME_TOO_LONG);
-        if (form.getStartDate() == null) throw new InvalidInputException(START_DATE_REQUIRED);
-        if (form.getDeadline() == null) throw new InvalidInputException(DEADLINE_REQUIRED);
-        if (form.getDeadline().isBefore(form.getStartDate())) throw new InvalidInputException(DEADLINE_BEFORE_START);
+        InputRules.requireName(name, NAME_REQUIRED);
+        InputRules.requirePeriod(form.getStartDate(), form.getDeadline());
 
         SubProject cleaned = new SubProject();
         cleaned.setName(name);
@@ -191,7 +181,7 @@ public class SubProjectService {
      */
     private void requireInsideProject(SubProject cleaned) {
         Project project = projectRepository.findById(cleaned.getProjectId())
-                .orElseThrow(() -> new NotFoundException(PROJECT_NOT_FOUND));
+                .orElseThrow(() -> new NotFoundException(ProjectService.PROJECT_NOT_FOUND));
         if (cleaned.getStartDate().isBefore(project.getStartDate())) throw new InvalidInputException(START_BEFORE_PROJECT);
         if (cleaned.getDeadline().isAfter(project.getDeadline())) throw new InvalidInputException(DEADLINE_AFTER_PROJECT);
     }
@@ -199,12 +189,12 @@ public class SubProjectService {
     /**
      * Checks that all tasks and subtasks still have their deadline inside the subproject's new period.
      *
-     * @param id      the subproject's id
+     * @param tasks   the subproject's tasks and subtasks
      * @param cleaned the subproject with its new dates
      * @throws InvalidInputException if a task's deadline is outside; the message names the first one
      */
-    private void requireTasksInside(int id, SubProject cleaned) {
-        for (Task task : taskRepository.findBySubProjectId(id)) {
+    private void requireTasksInside(List<Task> tasks, SubProject cleaned) {
+        for (Task task : tasks) {
             if (task.getDeadline().isBefore(cleaned.getStartDate())
                     || task.getDeadline().isAfter(cleaned.getDeadline())) {
                 throw new InvalidInputException(TASK_OUTSIDE.formatted(task.getName()));

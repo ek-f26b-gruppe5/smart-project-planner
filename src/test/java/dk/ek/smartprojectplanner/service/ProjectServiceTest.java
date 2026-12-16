@@ -38,9 +38,6 @@ class ProjectServiceTest {
     @Mock
     private SubProjectRepository subProjectRepository;
 
-    @Mock
-    private UserService userService;   // owns the "only managers" rule; does nothing unless told to throw
-
     @InjectMocks
     private ProjectService service;
 
@@ -62,7 +59,6 @@ class ProjectServiceTest {
     @Test
     void create_creatorIsEmployee_throwsForbiddenAndSavesNothing() {
         // Arrange: valid input, so only the role can be the reason
-        doThrow(new ForbiddenException(UserService.ACCESS_DENIED)).when(userService).requireManager(Role.EMPLOYEE);
         Project form = form(PROJECT_NAME, null, START, DEADLINE);
 
         // Act + Assert
@@ -76,7 +72,6 @@ class ProjectServiceTest {
     @Test
     void create_creatorRoleNull_throwsForbidden() {
         // Arrange
-        doThrow(new ForbiddenException(UserService.ACCESS_DENIED)).when(userService).requireManager(null);
         Project form = form(PROJECT_NAME, null, START, DEADLINE);
 
         // Act + Assert
@@ -90,7 +85,6 @@ class ProjectServiceTest {
     @Test
     void create_creatorIsEmployeeAndInputInvalid_throwsForbiddenNotInvalidInput() {
         // Arrange: both the role and the name are wrong
-        doThrow(new ForbiddenException(UserService.ACCESS_DENIED)).when(userService).requireManager(Role.EMPLOYEE);
         Project form = form("", null, null, null);
 
         // Act + Assert
@@ -98,10 +92,10 @@ class ProjectServiceTest {
     }
 
     /**
-     * A manager → the service asks UserService to check the role before saving.
+     * A manager → the role check passes and the project is saved.
      */
     @Test
-    void create_manager_checksRoleThenSaves() {
+    void create_manager_saves() {
         // Arrange
         Project form = form(PROJECT_NAME, null, START, DEADLINE);
 
@@ -109,7 +103,6 @@ class ProjectServiceTest {
         service.create(Role.MANAGER, MANAGER_ID, form);
 
         // Assert
-        verify(userService).requireManager(Role.MANAGER);
         verify(projectRepository).save(any());
     }
 
@@ -179,7 +172,7 @@ class ProjectServiceTest {
     @Test
     void create_nameAtMaxLength_isAccepted() {
         // Arrange
-        Project form = form("a".repeat(ProjectService.MAX_NAME_LENGTH), null, START, DEADLINE);
+        Project form = form("a".repeat(InputRules.MAX_NAME_LENGTH), null, START, DEADLINE);
 
         // Act
         service.create(Role.MANAGER, MANAGER_ID, form);
@@ -194,12 +187,12 @@ class ProjectServiceTest {
     @Test
     void create_nameOneOverMaxLength_throwsAndSavesNothing() {
         // Arrange
-        Project form = form("a".repeat(ProjectService.MAX_NAME_LENGTH + 1), null, START, DEADLINE);
+        Project form = form("a".repeat(InputRules.MAX_NAME_LENGTH + 1), null, START, DEADLINE);
 
         // Act + Assert
         InvalidInputException e = assertThrows(InvalidInputException.class,
                 () -> service.create(Role.MANAGER, MANAGER_ID, form));
-        assertEquals(ProjectService.NAME_TOO_LONG, e.getMessage());
+        assertEquals(InputRules.NAME_TOO_LONG, e.getMessage());
         verify(projectRepository, never()).save(any());
     }
 
@@ -211,12 +204,12 @@ class ProjectServiceTest {
     @Test
     void create_descriptionOneOverMaxLength_throwsAndSavesNothing() {
         // Arrange
-        Project form = form(PROJECT_NAME, "a".repeat(ProjectService.MAX_DESCRIPTION_LENGTH + 1), START, DEADLINE);
+        Project form = form(PROJECT_NAME, "a".repeat(InputRules.MAX_DESCRIPTION_LENGTH + 1), START, DEADLINE);
 
         // Act + Assert
         InvalidInputException e = assertThrows(InvalidInputException.class,
                 () -> service.create(Role.MANAGER, MANAGER_ID, form));
-        assertEquals(ProjectService.DESCRIPTION_TOO_LONG, e.getMessage());
+        assertEquals(InputRules.DESCRIPTION_TOO_LONG, e.getMessage());
         verify(projectRepository, never()).save(any());
     }
 
@@ -233,7 +226,7 @@ class ProjectServiceTest {
         // Act + Assert
         InvalidInputException e = assertThrows(InvalidInputException.class,
                 () -> service.create(Role.MANAGER, MANAGER_ID, form));
-        assertEquals(ProjectService.START_DATE_REQUIRED, e.getMessage());
+        assertEquals(InputRules.START_DATE_REQUIRED, e.getMessage());
         verify(projectRepository, never()).save(any());
     }
 
@@ -248,7 +241,7 @@ class ProjectServiceTest {
         // Act + Assert
         InvalidInputException e = assertThrows(InvalidInputException.class,
                 () -> service.create(Role.MANAGER, MANAGER_ID, form));
-        assertEquals(ProjectService.DEADLINE_REQUIRED, e.getMessage());
+        assertEquals(InputRules.DEADLINE_REQUIRED, e.getMessage());
         verify(projectRepository, never()).save(any());
     }
 
@@ -263,7 +256,7 @@ class ProjectServiceTest {
         // Act + Assert
         InvalidInputException e = assertThrows(InvalidInputException.class,
                 () -> service.create(Role.MANAGER, MANAGER_ID, form));
-        assertEquals(ProjectService.DEADLINE_BEFORE_START, e.getMessage());
+        assertEquals(InputRules.DEADLINE_BEFORE_START, e.getMessage());
         verify(projectRepository, never()).save(any());
     }
 
@@ -303,7 +296,6 @@ class ProjectServiceTest {
     @Test
     void update_editorIsEmployee_throwsForbiddenAndUpdatesNothing() {
         // Arrange: valid input, so only the role can be the reason
-        doThrow(new ForbiddenException(UserService.ACCESS_DENIED)).when(userService).requireManager(Role.EMPLOYEE);
         Project form = form(PROJECT_NAME, null, START, DEADLINE);
 
         // Act + Assert
@@ -360,7 +352,7 @@ class ProjectServiceTest {
         // Act + Assert
         InvalidInputException e = assertThrows(InvalidInputException.class,
                 () -> service.update(Role.MANAGER, PROJECT_ID, form));
-        assertEquals(ProjectService.DEADLINE_BEFORE_START, e.getMessage());
+        assertEquals(InputRules.DEADLINE_BEFORE_START, e.getMessage());
         verify(projectRepository, never()).update(any());
     }
 
@@ -421,8 +413,7 @@ class ProjectServiceTest {
      */
     @Test
     void delete_editorIsEmployee_throwsForbiddenAndDeletesNothing() {
-        // Arrange
-        doThrow(new ForbiddenException(UserService.ACCESS_DENIED)).when(userService).requireManager(Role.EMPLOYEE);
+        // Arrange: the real RoleCheck refuses this role
 
         // Act + Assert
         assertThrows(ForbiddenException.class, () -> service.delete(Role.EMPLOYEE, PROJECT_ID));
@@ -455,7 +446,6 @@ class ProjectServiceTest {
         service.delete(Role.MANAGER, PROJECT_ID);
 
         // Assert
-        verify(userService).requireManager(Role.MANAGER);
         verify(projectRepository).deleteById(PROJECT_ID);
     }
 
@@ -487,5 +477,142 @@ class ProjectServiceTest {
 
         // Act + Assert
         assertThrows(NotFoundException.class, () -> service.getProject(9999));
+    }
+
+    // ---------- getProjectsFor (N5) ----------
+
+    /** A manager → their own projects. */
+    @Test
+    void getProjectsFor_manager_returnsOwnProjects() {
+        // Arrange
+        List<Project> own = List.of(ownProject());
+        when(projectRepository.findByManagerId(MANAGER_ID)).thenReturn(own);
+
+        // Act
+        List<Project> result = service.getProjectsFor(MANAGER_ID, Role.MANAGER);
+
+        // Assert
+        assertEquals(own, result);
+    }
+
+    /** An employee → the projects they are assigned to tasks in. */
+    @Test
+    void getProjectsFor_employee_returnsAssignedProjects() {
+        // Arrange
+        List<Project> assigned = List.of(ownProject());
+        when(projectRepository.findByAssignee(EMPLOYEE_ID)).thenReturn(assigned);
+
+        // Act
+        List<Project> result = service.getProjectsFor(EMPLOYEE_ID, Role.EMPLOYEE);
+
+        // Assert
+        assertEquals(assigned, result);
+    }
+
+    /** No role → nothing is listed. */
+    @Test
+    void getProjectsFor_noRole_returnsNothing() {
+        // Act
+        List<Project> result = service.getProjectsFor(MANAGER_ID, null);
+
+        // Assert
+        assertTrue(result.isEmpty());
+    }
+
+    // ---------- requireAccess (F2) ----------
+
+    /** The manager who owns the project → allowed. */
+    @Test
+    void requireAccess_owner_passes() {
+        // Arrange
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(ownProject()));
+
+        // Act + Assert
+        assertDoesNotThrow(() -> service.requireAccess(MANAGER_ID, Role.MANAGER, PROJECT_ID));
+    }
+
+    /** Another manager → NotFoundException, the same as for an unknown id. */
+    @Test
+    void requireAccess_otherManager_throwsNotFound() {
+        // Arrange
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(ownProject()));
+
+        // Act + Assert
+        NotFoundException ex = assertThrows(NotFoundException.class,
+                () -> service.requireAccess(OTHER_MANAGER_ID, Role.MANAGER, PROJECT_ID));
+        assertEquals(ProjectService.PROJECT_NOT_FOUND, ex.getMessage());
+    }
+
+    /** An employee assigned to a task in the project → allowed. */
+    @Test
+    void requireAccess_assignedEmployee_passes() {
+        // Arrange
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(ownProject()));
+        when(projectRepository.findByAssignee(EMPLOYEE_ID)).thenReturn(List.of(ownProject()));
+
+        // Act + Assert
+        assertDoesNotThrow(() -> service.requireAccess(EMPLOYEE_ID, Role.EMPLOYEE, PROJECT_ID));
+    }
+
+    /** An employee with no task in the project → NotFoundException. */
+    @Test
+    void requireAccess_unassignedEmployee_throwsNotFound() {
+        // Arrange
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(ownProject()));
+        when(projectRepository.findByAssignee(EMPLOYEE_ID)).thenReturn(List.of());
+
+        // Act + Assert
+        assertThrows(NotFoundException.class, () -> service.requireAccess(EMPLOYEE_ID, Role.EMPLOYEE, PROJECT_ID));
+    }
+
+    /** An id no project has → NotFoundException. */
+    @Test
+    void requireAccess_unknownProject_throwsNotFound() {
+        // Arrange
+        when(projectRepository.findById(9999)).thenReturn(Optional.empty());
+
+        // Act + Assert
+        assertThrows(NotFoundException.class, () -> service.requireAccess(MANAGER_ID, Role.MANAGER, 9999));
+    }
+
+    /** No role, even with the owner's id → NotFoundException. */
+    @Test
+    void requireAccess_noRole_throwsNotFound() {
+        // Arrange
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(ownProject()));
+
+        // Act + Assert
+        assertThrows(NotFoundException.class, () -> service.requireAccess(MANAGER_ID, null, PROJECT_ID));
+    }
+
+    /** The project from TestData, owned by Lea (MANAGER_ID). */
+    private Project ownProject() {
+        return new Project(PROJECT_ID, MANAGER_ID, PROJECT_NAME, PROJECT_DESCRIPTION, START, DEADLINE);
+    }
+
+    // ---------- requireAccessToSubProject (F2) ----------
+
+    /** A subproject in the manager's own project → allowed. */
+    @Test
+    void requireAccessToSubProject_ownProject_passes() {
+        // Arrange
+        when(subProjectRepository.findById(DESIGN_SUBPROJECT_ID)).thenReturn(Optional.of(
+                new SubProject(DESIGN_SUBPROJECT_ID, PROJECT_ID, "Design", WorkStatus.NOT_STARTED, START, DEADLINE)));
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(ownProject()));
+
+        // Act + Assert
+        assertDoesNotThrow(() -> service.requireAccessToSubProject(MANAGER_ID, Role.MANAGER, DESIGN_SUBPROJECT_ID));
+    }
+
+    /** An id no subproject has → NotFoundException with the subproject's message. */
+    @Test
+    void requireAccessToSubProject_unknownSubProject_throwsNotFound() {
+        // Arrange
+        when(subProjectRepository.findById(9999)).thenReturn(Optional.empty());
+
+        // Act + Assert
+        NotFoundException ex = assertThrows(NotFoundException.class,
+                () -> service.requireAccessToSubProject(MANAGER_ID, Role.MANAGER, 9999));
+        assertEquals(SubProjectService.SUB_PROJECT_NOT_FOUND, ex.getMessage());
     }
 }

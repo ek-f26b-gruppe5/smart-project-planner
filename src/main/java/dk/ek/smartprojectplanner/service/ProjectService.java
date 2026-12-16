@@ -16,45 +16,22 @@ import java.util.Optional;
 @Service
 public class ProjectService {
 
-    static final int MAX_NAME_LENGTH = 100;          // matches VARCHAR(100)
-    static final int MAX_DESCRIPTION_LENGTH = 1000;  // matches VARCHAR(1000)
-
     static final String NAME_REQUIRED = "Giv projektet et navn.";
-    static final String NAME_TOO_LONG = "Navnet må højst være " + MAX_NAME_LENGTH + " tegn.";
-    static final String DESCRIPTION_TOO_LONG = "Beskrivelsen må højst være " + MAX_DESCRIPTION_LENGTH + " tegn.";
-    static final String START_DATE_REQUIRED = "Vælg en startdato.";
-    static final String DEADLINE_REQUIRED = "Vælg en deadline.";
-    static final String DEADLINE_BEFORE_START = "Deadline kan ikke ligge før startdatoen.";
     static final String PROJECT_NOT_FOUND = "Projektet findes ikke.";
     static final String SUB_PROJECT_OUTSIDE = "Delprojektet '%s' ligger uden for den nye periode. Ret det først.";
 
     private final ProjectRepository projectRepository;
     private final SubProjectRepository subProjectRepository;
-    private final UserService userService;
 
     /**
      * Creates the service with what it needs.
      *
      * @param projectRepository    the SQL for projects
      * @param subProjectRepository finds a project's subprojects, so they still fit when its dates change
-     * @param userService          owns the "only managers" rule, reused here
      */
-    public ProjectService(ProjectRepository projectRepository, SubProjectRepository subProjectRepository,
-                          UserService userService) {
+    public ProjectService(ProjectRepository projectRepository, SubProjectRepository subProjectRepository) {
         this.projectRepository = projectRepository;
         this.subProjectRepository = subProjectRepository;
-        this.userService = userService;
-    }
-
-    /**
-     * Checks that the logged-in user may create projects (only managers).
-     * The controller calls this before showing the form.
-     *
-     * @param role the logged-in user's role; may be null
-     * @throws dk.ek.smartprojectplanner.exception.ForbiddenException if the role isn't MANAGER
-     */
-    public void requireCanCreate(Role role) {
-        userService.requireManager(role);
     }
 
     /**
@@ -69,7 +46,7 @@ public class ProjectService {
      */
     public int create(Role creatorRole, int managerId, Project form) {
         // 0. Only managers may create projects. Checked first, so nothing else happens if not
-        requireCanCreate(creatorRole);
+        RoleCheck.requireManager(creatorRole);
 
         // 1. clean and validate the input
         Project cleaned = cleanAndValidate(form);
@@ -91,7 +68,7 @@ public class ProjectService {
      */
     public void update(Role editorRole, int id, Project form) {
         // 0. Only managers may update projects. Checked first, so nothing else happens if not
-        userService.requireManager(editorRole);
+        RoleCheck.requireManager(editorRole);
 
         // 1. the project must exist
         getProject(id);
@@ -118,7 +95,7 @@ public class ProjectService {
      */
     public void delete(Role editorRole, int id) {
         // 0. Only managers may delete projects. Checked first, so nothing else happens if not
-        userService.requireManager(editorRole);
+        RoleCheck.requireManager(editorRole);
 
         // 1. the project must exist
         getProject(id);
@@ -128,24 +105,57 @@ public class ProjectService {
     }
 
     /**
-     * Lists the manager's projects.
+     * Lists the projects the logged-in user may see: a manager's own projects,
+     * or the ones an employee is assigned to tasks in ("Mine projekter").
      *
-     * @param managerId the logged-in user's id
+     * @param userId the logged-in user's id, from the session
+     * @param role   the logged-in user's role; with no role, nothing is listed
      * @return the projects, earliest deadline first
      */
-    public List<Project> getProjects(int managerId) {
-        return projectRepository.findByManagerId(managerId);
+    public List<Project> getProjectsFor(int userId, Role role) {
+        if (role == Role.MANAGER) {
+            return projectRepository.findByManagerId(userId);
+        }
+        if (role == Role.EMPLOYEE) {
+            return projectRepository.findByAssignee(userId);
+        }
+        return List.of();
     }
 
     /**
-     * Lists an employee's projects: the ones they are assigned to tasks in ("Mine projekter").
-     * An employee manages no projects, so {@link #getProjects(int)} would always be empty for them.
+     * Checks that the logged-in user may open this project: the manager who owns it,
+     * or an employee assigned to a task in it. Anyone else gets the same answer as for
+     * an unknown id, so the check doesn't reveal which projects exist (F2).
+     * Who may change a project is decided by this check plus RoleCheck (only managers).
      *
-     * @param userId the logged-in employee's id
-     * @return the projects, earliest deadline first
+     * @param userId    the logged-in user's id, from the session
+     * @param role      the logged-in user's role; may be null
+     * @param projectId the project the request is about
+     * @throws NotFoundException if the project doesn't exist or this user may not open it
      */
-    public List<Project> getAssignedProjects(int userId) {
-        return projectRepository.findByAssignee(userId);
+    public void requireAccess(int userId, Role role, int projectId) {
+        Project project = getProject(projectId);
+        boolean owner = role == Role.MANAGER && project.getManagerId() == userId;
+        boolean assigned = role == Role.EMPLOYEE && projectRepository.findByAssignee(userId).stream()
+                .anyMatch(assignedProject -> assignedProject.getId() == projectId);
+        if (!owner && !assigned) {
+            throw new NotFoundException(PROJECT_NOT_FOUND);
+        }
+    }
+
+    /**
+     * The same check as {@link #requireAccess(int, Role, int)}, for a request that names a subproject:
+     * finds the subproject's project first.
+     *
+     * @param userId       the logged-in user's id, from the session
+     * @param role         the logged-in user's role; may be null
+     * @param subProjectId the subproject the request is about
+     * @throws NotFoundException if the subproject doesn't exist, or its project isn't one this user may open
+     */
+    public void requireAccessToSubProject(int userId, Role role, int subProjectId) {
+        SubProject subProject = subProjectRepository.findById(subProjectId)
+                .orElseThrow(() -> new NotFoundException(SubProjectService.SUB_PROJECT_NOT_FOUND));
+        requireAccess(userId, role, subProject.getProjectId());
     }
 
     /**
@@ -165,16 +175,13 @@ public class ProjectService {
 
     private Project cleanAndValidate(Project form) {
         // Clean
-        String name = form.getName() == null ? "" : form.getName().trim();
-        String description = form.getDescription() == null ? "" : form.getDescription().trim();
+        String name = InputRules.clean(form.getName());
+        String description = InputRules.clean(form.getDescription());
 
         // Validate
-        if (name.isEmpty()) throw new InvalidInputException(NAME_REQUIRED);
-        if (name.length() > MAX_NAME_LENGTH) throw new InvalidInputException(NAME_TOO_LONG);
-        if (description.length() > MAX_DESCRIPTION_LENGTH) throw new InvalidInputException(DESCRIPTION_TOO_LONG);
-        if (form.getStartDate() == null) throw new InvalidInputException(START_DATE_REQUIRED);
-        if (form.getDeadline() == null) throw new InvalidInputException(DEADLINE_REQUIRED);
-        if (form.getDeadline().isBefore(form.getStartDate())) throw new InvalidInputException(DEADLINE_BEFORE_START);
+        InputRules.requireName(name, NAME_REQUIRED);
+        InputRules.requireDescription(description);
+        InputRules.requirePeriod(form.getStartDate(), form.getDeadline());
 
         Project cleaned = new Project();
         cleaned.setName(name);
