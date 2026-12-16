@@ -803,4 +803,17 @@ class TaskControllerTest {
                 .andExpect(status().isNotFound());
         verify(taskService, never()).assignEmployees(any(), anyInt(), any());
     }
+
+    /** Another manager deletes a task → the 404 page, and nothing is deleted. */
+    @Test
+    void delete_otherManager_shows404PageAndDeletesNothing() throws Exception {
+        // Arrange: the task belongs to a project that isn't this manager's
+        when(taskService.getProjectIdForTask(PARENT_TASK_ID)).thenReturn(PROJECT_ID);
+        doThrow(new NotFoundException("Projektet findes ikke.")).when(projectService).requireAccess(OTHER_MANAGER_ID, Role.MANAGER, PROJECT_ID);
+
+        // Act + Assert
+        mockMvc.perform(post(DELETE_URL).sessionAttr("userId", OTHER_MANAGER_ID).sessionAttr("userRole", Role.MANAGER))
+                .andExpect(status().isNotFound());
+        verify(taskService, never()).delete(any(), anyInt());
+    }
 }

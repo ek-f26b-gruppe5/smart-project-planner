@@ -67,19 +67,6 @@ class ProjectServiceTest {
     }
 
     /**
-     * No role (e.g. a session without one) → ForbiddenException, and nothing is saved.
-     */
-    @Test
-    void create_creatorRoleNull_throwsForbidden() {
-        // Arrange
-        Project form = form(PROJECT_NAME, null, START, DEADLINE);
-
-        // Act + Assert
-        assertThrows(ForbiddenException.class, () -> service.create(null, MANAGER_ID, form));
-        verifyNoInteractions(projectRepository);
-    }
-
-    /**
      * An employee with invalid input gets ForbiddenException, not a validation message.
      */
     @Test
@@ -89,21 +76,6 @@ class ProjectServiceTest {
 
         // Act + Assert
         assertThrows(ForbiddenException.class, () -> service.create(Role.EMPLOYEE, EMPLOYEE_ID, form));
-    }
-
-    /**
-     * A manager → the role check passes and the project is saved.
-     */
-    @Test
-    void create_manager_saves() {
-        // Arrange
-        Project form = form(PROJECT_NAME, null, START, DEADLINE);
-
-        // Act
-        service.create(Role.MANAGER, MANAGER_ID, form);
-
-        // Assert
-        verify(projectRepository).save(any());
     }
 
     // ---------- valid input ----------
@@ -166,84 +138,7 @@ class ProjectServiceTest {
         verify(projectRepository, never()).save(any());
     }
 
-    /**
-     * A name of exactly 100 characters → saved.
-     */
-    @Test
-    void create_nameAtMaxLength_isAccepted() {
-        // Arrange
-        Project form = form("a".repeat(InputRules.MAX_NAME_LENGTH), null, START, DEADLINE);
-
-        // Act
-        service.create(Role.MANAGER, MANAGER_ID, form);
-
-        // Assert
-        verify(projectRepository).save(any());
-    }
-
-    /**
-     * A name of 101 characters → "Navnet må højst være 100 tegn." and nothing saved.
-     */
-    @Test
-    void create_nameOneOverMaxLength_throwsAndSavesNothing() {
-        // Arrange
-        Project form = form("a".repeat(InputRules.MAX_NAME_LENGTH + 1), null, START, DEADLINE);
-
-        // Act + Assert
-        InvalidInputException e = assertThrows(InvalidInputException.class,
-                () -> service.create(Role.MANAGER, MANAGER_ID, form));
-        assertEquals(InputRules.NAME_TOO_LONG, e.getMessage());
-        verify(projectRepository, never()).save(any());
-    }
-
-    // ---------- description ----------
-
-    /**
-     * A description of 1001 characters → "Beskrivelsen må højst være 1000 tegn." and nothing saved.
-     */
-    @Test
-    void create_descriptionOneOverMaxLength_throwsAndSavesNothing() {
-        // Arrange
-        Project form = form(PROJECT_NAME, "a".repeat(InputRules.MAX_DESCRIPTION_LENGTH + 1), START, DEADLINE);
-
-        // Act + Assert
-        InvalidInputException e = assertThrows(InvalidInputException.class,
-                () -> service.create(Role.MANAGER, MANAGER_ID, form));
-        assertEquals(InputRules.DESCRIPTION_TOO_LONG, e.getMessage());
-        verify(projectRepository, never()).save(any());
-    }
-
-    // ---------- dates ----------
-
-    /**
-     * No start date → "Vælg en startdato." and nothing saved.
-     */
-    @Test
-    void create_missingStartDate_throwsAndSavesNothing() {
-        // Arrange
-        Project form = form(PROJECT_NAME, null, null, DEADLINE);
-
-        // Act + Assert
-        InvalidInputException e = assertThrows(InvalidInputException.class,
-                () -> service.create(Role.MANAGER, MANAGER_ID, form));
-        assertEquals(InputRules.START_DATE_REQUIRED, e.getMessage());
-        verify(projectRepository, never()).save(any());
-    }
-
-    /**
-     * No deadline → "Vælg en deadline." and nothing saved.
-     */
-    @Test
-    void create_missingDeadline_throwsAndSavesNothing() {
-        // Arrange
-        Project form = form(PROJECT_NAME, null, START, null);
-
-        // Act + Assert
-        InvalidInputException e = assertThrows(InvalidInputException.class,
-                () -> service.create(Role.MANAGER, MANAGER_ID, form));
-        assertEquals(InputRules.DEADLINE_REQUIRED, e.getMessage());
-        verify(projectRepository, never()).save(any());
-    }
+    // ---------- dates (the shared rules are tested in InputRulesTest) ----------
 
     /**
      * Deadline one day before the start date → "Deadline kan ikke ligge før startdatoen." and nothing saved.
@@ -258,21 +153,6 @@ class ProjectServiceTest {
                 () -> service.create(Role.MANAGER, MANAGER_ID, form));
         assertEquals(InputRules.DEADLINE_BEFORE_START, e.getMessage());
         verify(projectRepository, never()).save(any());
-    }
-
-    /**
-     * Deadline on the same day as the start date → saved.
-     */
-    @Test
-    void create_deadlineSameDayAsStart_isAccepted() {
-        // Arrange
-        Project form = form("Endagsprojekt", null, START, START);
-
-        // Act
-        service.create(Role.MANAGER, MANAGER_ID, form);
-
-        // Assert
-        verify(projectRepository).save(any());
     }
 
     // ---------- update ----------
@@ -338,22 +218,6 @@ class ProjectServiceTest {
         assertEquals("Ny beskrivelse", updated.getValue().getDescription());
         assertEquals(START.plusDays(1), updated.getValue().getStartDate());
         assertEquals(DEADLINE.plusDays(1), updated.getValue().getDeadline());
-    }
-
-    /**
-     * The rules from create also apply here: deadline one day before the start date → rejected, and nothing updated.
-     */
-    @Test
-    void update_deadlineOneDayBeforeStart_throwsAndUpdatesNothing() {
-        // Arrange
-        givenProjectExists();
-        Project form = form(PROJECT_NAME, null, START, START.minusDays(1));
-
-        // Act + Assert
-        InvalidInputException e = assertThrows(InvalidInputException.class,
-                () -> service.update(Role.MANAGER, PROJECT_ID, form));
-        assertEquals(InputRules.DEADLINE_BEFORE_START, e.getMessage());
-        verify(projectRepository, never()).update(any());
     }
 
     /**

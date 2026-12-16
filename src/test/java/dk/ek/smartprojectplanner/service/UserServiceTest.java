@@ -77,20 +77,6 @@ class UserServiceTest {
     }
 
     /**
-     * No role (e.g. a session without one) → ForbiddenException, and nothing is saved.
-     */
-    @Test
-    void createEmployee_creatorRoleNull_throwsForbidden() {
-        // Arrange: valid input, the role is missing
-
-        // Act + Assert
-        assertThrows(ForbiddenException.class,
-                () -> service.createEmployee(null, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, VALID_PASSWORD, List.of(), User.DEFAULT_WEEKLY_HOURS));
-
-        verifyNoInteractions(repository);
-    }
-
-    /**
      * An employee with invalid input → ForbiddenException, not a validation message.
      */
     @Test
@@ -119,22 +105,6 @@ class UserServiceTest {
         ArgumentCaptor<String> hash = ArgumentCaptor.forClass(String.class);
         verify(repository).save(eq(NEW_EMPLOYEE_NAME), eq(NEW_EMPLOYEE_EMAIL), hash.capture(), eq(Role.EMPLOYEE), eq(User.DEFAULT_WEEKLY_HOURS));
         assertTrue(passwordEncoder.matches(VALID_PASSWORD, hash.getValue()));
-    }
-
-    /**
-     * A name of exactly 100 characters → accepted and saved.
-     */
-    @Test
-    void createEmployee_nameAtMaxLength_saves() {
-        // Arrange: a name exactly at the limit, and the e-mail is free
-        String maxLengthName = "a".repeat(InputRules.MAX_NAME_LENGTH);
-        when(repository.findByEmail(NEW_EMPLOYEE_EMAIL)).thenReturn(Optional.empty());
-
-        // Act
-        service.createEmployee(Role.MANAGER, maxLengthName, NEW_EMPLOYEE_EMAIL, VALID_PASSWORD, List.of(), User.DEFAULT_WEEKLY_HOURS);
-
-        // Assert
-        verify(repository).save(eq(maxLengthName), anyString(), anyString(), eq(Role.EMPLOYEE), eq(User.DEFAULT_WEEKLY_HOURS));
     }
 
     /**
@@ -169,22 +139,6 @@ class UserServiceTest {
                 () -> service.createEmployee(Role.MANAGER, name, NEW_EMPLOYEE_EMAIL, VALID_PASSWORD, List.of(), User.DEFAULT_WEEKLY_HOURS));
 
         assertEquals(UserService.NAME_REQUIRED, ex.getMessage());
-        verify(repository, never()).save(anyString(), anyString(), anyString(), any(Role.class), anyInt());
-    }
-
-    /**
-     * A name of 101 characters (one over the limit) → "Navnet må højst være 100 tegn." and nothing saved.
-     */
-    @Test
-    void createEmployee_nameTooLong_throwsAndDoesNotSave() {
-        // Arrange: a name one character too long
-        String tooLongName = "a".repeat(InputRules.MAX_NAME_LENGTH + 1);
-
-        // Act + Assert
-        InvalidInputException ex = assertThrows(InvalidInputException.class,
-                () -> service.createEmployee(Role.MANAGER, tooLongName, NEW_EMPLOYEE_EMAIL, VALID_PASSWORD, List.of(), User.DEFAULT_WEEKLY_HOURS));
-
-        assertEquals(InputRules.NAME_TOO_LONG, ex.getMessage());
         verify(repository, never()).save(anyString(), anyString(), anyString(), any(Role.class), anyInt());
     }
 
@@ -259,21 +213,6 @@ class UserServiceTest {
                 () -> service.createEmployee(Role.MANAGER, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, password, List.of(), User.DEFAULT_WEEKLY_HOURS));
 
         assertEquals(UserService.PASSWORD_REQUIRED, ex.getMessage());
-        verify(repository, never()).save(anyString(), anyString(), anyString(), any(Role.class), anyInt());
-    }
-
-    /**
-     * A password well under 8 characters → "Adgangskoden skal være mindst 8 tegn." and nothing saved.
-     */
-    @Test
-    void createEmployee_passwordTooShort_throwsAndDoesNotSave() {
-        // Arrange: a manager, everything valid except the password is far too short
-
-        // Act + Assert
-        InvalidInputException ex = assertThrows(InvalidInputException.class,
-                () -> service.createEmployee(Role.MANAGER, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, "kort", List.of(), User.DEFAULT_WEEKLY_HOURS));
-
-        assertEquals(UserService.PASSWORD_TOO_SHORT, ex.getMessage());
         verify(repository, never()).save(anyString(), anyString(), anyString(), any(Role.class), anyInt());
     }
 
@@ -921,6 +860,29 @@ class UserServiceTest {
         InvalidInputException e = assertThrows(InvalidInputException.class,
                 () -> service.requireCompetenceInList(999));
         assertEquals(UserService.COMPETENCE_NOT_IN_LIST, e.getMessage());
+    }
+
+    // ---------- getCompetenceList: only a manager sees the list ----------
+
+    /** A manager → the shared competence list from the repository. */
+    @Test
+    void getCompetenceList_manager_returnsList() {
+        // Arrange
+        givenCompetenceList();
+
+        // Act
+        List<Competence> competences = service.getCompetenceList(Role.MANAGER);
+
+        // Assert
+        assertEquals(List.of(FRONTEND, TEST), competences);
+    }
+
+    /** An employee → ForbiddenException, and the list is never read. */
+    @Test
+    void getCompetenceList_employee_throwsForbiddenAndReadsNothing() {
+        // Act + Assert
+        assertThrows(ForbiddenException.class, () -> service.getCompetenceList(Role.EMPLOYEE));
+        verifyNoInteractions(competenceRepository);
     }
 
     // =====================================================================

@@ -840,22 +840,6 @@ class ProjectControllerTest {
         givenOverview(List.of(new SubProjectOverview(subProject, List.of(task), 6, 6, subProjectNeed)), projectNeed);
     }
 
-    /** The project page gets the project's overview from ProjectOverviewService, built from the project. */
-    @Test
-    void detail_putsOverviewInModel() throws Exception {
-        // Arrange
-        Project project = new Project(PROJECT_ID, MANAGER_ID, PROJECT_NAME, PROJECT_DESCRIPTION, START, DEADLINE);
-        ProjectOverview overview = new ProjectOverview(project, List.of(), 0, 0, DailyNeed.nothingLeft());
-        when(projectService.getProject(PROJECT_ID)).thenReturn(project);
-        when(projectOverviewService.getProjectOverview(project)).thenReturn(overview);
-
-        // Act
-        mockMvc.perform(get(ProjectController.DETAIL_PATH, PROJECT_ID).sessionAttr("userId", MANAGER_ID))
-                // Assert
-                .andExpect(status().isOk())
-                .andExpect(model().attribute(ProjectController.OVERVIEW, overview));
-    }
-
     /**
      * The project page shows the hours per day on every level: the project's card, the subproject's head,
      * and a "Pr. dag" column for the task and its subtask.

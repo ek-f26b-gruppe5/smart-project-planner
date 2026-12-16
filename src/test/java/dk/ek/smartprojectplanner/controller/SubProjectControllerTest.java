@@ -312,6 +312,25 @@ class SubProjectControllerTest {
     }
 
     /**
+     * A date the form can't read → back to the project page with the subproject's panel open and
+     * the date message, and the service is never called.
+     */
+    @Test
+    void update_malformedDate_reopensPanelAndNeverUpdates() throws Exception {
+        // Arrange
+        givenSubProjectExists();
+
+        // Act + Assert
+        mockMvc.perform(post(UPDATE_URL).sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER)
+                        .param("name", DESIGN_SUBPROJECT_NAME)
+                        .param("startDate", "ikke-en-dato")
+                        .param("deadline", DEADLINE.toString()))
+                .andExpect(redirectedUrl("/projects/" + PROJECT_ID + "?editSubProject=" + DESIGN_SUBPROJECT_ID))
+                .andExpect(flash().attribute(SubProjectController.ERROR, SubProjectController.INVALID_INPUT));
+        verify(subProjectService, never()).update(any(), anyInt(), any());
+    }
+
+    /**
      * An employee posts the panel anyway → the 403 page, and nothing is updated.
      */
     @Test
@@ -423,5 +442,18 @@ class SubProjectControllerTest {
                         .param("name", NEW_SUBPROJECT_NAME))
                 .andExpect(status().isNotFound());
         verify(subProjectService, never()).update(any(), anyInt(), any());
+    }
+
+    /** Another manager deletes a subproject in the project → the 404 page, and nothing is deleted. */
+    @Test
+    void delete_otherManager_shows404PageAndDeletesNothing() throws Exception {
+        // Arrange: the subproject's project isn't this manager's
+        doThrow(new NotFoundException("Projektet findes ikke.")).when(projectService)
+                .requireAccessToSubProject(OTHER_MANAGER_ID, Role.MANAGER, DESIGN_SUBPROJECT_ID);
+
+        // Act + Assert
+        mockMvc.perform(post(DELETE_URL).sessionAttr("userId", OTHER_MANAGER_ID).sessionAttr("userRole", Role.MANAGER))
+                .andExpect(status().isNotFound());
+        verify(subProjectService, never()).delete(any(), anyInt());
     }
 }

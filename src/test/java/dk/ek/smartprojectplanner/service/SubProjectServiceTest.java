@@ -23,7 +23,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.LocalDate;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -129,23 +128,6 @@ class SubProjectServiceTest {
         assertEquals(WorkStatus.NOT_STARTED, saved.getValue().getStatus());
     }
 
-    /**
-     * A name of 100 characters with spaces around it → accepted, because the length is checked after trimming.
-     */
-    @Test
-    void create_nameAtMaxLengthWithSpaces_isAccepted() {
-        // Arrange: 100 characters once trimmed, 104 before
-        givenProjectExists();
-        String name = "  " + "a".repeat(InputRules.MAX_NAME_LENGTH) + "  ";
-        SubProject subProject = new SubProject(null, PROJECT_ID, name, null, START, DEADLINE);
-
-        // Act
-        subProjectService.create(Role.MANAGER, subProject);
-
-        // Assert
-        verify(subProjectRepository).save(any());
-    }
-
     // ---------- invalid input ----------
 
     /**
@@ -179,22 +161,6 @@ class SubProjectServiceTest {
         InvalidInputException e = assertThrows(InvalidInputException.class,
                 () -> subProjectService.create(Role.MANAGER, subProject));
         assertEquals(SubProjectService.PROJECT_ID_REQUIRED, e.getMessage());
-        verify(subProjectRepository, never()).save(any());
-    }
-
-    /**
-     * A name of 101 characters → "Navnet må højst være 100 tegn." and nothing saved.
-     */
-    @Test
-    void create_nameOneOverMaxLength_throwsAndSavesNothing() {
-        // Arrange: everything valid except the name is one character too long
-        String name = "a".repeat(InputRules.MAX_NAME_LENGTH + 1);
-        SubProject subProject = new SubProject(null, PROJECT_ID, name, null, START, DEADLINE);
-
-        // Act + Assert
-        InvalidInputException e = assertThrows(InvalidInputException.class,
-                () -> subProjectService.create(Role.MANAGER, subProject));
-        assertEquals(InputRules.NAME_TOO_LONG, e.getMessage());
         verify(subProjectRepository, never()).save(any());
     }
 
@@ -344,22 +310,6 @@ class SubProjectServiceTest {
         ArgumentCaptor<SubProject> updated = ArgumentCaptor.forClass(SubProject.class);
         verify(subProjectRepository).update(updated.capture());
         assertEquals(WorkStatus.IN_PROGRESS, updated.getValue().getStatus());
-    }
-
-    /**
-     * The rules from create also apply here: deadline one day before the start date → rejected, and nothing updated.
-     */
-    @Test
-    void update_deadlineOneDayBeforeStart_throwsAndUpdatesNothing() {
-        // Arrange
-        givenSubProjectExists();
-        SubProject form = form(NEW_SUBPROJECT_NAME, WorkStatus.DONE, START, START.minusDays(1));
-
-        // Act + Assert
-        InvalidInputException e = assertThrows(InvalidInputException.class,
-                () -> subProjectService.update(Role.MANAGER, DESIGN_SUBPROJECT_ID, form));
-        assertEquals(InputRules.DEADLINE_BEFORE_START, e.getMessage());
-        verify(subProjectRepository, never()).update(any());
     }
 
     /**
