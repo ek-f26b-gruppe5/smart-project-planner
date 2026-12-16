@@ -6,7 +6,7 @@ import dk.ek.smartprojectplanner.exception.NotFoundException;
 import dk.ek.smartprojectplanner.model.Project;
 import dk.ek.smartprojectplanner.model.Role;
 import dk.ek.smartprojectplanner.model.SubProject;
-import dk.ek.smartprojectplanner.model.SubProjectStatus;
+import dk.ek.smartprojectplanner.model.WorkStatus;
 import dk.ek.smartprojectplanner.repository.ProjectRepository;
 import dk.ek.smartprojectplanner.repository.SubProjectRepository;
 import org.junit.jupiter.api.Test;
@@ -293,7 +293,7 @@ class ProjectServiceTest {
     /** The webshop project has one subproject with the given period. */
     private void givenSubProject(LocalDate start, LocalDate deadline) {
         SubProject subProject = new SubProject(DESIGN_SUBPROJECT_ID, PROJECT_ID, DESIGN_SUBPROJECT_NAME,
-                SubProjectStatus.NOT_STARTED, start, deadline);
+                WorkStatus.NOT_STARTED, start, deadline);
         when(subProjectRepository.findSubProjectByProjectId(PROJECT_ID)).thenReturn(List.of(subProject));
     }
 

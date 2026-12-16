@@ -2,15 +2,15 @@ package dk.ek.smartprojectplanner.service;
 
 import dk.ek.smartprojectplanner.exception.ForbiddenException;
 import dk.ek.smartprojectplanner.model.Competence;
-import dk.ek.smartprojectplanner.model.CompetenceLoad;
-import dk.ek.smartprojectplanner.model.EmployeeSummary;
-import dk.ek.smartprojectplanner.model.MyWeek;
+import dk.ek.smartprojectplanner.model.view.CompetenceLoad;
+import dk.ek.smartprojectplanner.model.User;
+import dk.ek.smartprojectplanner.model.view.MyWeek;
 import dk.ek.smartprojectplanner.model.OpenTask;
 import dk.ek.smartprojectplanner.model.Role;
-import dk.ek.smartprojectplanner.model.SubProjectStatus;
+import dk.ek.smartprojectplanner.model.WorkStatus;
 import dk.ek.smartprojectplanner.model.Task;
-import dk.ek.smartprojectplanner.model.TaskWarning;
-import dk.ek.smartprojectplanner.model.Workload;
+import dk.ek.smartprojectplanner.model.view.TaskWarning;
+import dk.ek.smartprojectplanner.model.view.Workload;
 import dk.ek.smartprojectplanner.repository.TaskAssignmentRepository;
 import dk.ek.smartprojectplanner.repository.TaskRepository;
 import org.junit.jupiter.api.Test;
@@ -58,7 +58,7 @@ class WorkloadServiceTest {
     private UserService userService;   // owns the "only managers" rule; does nothing unless told to throw
 
     private final List<OpenTask> openWork = new ArrayList<>();
-    private final Map<Integer, List<EmployeeSummary>> assignees = new HashMap<>();
+    private final Map<Integer, List<User>> assignees = new HashMap<>();
 
     /** The service with "today" on the given date. */
     private WorkloadService serviceOn(LocalDate today) {
@@ -70,27 +70,27 @@ class WorkloadServiceTest {
     }
 
     /** Mads: employee, 37 hours, Frontend. */
-    private static EmployeeSummary mads() {
-        EmployeeSummary mads = new EmployeeSummary(EMPLOYEE_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, Role.EMPLOYEE);
+    private static User mads() {
+        User mads = new User(EMPLOYEE_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, Role.EMPLOYEE);
         mads.setCompetences(List.of(FRONTEND));
         return mads;
     }
 
     /** Carla: employee, 37 hours, Frontend and UX-design. */
-    private static EmployeeSummary carla() {
-        EmployeeSummary carla = new EmployeeSummary(CARLA_ID, "Carla", "carla@example.com", Role.EMPLOYEE);
+    private static User carla() {
+        User carla = new User(CARLA_ID, "Carla", "carla@example.com", Role.EMPLOYEE);
         carla.setCompetences(List.of(FRONTEND, UX_DESIGN));
         return carla;
     }
 
     /** Lea: manager, never a row of her own. */
-    private static EmployeeSummary lea() {
-        return new EmployeeSummary(MANAGER_ID, MANAGER_NAME, MANAGER_EMAIL, Role.MANAGER);
+    private static User lea() {
+        return new User(MANAGER_ID, MANAGER_NAME, MANAGER_EMAIL, Role.MANAGER);
     }
 
     /** An open task due this Friday, requiring the competence (null for none), assigned to the given people. */
-    private void givenTask(int id, int hours, Competence competence, EmployeeSummary... people) {
-        Task task = new Task(id, 1, null, "Opgave " + id, null, hours, FRIDAY, SubProjectStatus.IN_PROGRESS);
+    private void givenTask(int id, int hours, Competence competence, User... people) {
+        Task task = new Task(id, 1, null, "Opgave " + id, null, hours, FRIDAY, WorkStatus.IN_PROGRESS);
         task.setCompetenceId(competence == null ? null : competence.getId());
         openWork.add(new OpenTask(task, SUB_START));
         if (people.length > 0) {
@@ -99,7 +99,7 @@ class WorkloadServiceTest {
     }
 
     /** The open work, its assignees and the competence list (UX-design, Frontend) are what the tests set up. */
-    private Workload workloadOn(LocalDate today, List<EmployeeSummary> employees) {
+    private Workload workloadOn(LocalDate today, List<User> employees) {
         when(taskRepository.findOpenWork()).thenReturn(openWork);
         lenient().when(taskAssignmentRepository.findAssignees(any())).thenReturn(assignees);
         when(userService.getCompetenceList(Role.MANAGER)).thenReturn(List.of(FRONTEND, UX_DESIGN));
@@ -159,7 +159,7 @@ class WorkloadServiceTest {
     @Test
     void getThisWeek_managerAndZeroHours_noRowAndZeroCapacity() {
         // Arrange
-        EmployeeSummary away = mads();
+        User away = mads();
         away.setWeeklyHours(0);
 
         // Act
@@ -225,7 +225,7 @@ class WorkloadServiceTest {
     // ---------- getWeek: other weeks ----------
 
     /** The workload for a given ISO week, with the same setup as workloadOn. */
-    private Workload weekOn(LocalDate today, Integer week, Integer year, List<EmployeeSummary> employees) {
+    private Workload weekOn(LocalDate today, Integer week, Integer year, List<User> employees) {
         when(taskRepository.findOpenWork()).thenReturn(openWork);
         lenient().when(taskAssignmentRepository.findAssignees(any())).thenReturn(assignees);
         when(userService.getCompetenceList(Role.MANAGER)).thenReturn(List.of(FRONTEND, UX_DESIGN));
@@ -249,7 +249,7 @@ class WorkloadServiceTest {
     @Test
     void getWeek_overdueTask_isNotInALaterWeek() {
         // Arrange: 20 hours, due Friday 11.12, on Mads
-        Task overdue = new Task(1, 1, null, "Forsinket", null, 20, LocalDate.of(2026, 12, 11), SubProjectStatus.IN_PROGRESS);
+        Task overdue = new Task(1, 1, null, "Forsinket", null, 20, LocalDate.of(2026, 12, 11), WorkStatus.IN_PROGRESS);
         openWork.add(new OpenTask(overdue, SUB_START));
         assignees.put(1, List.of(mads()));
 
@@ -305,8 +305,8 @@ class WorkloadServiceTest {
     private static final int DINA_ID = 8;
 
     /** Dina: employee, 37 hours, UX-design. */
-    private static EmployeeSummary dina() {
-        EmployeeSummary dina = new EmployeeSummary(DINA_ID, "Dina", "dina@example.com", Role.EMPLOYEE);
+    private static User dina() {
+        User dina = new User(DINA_ID, "Dina", "dina@example.com", Role.EMPLOYEE);
         dina.setCompetences(List.of(UX_DESIGN));
         return dina;
     }
@@ -396,7 +396,7 @@ class WorkloadServiceTest {
     void getThisWeek_noCompetenceOrNoHoursInWeek_isNotListed() {
         // Arrange
         givenTask(1, 10, null);
-        Task later = new Task(2, 1, null, "Senere", null, 10, LocalDate.of(2027, 1, 15), SubProjectStatus.NOT_STARTED);
+        Task later = new Task(2, 1, null, "Senere", null, 10, LocalDate.of(2027, 1, 15), WorkStatus.NOT_STARTED);
         later.setCompetenceId(UX_DESIGN.getId());
         openWork.add(new OpenTask(later, LocalDate.of(2027, 1, 4)));
 
@@ -409,9 +409,9 @@ class WorkloadServiceTest {
 
     // ---------- getMyWeek: the employee's own week ----------
 
-    /** Mads's own week, with "today" on the given date; his summary has 37 weekly hours. */
+    /** Mads's own week, with "today" on the given date; he has 37 weekly hours. */
     private MyWeek myWeekOn(LocalDate today, Integer week, Integer year) {
-        when(userService.getOwnSummary(EMPLOYEE_ID)).thenReturn(mads());
+        when(userService.getLoggedInUser(EMPLOYEE_ID)).thenReturn(mads());
         when(taskRepository.findOpenWork()).thenReturn(openWork);
         lenient().when(taskAssignmentRepository.findAssignees(any())).thenReturn(assignees);
         return serviceOn(today).getMyWeek(EMPLOYEE_ID, week, year);
@@ -450,7 +450,7 @@ class WorkloadServiceTest {
     @Test
     void getMyWeek_overdueTask_isInThisWeekOnly() {
         // Arrange
-        Task overdue = new Task(1, 1, null, "Forsinket", null, 20, LocalDate.of(2026, 12, 11), SubProjectStatus.IN_PROGRESS);
+        Task overdue = new Task(1, 1, null, "Forsinket", null, 20, LocalDate.of(2026, 12, 11), WorkStatus.IN_PROGRESS);
         openWork.add(new OpenTask(overdue, SUB_START));
         assignees.put(1, List.of(mads()));
 

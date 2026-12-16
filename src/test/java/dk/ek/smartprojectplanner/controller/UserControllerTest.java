@@ -5,11 +5,10 @@ import dk.ek.smartprojectplanner.exception.InvalidInputException;
 import dk.ek.smartprojectplanner.exception.InvalidLoginException;
 import dk.ek.smartprojectplanner.exception.NotFoundException;
 import dk.ek.smartprojectplanner.model.Competence;
-import dk.ek.smartprojectplanner.model.EmployeeSummary;
-import dk.ek.smartprojectplanner.model.Role;
-import dk.ek.smartprojectplanner.model.SubProjectStatus;
-import dk.ek.smartprojectplanner.model.Task;
 import dk.ek.smartprojectplanner.model.User;
+import dk.ek.smartprojectplanner.model.Role;
+import dk.ek.smartprojectplanner.model.WorkStatus;
+import dk.ek.smartprojectplanner.model.Task;
 import dk.ek.smartprojectplanner.service.UserService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -49,10 +48,10 @@ class UserControllerTest {
     private UserService userService;
 
     // The two users from TestData as the employee list sees them
-    private static final EmployeeSummary MANAGER_SUMMARY =
-            new EmployeeSummary(MANAGER_ID, MANAGER_NAME, MANAGER_EMAIL, Role.MANAGER);
-    private static final EmployeeSummary EMPLOYEE_SUMMARY =
-            new EmployeeSummary(EMPLOYEE_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, Role.EMPLOYEE);
+    private static final User MANAGER_USER =
+            new User(MANAGER_ID, MANAGER_NAME, MANAGER_EMAIL, Role.MANAGER);
+    private static final User EMPLOYEE_USER =
+            new User(EMPLOYEE_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, Role.EMPLOYEE);
 
     // ---------- login ----------
 
@@ -67,7 +66,7 @@ class UserControllerTest {
     @Test
     void login_correctCredentials_storesUserInSessionAndRedirectsToFrontPage() throws Exception {
         // Arrange
-        User user = new User(MANAGER_ID, MANAGER_NAME, MANAGER_EMAIL, "hash", Role.MANAGER);
+        User user = new User(MANAGER_ID, MANAGER_NAME, MANAGER_EMAIL, Role.MANAGER);
         when(userService.login(MANAGER_EMAIL, VALID_PASSWORD)).thenReturn(user);
 
         // Act + Assert
@@ -182,7 +181,7 @@ class UserControllerTest {
     @Test
     void listEmployees_manager_showsUsersAndCreateLink() throws Exception {
         // Arrange
-        when(userService.getEmployees(Role.MANAGER)).thenReturn(List.of(EMPLOYEE_SUMMARY, MANAGER_SUMMARY));
+        when(userService.getEmployees(Role.MANAGER)).thenReturn(List.of(EMPLOYEE_USER, MANAGER_USER));
 
         // Act + Assert
         mockMvc.perform(get(UserController.LIST_EMPLOYEES_PATH)
@@ -190,7 +189,7 @@ class UserControllerTest {
                         .sessionAttr("userRole", Role.MANAGER))
                 .andExpect(status().isOk())
                 .andExpect(view().name(UserController.EMPLOYEE_LIST_VIEW))
-                .andExpect(model().attribute(UserController.EMPLOYEES, List.of(EMPLOYEE_SUMMARY, MANAGER_SUMMARY)))
+                .andExpect(model().attribute(UserController.EMPLOYEES, List.of(EMPLOYEE_USER, MANAGER_USER)))
                 .andExpect(content().string(containsString(EMPLOYEE_NAME)))
                 .andExpect(content().string(containsString(EMPLOYEE_EMAIL)))
                 .andExpect(content().string(containsString("Projektleder")))
@@ -205,7 +204,7 @@ class UserControllerTest {
     @Test
     void listEmployees_ownRow_isMarkedAndCannotBeDeleted() throws Exception {
         // Arrange
-        when(userService.getEmployees(Role.MANAGER)).thenReturn(List.of(EMPLOYEE_SUMMARY, MANAGER_SUMMARY));
+        when(userService.getEmployees(Role.MANAGER)).thenReturn(List.of(EMPLOYEE_USER, MANAGER_USER));
 
         // Act + Assert
         mockMvc.perform(get(UserController.LIST_EMPLOYEES_PATH)
@@ -278,7 +277,7 @@ class UserControllerTest {
     @Test
     void listEmployees_newAndEditParams_showsOnlyCreatePanel() throws Exception {
         // Arrange
-        when(userService.getEmployee(Role.MANAGER, EMPLOYEE_ID)).thenReturn(EMPLOYEE_SUMMARY);
+        when(userService.getEmployee(Role.MANAGER, EMPLOYEE_ID)).thenReturn(EMPLOYEE_USER);
 
         // Act + Assert
         mockMvc.perform(get(UserController.NEW_EMPLOYEE_PANEL).param("edit", String.valueOf(EMPLOYEE_ID))
@@ -294,14 +293,14 @@ class UserControllerTest {
     @Test
     void listEmployees_editParam_showsPanelForThatUser() throws Exception {
         // Arrange
-        when(userService.getEmployees(Role.MANAGER)).thenReturn(List.of(EMPLOYEE_SUMMARY, MANAGER_SUMMARY));
-        when(userService.getEmployee(Role.MANAGER, EMPLOYEE_ID)).thenReturn(EMPLOYEE_SUMMARY);
+        when(userService.getEmployees(Role.MANAGER)).thenReturn(List.of(EMPLOYEE_USER, MANAGER_USER));
+        when(userService.getEmployee(Role.MANAGER, EMPLOYEE_ID)).thenReturn(EMPLOYEE_USER);
 
         // Act + Assert
         mockMvc.perform(get(UserController.LIST_EMPLOYEES_PATH).param("edit", String.valueOf(EMPLOYEE_ID))
                         .sessionAttr("userId", MANAGER_ID)
                         .sessionAttr("userRole", Role.MANAGER))
-                .andExpect(model().attribute(UserController.SELECTED, EMPLOYEE_SUMMARY))
+                .andExpect(model().attribute(UserController.SELECTED, EMPLOYEE_USER))
                 .andExpect(content().string(containsString("Rediger: " + EMPLOYEE_NAME)))
                 .andExpect(content().string(containsString("value=\"" + EMPLOYEE_EMAIL + "\"")))
                 .andExpect(content().string(containsString("class=\"table__row--selected\"")));
@@ -313,13 +312,13 @@ class UserControllerTest {
     @Test
     void listEmployees_deleteParam_showsDialogForThatUser() throws Exception {
         // Arrange
-        when(userService.getEmployee(Role.MANAGER, EMPLOYEE_ID)).thenReturn(EMPLOYEE_SUMMARY);
+        when(userService.getEmployee(Role.MANAGER, EMPLOYEE_ID)).thenReturn(EMPLOYEE_USER);
 
         // Act + Assert
         mockMvc.perform(get(UserController.LIST_EMPLOYEES_PATH).param("delete", String.valueOf(EMPLOYEE_ID))
                         .sessionAttr("userId", MANAGER_ID)
                         .sessionAttr("userRole", Role.MANAGER))
-                .andExpect(model().attribute(UserController.TO_DELETE, EMPLOYEE_SUMMARY))
+                .andExpect(model().attribute(UserController.TO_DELETE, EMPLOYEE_USER))
                 .andExpect(content().string(containsString("Slet " + EMPLOYEE_NAME + "?")));
     }
 
@@ -358,7 +357,7 @@ class UserControllerTest {
                         .param("password", VALID_PASSWORD))
                 .andExpect(redirectedUrl(UserController.LIST_EMPLOYEES_PATH))
                 .andExpect(flash().attribute(UserController.FLASH, UserController.EMPLOYEE_CREATED));
-        verify(userService).createEmployee(Role.MANAGER, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, VALID_PASSWORD, List.of(), EmployeeSummary.DEFAULT_WEEKLY_HOURS);
+        verify(userService).createEmployee(Role.MANAGER, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, VALID_PASSWORD, List.of(), User.DEFAULT_WEEKLY_HOURS);
     }
 
     /**
@@ -368,8 +367,8 @@ class UserControllerTest {
     void createEmployee_invalidInput_showsListWithPanelOpenAndTypedValues() throws Exception {
         // Arrange
         doThrow(new InvalidInputException("Adgangskoden skal være mindst 8 tegn."))
-                .when(userService).createEmployee(Role.MANAGER, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, "kort", List.of(), EmployeeSummary.DEFAULT_WEEKLY_HOURS);
-        when(userService.getEmployees(Role.MANAGER)).thenReturn(List.of(EMPLOYEE_SUMMARY, MANAGER_SUMMARY));
+                .when(userService).createEmployee(Role.MANAGER, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, "kort", List.of(), User.DEFAULT_WEEKLY_HOURS);
+        when(userService.getEmployees(Role.MANAGER)).thenReturn(List.of(EMPLOYEE_USER, MANAGER_USER));
 
         // Act + Assert
         mockMvc.perform(post(UserController.CREATE_EMPLOYEE_PATH)
@@ -387,7 +386,7 @@ class UserControllerTest {
                         hasProperty("email", is(NEW_EMPLOYEE_EMAIL)),
                         hasProperty("password", nullValue()))))
                 // the list sits behind the panel, so it is loaded too
-                .andExpect(model().attribute(UserController.EMPLOYEES, List.of(EMPLOYEE_SUMMARY, MANAGER_SUMMARY)));
+                .andExpect(model().attribute(UserController.EMPLOYEES, List.of(EMPLOYEE_USER, MANAGER_USER)));
     }
 
     /**
@@ -398,7 +397,7 @@ class UserControllerTest {
         // Arrange: a password the page could never contain by accident
         String typedPassword = "hemmelig-kort";
         doThrow(new InvalidInputException("Adgangskoden skal være mindst 8 tegn."))
-                .when(userService).createEmployee(Role.MANAGER, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, typedPassword, List.of(), EmployeeSummary.DEFAULT_WEEKLY_HOURS);
+                .when(userService).createEmployee(Role.MANAGER, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, typedPassword, List.of(), User.DEFAULT_WEEKLY_HOURS);
 
         // Act + Assert
         mockMvc.perform(post(UserController.CREATE_EMPLOYEE_PATH)
@@ -420,7 +419,7 @@ class UserControllerTest {
     void createEmployee_employee_shows403Page() throws Exception {
         // Arrange
         doThrow(new ForbiddenException("Du har ikke adgang til denne side."))
-                .when(userService).createEmployee(Role.EMPLOYEE, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, VALID_PASSWORD, List.of(), EmployeeSummary.DEFAULT_WEEKLY_HOURS);
+                .when(userService).createEmployee(Role.EMPLOYEE, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, VALID_PASSWORD, List.of(), User.DEFAULT_WEEKLY_HOURS);
 
         // Act + Assert
         mockMvc.perform(post(UserController.CREATE_EMPLOYEE_PATH)
@@ -447,9 +446,9 @@ class UserControllerTest {
     private static final Competence FRONTEND = new Competence(3, "Frontend");
     private static final Competence TEST = new Competence(5, "Test");
 
-    /** Mads with Frontend, as a new object so tests don't change the shared EMPLOYEE_SUMMARY. */
-    private EmployeeSummary madsWithFrontend() {
-        EmployeeSummary mads = new EmployeeSummary(EMPLOYEE_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, Role.EMPLOYEE);
+    /** Mads with Frontend, as a new object so tests don't change the shared EMPLOYEE_USER. */
+    private User madsWithFrontend() {
+        User mads = new User(EMPLOYEE_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, Role.EMPLOYEE);
         mads.setCompetences(List.of(FRONTEND));
         return mads;
     }
@@ -460,7 +459,7 @@ class UserControllerTest {
     @Test
     void listEmployees_employeeWithCompetence_showsItAsTag() throws Exception {
         // Arrange
-        when(userService.getEmployees(Role.MANAGER)).thenReturn(List.of(madsWithFrontend(), MANAGER_SUMMARY));
+        when(userService.getEmployees(Role.MANAGER)).thenReturn(List.of(madsWithFrontend(), MANAGER_USER));
 
         // Act
         mockMvc.perform(get(UserController.LIST_EMPLOYEES_PATH)
@@ -533,7 +532,7 @@ class UserControllerTest {
                 .andExpect(redirectedUrl(UserController.LIST_EMPLOYEES_PATH))
                 .andExpect(flash().attribute(UserController.FLASH, UserController.EMPLOYEE_UPDATED));
         verify(userService).updateEmployee(Role.MANAGER, EMPLOYEE_ID, NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL,
-                List.of(FRONTEND.getId()), EmployeeSummary.DEFAULT_WEEKLY_HOURS);
+                List.of(FRONTEND.getId()), User.DEFAULT_WEEKLY_HOURS);
     }
 
     /**
@@ -544,8 +543,8 @@ class UserControllerTest {
     void updateEmployee_invalidInput_showsEditPanelWithErrorAndTypedValues() throws Exception {
         // Arrange
         doThrow(new InvalidInputException("E-mailen er ikke gyldig."))
-                .when(userService).updateEmployee(Role.MANAGER, EMPLOYEE_ID, NEW_EMPLOYEE_NAME, "mads@", List.of(), EmployeeSummary.DEFAULT_WEEKLY_HOURS);
-        when(userService.getEmployee(Role.MANAGER, EMPLOYEE_ID)).thenReturn(EMPLOYEE_SUMMARY);
+                .when(userService).updateEmployee(Role.MANAGER, EMPLOYEE_ID, NEW_EMPLOYEE_NAME, "mads@", List.of(), User.DEFAULT_WEEKLY_HOURS);
+        when(userService.getEmployee(Role.MANAGER, EMPLOYEE_ID)).thenReturn(EMPLOYEE_USER);
 
         // Act + Assert
         mockMvc.perform(post(updatePath(EMPLOYEE_ID))
@@ -555,7 +554,7 @@ class UserControllerTest {
                         .param("email", "mads@"))
                 .andExpect(status().isOk())
                 .andExpect(view().name(UserController.EMPLOYEE_LIST_VIEW))
-                .andExpect(model().attribute(UserController.SELECTED, EMPLOYEE_SUMMARY))
+                .andExpect(model().attribute(UserController.SELECTED, EMPLOYEE_USER))
                 .andExpect(model().attribute(UserController.ERROR, "E-mailen er ikke gyldig."))
                 .andExpect(model().attributeDoesNotExist(UserController.CREATING))
                 .andExpect(content().string(containsString("E-mailen er ikke gyldig.")))
@@ -571,7 +570,7 @@ class UserControllerTest {
     void updateEmployee_employee_shows403Page() throws Exception {
         // Arrange
         doThrow(new ForbiddenException("Du har ikke adgang til denne side."))
-                .when(userService).updateEmployee(Role.EMPLOYEE, EMPLOYEE_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, List.of(), EmployeeSummary.DEFAULT_WEEKLY_HOURS);
+                .when(userService).updateEmployee(Role.EMPLOYEE, EMPLOYEE_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, List.of(), User.DEFAULT_WEEKLY_HOURS);
 
         // Act + Assert
         mockMvc.perform(post(updatePath(EMPLOYEE_ID))
@@ -590,7 +589,7 @@ class UserControllerTest {
     void updateEmployee_unknownUser_shows404Page() throws Exception {
         // Arrange
         doThrow(new NotFoundException("Medarbejderen findes ikke."))
-                .when(userService).updateEmployee(Role.MANAGER, UNKNOWN_USER_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, List.of(), EmployeeSummary.DEFAULT_WEEKLY_HOURS);
+                .when(userService).updateEmployee(Role.MANAGER, UNKNOWN_USER_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, List.of(), User.DEFAULT_WEEKLY_HOURS);
 
         // Act + Assert
         mockMvc.perform(post(updatePath(UNKNOWN_USER_ID))
@@ -608,7 +607,7 @@ class UserControllerTest {
     @Test
     void listEmployees_editParam_saveButtonIsEnabled() throws Exception {
         // Arrange
-        when(userService.getEmployee(Role.MANAGER, EMPLOYEE_ID)).thenReturn(EMPLOYEE_SUMMARY);
+        when(userService.getEmployee(Role.MANAGER, EMPLOYEE_ID)).thenReturn(EMPLOYEE_USER);
 
         // Act + Assert
         mockMvc.perform(get(UserController.LIST_EMPLOYEES_PATH).param("edit", String.valueOf(EMPLOYEE_ID))
@@ -716,7 +715,7 @@ class UserControllerTest {
     @Test
     void listEmployees_deleteParam_dialogButtonIsEnabled() throws Exception {
         // Arrange
-        when(userService.getEmployee(Role.MANAGER, EMPLOYEE_ID)).thenReturn(EMPLOYEE_SUMMARY);
+        when(userService.getEmployee(Role.MANAGER, EMPLOYEE_ID)).thenReturn(EMPLOYEE_USER);
 
         // Act + Assert
         mockMvc.perform(get(UserController.LIST_EMPLOYEES_PATH).param("delete", String.valueOf(EMPLOYEE_ID))
@@ -732,7 +731,7 @@ class UserControllerTest {
     @Test
     void listEmployees_editParam_managerPanelHasNoDeleteButton() throws Exception {
         // Arrange
-        when(userService.getEmployee(Role.MANAGER, MANAGER_ID)).thenReturn(MANAGER_SUMMARY);
+        when(userService.getEmployee(Role.MANAGER, MANAGER_ID)).thenReturn(MANAGER_USER);
 
         // Act + Assert
         mockMvc.perform(get(UserController.LIST_EMPLOYEES_PATH).param("edit", String.valueOf(MANAGER_ID))
@@ -748,13 +747,13 @@ class UserControllerTest {
     // =====================================================================
 
     /** A task (parentId null) or subtask with the given deadline and status. */
-    private static Task task(int id, Integer parentId, String deadline, SubProjectStatus status) {
+    private static Task task(int id, Integer parentId, String deadline, WorkStatus status) {
         return new Task(id, 1, parentId, "Opgave " + id, null, 4, LocalDate.parse(deadline), status);
     }
 
-    /** A new Mads with the given tasks, so the shared EMPLOYEE_SUMMARY is never changed. */
-    private static EmployeeSummary madsWith(List<Task> tasks) {
-        EmployeeSummary mads = new EmployeeSummary(EMPLOYEE_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, Role.EMPLOYEE);
+    /** A new Mads with the given tasks, so the shared EMPLOYEE_USER is never changed. */
+    private static User madsWith(List<Task> tasks) {
+        User mads = new User(EMPLOYEE_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, Role.EMPLOYEE);
         mads.setAssignedTasks(tasks);
         return mads;
     }
@@ -766,11 +765,11 @@ class UserControllerTest {
     @Test
     void listEmployees_employeeWithTasks_showsCountDeadlineAndTildelt() throws Exception {
         // Arrange
-        EmployeeSummary mads = madsWith(List.of(
-                task(1, null, "2027-03-01", SubProjectStatus.DONE),
-                task(101, 2, "2027-03-05", SubProjectStatus.NOT_STARTED),
-                task(2, null, "2027-03-10", SubProjectStatus.IN_PROGRESS)));
-        when(userService.getEmployees(Role.MANAGER)).thenReturn(List.of(mads, MANAGER_SUMMARY));
+        User mads = madsWith(List.of(
+                task(1, null, "2027-03-01", WorkStatus.DONE),
+                task(101, 2, "2027-03-05", WorkStatus.NOT_STARTED),
+                task(2, null, "2027-03-10", WorkStatus.IN_PROGRESS)));
+        when(userService.getEmployees(Role.MANAGER)).thenReturn(List.of(mads, MANAGER_USER));
 
         // Act
         mockMvc.perform(get(UserController.LIST_EMPLOYEES_PATH)
@@ -788,7 +787,7 @@ class UserControllerTest {
     @Test
     void listEmployees_employeeWithoutTasks_showsZeroDashAndLedig() throws Exception {
         // Arrange
-        when(userService.getEmployees(Role.MANAGER)).thenReturn(List.of(madsWith(List.of()), MANAGER_SUMMARY));
+        when(userService.getEmployees(Role.MANAGER)).thenReturn(List.of(madsWith(List.of()), MANAGER_USER));
 
         // Act
         mockMvc.perform(get(UserController.LIST_EMPLOYEES_PATH)
@@ -807,9 +806,9 @@ class UserControllerTest {
     @Test
     void listEmployees_subtitle_countsOnlyFreeEmployees() throws Exception {
         // Arrange
-        EmployeeSummary busy = madsWith(List.of(task(1, null, "2027-03-10", SubProjectStatus.NOT_STARTED)));
-        EmployeeSummary free = new EmployeeSummary(7, "Carla", "carla@example.com", Role.EMPLOYEE);
-        when(userService.getEmployees(Role.MANAGER)).thenReturn(List.of(busy, free, MANAGER_SUMMARY));
+        User busy = madsWith(List.of(task(1, null, "2027-03-10", WorkStatus.NOT_STARTED)));
+        User free = new User(7, "Carla", "carla@example.com", Role.EMPLOYEE);
+        when(userService.getEmployees(Role.MANAGER)).thenReturn(List.of(busy, free, MANAGER_USER));
 
         // Act
         mockMvc.perform(get(UserController.LIST_EMPLOYEES_PATH)

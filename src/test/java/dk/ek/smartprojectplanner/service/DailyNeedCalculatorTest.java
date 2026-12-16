@@ -1,6 +1,6 @@
 package dk.ek.smartprojectplanner.service;
 
-import dk.ek.smartprojectplanner.model.DailyNeed;
+import dk.ek.smartprojectplanner.model.view.DailyNeed;
 import org.junit.jupiter.api.Test;
 
 import java.time.Clock;

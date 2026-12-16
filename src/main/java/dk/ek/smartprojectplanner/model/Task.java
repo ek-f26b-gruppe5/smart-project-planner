@@ -20,7 +20,7 @@ public class Task {
     @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)   // <input type="date"> sends 2027-03-10
     private LocalDate deadline;
 
-    private SubProjectStatus status;
+    private WorkStatus status;
 
     /** The competence the task requires (US15); null if it requires none. Not in the constructor, as most tasks have none. */
     private Integer competenceId;
@@ -41,7 +41,7 @@ public class Task {
      * @param status       the task's status
      */
     public Task(Integer id, Integer subProjectId, Integer parentTaskId, String name, String description,
-                Integer hours, LocalDate deadline, SubProjectStatus status) {
+                Integer hours, LocalDate deadline, WorkStatus status) {
         this.id = id;
         this.subProjectId = subProjectId;
         this.parentTaskId = parentTaskId;
@@ -67,8 +67,8 @@ public class Task {
     public void setHours(Integer hours) { this.hours = hours; }
     public LocalDate getDeadline() { return deadline; }
     public void setDeadline(LocalDate deadline) { this.deadline = deadline; }
-    public SubProjectStatus getStatus() { return status; }
-    public void setStatus(SubProjectStatus status) { this.status = status; }
+    public WorkStatus getStatus() { return status; }
+    public void setStatus(WorkStatus status) { this.status = status; }
     public Integer getCompetenceId() { return competenceId; }
     public void setCompetenceId(Integer competenceId) { this.competenceId = competenceId; }
 }

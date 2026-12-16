@@ -1,7 +1,7 @@
 package dk.ek.smartprojectplanner.repository;
 
 import dk.ek.smartprojectplanner.model.SubProject;
-import dk.ek.smartprojectplanner.model.SubProjectStatus;
+import dk.ek.smartprojectplanner.model.WorkStatus;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.jdbc.test.autoconfigure.JdbcTest;
@@ -50,14 +50,14 @@ class SubProjectRepositoryTest {
         assertEquals(1, first.getId());
         assertEquals(PROJECT_ID, first.getProjectId());
         assertEquals(DESIGN_SUBPROJECT_NAME, first.getName());
-        assertEquals(SubProjectStatus.NOT_STARTED, first.getStatus());
+        assertEquals(WorkStatus.NOT_STARTED, first.getStatus());
         assertEquals(LocalDate.of(2027, 3, 1), first.getStartDate());
         assertEquals(LocalDate.of(2027, 3, 20), first.getDeadline());
 
         SubProject second = result.get(1);
         assertEquals(2, second.getId());
         assertEquals(CHECKOUT_SUBPROJECT_NAME, second.getName());
-        assertEquals(SubProjectStatus.IN_PROGRESS, second.getStatus());
+        assertEquals(WorkStatus.IN_PROGRESS, second.getStatus());
     }
 
     /**
@@ -111,7 +111,7 @@ class SubProjectRepositoryTest {
         SubProject subProject = new SubProject();
         subProject.setProjectId(PROJECT_ID);
         subProject.setName(NEW_SUBPROJECT_NAME);
-        subProject.setStatus(SubProjectStatus.DONE);
+        subProject.setStatus(WorkStatus.DONE);
         subProject.setStartDate(LocalDate.of(2027, 4, 26));
         subProject.setDeadline(LocalDate.of(2027, 5, 15));
 
@@ -141,7 +141,7 @@ class SubProjectRepositoryTest {
         // Arrange
         SubProject subProject = subProjectRepository.findById(DESIGN_SUBPROJECT_ID).orElseThrow();
         subProject.setName("Nyt navn");
-        subProject.setStatus(SubProjectStatus.DONE);
+        subProject.setStatus(WorkStatus.DONE);
         subProject.setStartDate(LocalDate.of(2027, 3, 2));
         subProject.setDeadline(LocalDate.of(2027, 3, 19));
 
@@ -151,7 +151,7 @@ class SubProjectRepositoryTest {
         // Assert
         SubProject updated = subProjectRepository.findById(DESIGN_SUBPROJECT_ID).orElseThrow();
         assertEquals("Nyt navn", updated.getName());
-        assertEquals(SubProjectStatus.DONE, updated.getStatus());
+        assertEquals(WorkStatus.DONE, updated.getStatus());
         assertEquals(LocalDate.of(2027, 3, 2), updated.getStartDate());
         assertEquals(LocalDate.of(2027, 3, 19), updated.getDeadline());
         assertEquals(PROJECT_ID, updated.getProjectId());

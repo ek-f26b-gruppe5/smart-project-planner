@@ -1,6 +1,6 @@
-package dk.ek.smartprojectplanner.model;
+package dk.ek.smartprojectplanner.model.view;
 
-import java.util.Locale;
+import dk.ek.smartprojectplanner.model.Competence;
 
 /**
  * The hours a competence is needed for in a period, and the hours available for it (US16).
@@ -8,7 +8,6 @@ import java.util.Locale;
  * capacity of the employees who have it; an employee with two competences counts for both.
  */
 public class CompetenceLoad {
-    private static final Locale DANISH = Locale.forLanguageTag("da-DK");
 
     private final Competence competence;
     private final double demand;
@@ -64,6 +63,6 @@ public class CompetenceLoad {
 
     /** One decimal with a Danish decimal comma. */
     private static String format(double hours) {
-        return String.format(DANISH, "%.1f t", hours);
+        return HourFormat.hours(hours) + " t";
     }
 }

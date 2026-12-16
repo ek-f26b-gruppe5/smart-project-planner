@@ -2,7 +2,7 @@ package dk.ek.smartprojectplanner.controller;
 
 import dk.ek.smartprojectplanner.exception.InvalidInputException;
 import dk.ek.smartprojectplanner.exception.InvalidLoginException;
-import dk.ek.smartprojectplanner.model.EmployeeForm;
+import dk.ek.smartprojectplanner.model.view.EmployeeForm;
 import dk.ek.smartprojectplanner.model.Role;
 import dk.ek.smartprojectplanner.model.User;
 import dk.ek.smartprojectplanner.service.UserService;

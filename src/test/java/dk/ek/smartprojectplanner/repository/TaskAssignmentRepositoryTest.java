@@ -1,8 +1,8 @@
 package dk.ek.smartprojectplanner.repository;
 
-import dk.ek.smartprojectplanner.model.EmployeeSummary;
+import dk.ek.smartprojectplanner.model.User;
 import dk.ek.smartprojectplanner.model.Role;
-import dk.ek.smartprojectplanner.model.SubProjectStatus;
+import dk.ek.smartprojectplanner.model.WorkStatus;
 import dk.ek.smartprojectplanner.model.Task;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -51,10 +51,10 @@ class TaskAssignmentRepositoryTest {
     @Test
     void findAssignees_taskWithAssignee_returnsEmployee() {
         // Act
-        Map<Integer, List<EmployeeSummary>> assignees = taskAssignmentRepository.findAssignees(List.of(SKETCH_TASK_ID));
+        Map<Integer, List<User>> assignees = taskAssignmentRepository.findAssignees(List.of(SKETCH_TASK_ID));
 
         // Assert
-        List<EmployeeSummary> forTask = assignees.get(SKETCH_TASK_ID);
+        List<User> forTask = assignees.get(SKETCH_TASK_ID);
         assertEquals(1, forTask.size());
         assertEquals(EMPLOYEE_ID, forTask.get(0).getId());
         assertEquals(EMPLOYEE_NAME, forTask.get(0).getName());
@@ -67,7 +67,7 @@ class TaskAssignmentRepositoryTest {
     @Test
     void findAssignees_taskWithoutAssignees_isMissingFromMap() {
         // Act
-        Map<Integer, List<EmployeeSummary>> assignees = taskAssignmentRepository.findAssignees(List.of(USER_TEST_TASK_ID));
+        Map<Integer, List<User>> assignees = taskAssignmentRepository.findAssignees(List.of(USER_TEST_TASK_ID));
 
         // Assert
         assertFalse(assignees.containsKey(USER_TEST_TASK_ID));
@@ -82,12 +82,12 @@ class TaskAssignmentRepositoryTest {
         taskAssignmentRepository.replaceAssignees(USER_TEST_TASK_ID, List.of(MANAGER_ID));
 
         // Act
-        Map<Integer, List<EmployeeSummary>> assignees =
+        Map<Integer, List<User>> assignees =
                 taskAssignmentRepository.findAssignees(List.of(SKETCH_TASK_ID, USER_TEST_TASK_ID));
 
         // Assert
-        assertEquals(List.of(EMPLOYEE_NAME), assignees.get(SKETCH_TASK_ID).stream().map(EmployeeSummary::getName).toList());
-        assertEquals(List.of(MANAGER_NAME), assignees.get(USER_TEST_TASK_ID).stream().map(EmployeeSummary::getName).toList());
+        assertEquals(List.of(EMPLOYEE_NAME), assignees.get(SKETCH_TASK_ID).stream().map(User::getName).toList());
+        assertEquals(List.of(MANAGER_NAME), assignees.get(USER_TEST_TASK_ID).stream().map(User::getName).toList());
     }
 
     /**
@@ -99,11 +99,11 @@ class TaskAssignmentRepositoryTest {
         taskAssignmentRepository.replaceAssignees(SKETCH_TASK_ID, List.of(EMPLOYEE_ID, MANAGER_ID));
 
         // Act
-        Map<Integer, List<EmployeeSummary>> assignees = taskAssignmentRepository.findAssignees(List.of(SKETCH_TASK_ID));
+        Map<Integer, List<User>> assignees = taskAssignmentRepository.findAssignees(List.of(SKETCH_TASK_ID));
 
         // Assert
         assertEquals(List.of(MANAGER_NAME, EMPLOYEE_NAME),
-                assignees.get(SKETCH_TASK_ID).stream().map(EmployeeSummary::getName).toList());
+                assignees.get(SKETCH_TASK_ID).stream().map(User::getName).toList());
     }
 
     /**
@@ -112,7 +112,7 @@ class TaskAssignmentRepositoryTest {
     @Test
     void findAssignees_noTaskIds_returnsEmptyMap() {
         // Act
-        Map<Integer, List<EmployeeSummary>> assignees = taskAssignmentRepository.findAssignees(List.of());
+        Map<Integer, List<User>> assignees = taskAssignmentRepository.findAssignees(List.of());
 
         // Assert
         assertTrue(assignees.isEmpty());
@@ -178,7 +178,7 @@ class TaskAssignmentRepositoryTest {
         jdbcTemplate.update("UPDATE app_user SET weekly_hours = 30 WHERE id = ?", EMPLOYEE_ID);
 
         // Act
-        List<EmployeeSummary> assignees = taskAssignmentRepository.findAssignees(List.of(SKETCH_TASK_ID)).get(SKETCH_TASK_ID);
+        List<User> assignees = taskAssignmentRepository.findAssignees(List.of(SKETCH_TASK_ID)).get(SKETCH_TASK_ID);
 
         // Assert
         assertEquals(30, assignees.get(0).getWeeklyHours());
@@ -206,7 +206,7 @@ class TaskAssignmentRepositoryTest {
         List<Task> madsTasks = tasks.get(EMPLOYEE_ID);
         assertEquals(List.of(SKETCH_TASK_ID), ids(madsTasks));
         assertEquals(SKETCH_TASK_NAME, madsTasks.get(0).getName());
-        assertEquals(SubProjectStatus.NOT_STARTED, madsTasks.get(0).getStatus());
+        assertEquals(WorkStatus.NOT_STARTED, madsTasks.get(0).getStatus());
     }
 
     /** Mads on task 1 and Lea on task 2, asked for together → each user gets only their own task. */
@@ -235,7 +235,7 @@ class TaskAssignmentRepositoryTest {
 
         // Assert
         assertEquals(2, madsTasks.size());
-        assertEquals(SubProjectStatus.DONE, madsTasks.get(1).getStatus());
+        assertEquals(WorkStatus.DONE, madsTasks.get(1).getStatus());
     }
 
     /** Task 2 gets an earlier deadline than task 1 → it comes first. */

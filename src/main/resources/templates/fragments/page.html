@@ -49,7 +49,7 @@
 
 
 <!-- A task's assignees (US13): initials in a circle, the full name on hover and for screen readers.
-     people: a list of EmployeeSummary, or null if nobody is assigned, which shows a dash.
+     people: a list of User, or null if nobody is assigned, which shows a dash.
      lacking: the ids of the assignees who lack the task's competence (US15), or null; they get a dashed
      circle with a warning sign, and the warning in the title and for screen readers -->
 <th:block th:fragment="assignees(people, lacking)">

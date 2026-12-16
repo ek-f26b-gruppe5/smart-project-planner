@@ -11,7 +11,7 @@ public class SubProject {
     private Integer id;
     private Integer projectId;
     private String name;
-    private SubProjectStatus status;
+    private WorkStatus status;
 
     @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)   // <input type="date"> sends 2027-03-01
     private LocalDate startDate;
@@ -23,7 +23,7 @@ public class SubProject {
         public SubProject() {}
 
     /** Normal contructor */
-    public SubProject(Integer id, Integer projectId, String name, SubProjectStatus status, LocalDate startDate, LocalDate deadline) {
+    public SubProject(Integer id, Integer projectId, String name, WorkStatus status, LocalDate startDate, LocalDate deadline) {
         this.id = id;
         this.projectId = projectId;
         this.name = name;
@@ -39,8 +39,8 @@ public class SubProject {
     public void setProjectId(Integer projectId) { this.projectId = projectId; }
     public String getName() { return name; }
     public void setName(String name) { this.name = name; }
-    public SubProjectStatus getStatus() { return status; }
-    public void setStatus(SubProjectStatus status) { this.status = status; }
+    public WorkStatus getStatus() { return status; }
+    public void setStatus(WorkStatus status) { this.status = status; }
     public LocalDate getDeadline() { return deadline; }
     public void setDeadline(LocalDate deadline) { this.deadline = deadline; }
     public LocalDate getStartDate() { return startDate; }

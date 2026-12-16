@@ -1,17 +1,17 @@
 package dk.ek.smartprojectplanner.controller;
 
 import dk.ek.smartprojectplanner.exception.ForbiddenException;
-import dk.ek.smartprojectplanner.model.DailyNeed;
-import dk.ek.smartprojectplanner.model.EmployeeSummary;
+import dk.ek.smartprojectplanner.model.view.DailyNeed;
+import dk.ek.smartprojectplanner.model.User;
 import dk.ek.smartprojectplanner.exception.InvalidInputException;
 import dk.ek.smartprojectplanner.exception.NotFoundException;
 import dk.ek.smartprojectplanner.model.Project;
 import dk.ek.smartprojectplanner.model.Role;
 import dk.ek.smartprojectplanner.model.SubProject;
-import dk.ek.smartprojectplanner.model.SubProjectOverview;
-import dk.ek.smartprojectplanner.model.SubProjectStatus;
+import dk.ek.smartprojectplanner.model.view.SubProjectOverview;
+import dk.ek.smartprojectplanner.model.WorkStatus;
 import dk.ek.smartprojectplanner.model.Task;
-import dk.ek.smartprojectplanner.model.TaskOverview;
+import dk.ek.smartprojectplanner.model.view.TaskOverview;
 import dk.ek.smartprojectplanner.service.ProjectService;
 import dk.ek.smartprojectplanner.service.TaskService;
 import dk.ek.smartprojectplanner.service.UserService;
@@ -22,10 +22,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
-
-import dk.ek.smartprojectplanner.exception.NotFoundException;
-import dk.ek.smartprojectplanner.model.SubProject;
-import dk.ek.smartprojectplanner.model.SubProjectStatus;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -151,11 +147,11 @@ class ProjectControllerTest {
         // and a task of 6 hours without subtasks. The whole project is 10 hours
         Project project = new Project(PROJECT_ID, MANAGER_ID, PROJECT_NAME, PROJECT_DESCRIPTION, START, DEADLINE);
         SubProject subProject = new SubProject(DESIGN_SUBPROJECT_ID, PROJECT_ID, DESIGN_SUBPROJECT_NAME,
-                SubProjectStatus.IN_PROGRESS, START, DEADLINE);
-        Task sketch = new Task(1, DESIGN_SUBPROJECT_ID, null, SKETCH_TASK_NAME, null, 16, START, SubProjectStatus.NOT_STARTED);
-        Task subtask1 = new Task(101, DESIGN_SUBPROJECT_ID, 1, "Skitse af kurven", null, 1, START, SubProjectStatus.NOT_STARTED);
-        Task subtask2 = new Task(102, DESIGN_SUBPROJECT_ID, 1, "Skitse af betaling", null, 3, START, SubProjectStatus.NOT_STARTED);
-        Task userTest = new Task(2, DESIGN_SUBPROJECT_ID, null, USER_TEST_TASK_NAME, null, 6, START, SubProjectStatus.NOT_STARTED);
+                WorkStatus.IN_PROGRESS, START, DEADLINE);
+        Task sketch = new Task(1, DESIGN_SUBPROJECT_ID, null, SKETCH_TASK_NAME, null, 16, START, WorkStatus.NOT_STARTED);
+        Task subtask1 = new Task(101, DESIGN_SUBPROJECT_ID, 1, "Skitse af kurven", null, 1, START, WorkStatus.NOT_STARTED);
+        Task subtask2 = new Task(102, DESIGN_SUBPROJECT_ID, 1, "Skitse af betaling", null, 3, START, WorkStatus.NOT_STARTED);
+        Task userTest = new Task(2, DESIGN_SUBPROJECT_ID, null, USER_TEST_TASK_NAME, null, 6, START, WorkStatus.NOT_STARTED);
 
         List<TaskOverview> tasks = new ArrayList<>();
         tasks.add(new TaskOverview(sketch, List.of(subtask1, subtask2), 4, 4));
@@ -185,12 +181,12 @@ class ProjectControllerTest {
     void detail_taskWithAssignee_showsAssignee() throws Exception {
         // Arrange: Mads is assigned to the sketch task; the user test task has nobody
         SubProject subProject = new SubProject(DESIGN_SUBPROJECT_ID, PROJECT_ID, DESIGN_SUBPROJECT_NAME,
-                SubProjectStatus.NOT_STARTED, START, DEADLINE);
-        Task sketch = new Task(1, DESIGN_SUBPROJECT_ID, null, SKETCH_TASK_NAME, null, 16, START, SubProjectStatus.NOT_STARTED);
-        Task userTest = new Task(2, DESIGN_SUBPROJECT_ID, null, USER_TEST_TASK_NAME, null, 6, START, SubProjectStatus.NOT_STARTED);
+                WorkStatus.NOT_STARTED, START, DEADLINE);
+        Task sketch = new Task(1, DESIGN_SUBPROJECT_ID, null, SKETCH_TASK_NAME, null, 16, START, WorkStatus.NOT_STARTED);
+        Task userTest = new Task(2, DESIGN_SUBPROJECT_ID, null, USER_TEST_TASK_NAME, null, 6, START, WorkStatus.NOT_STARTED);
         List<TaskOverview> tasks = List.of(new TaskOverview(sketch, List.of(), 16, 16), new TaskOverview(userTest, List.of(), 6, 6));
         List<SubProjectOverview> subProjects = List.of(new SubProjectOverview(subProject, tasks, 22, 22));
-        EmployeeSummary mads = new EmployeeSummary(EMPLOYEE_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, Role.EMPLOYEE);
+        User mads = new User(EMPLOYEE_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, Role.EMPLOYEE);
 
         when(projectService.getProject(PROJECT_ID))
                 .thenReturn(new Project(PROJECT_ID, MANAGER_ID, PROJECT_NAME, null, START, DEADLINE));
@@ -213,7 +209,7 @@ class ProjectControllerTest {
     void detail_subProjectWithoutTasks_showsEmptyTextAndZeroHours() throws Exception {
         // Arrange
         SubProject subProject = new SubProject(DESIGN_SUBPROJECT_ID, PROJECT_ID, DESIGN_SUBPROJECT_NAME,
-                SubProjectStatus.NOT_STARTED, START, DEADLINE);
+                WorkStatus.NOT_STARTED, START, DEADLINE);
         List<SubProjectOverview> subProjects = new ArrayList<>();
         subProjects.add(new SubProjectOverview(subProject, new ArrayList<>(), 0, 0));
         when(projectService.getProject(PROJECT_ID))
@@ -233,7 +229,7 @@ class ProjectControllerTest {
     void detail_manager_showsCreateTaskButton() throws Exception {
         // Arrange
         SubProject subProject = new SubProject(DESIGN_SUBPROJECT_ID, PROJECT_ID, DESIGN_SUBPROJECT_NAME,
-                SubProjectStatus.NOT_STARTED, START, DEADLINE);
+                WorkStatus.NOT_STARTED, START, DEADLINE);
         List<SubProjectOverview> subProjects = new ArrayList<>();
         subProjects.add(new SubProjectOverview(subProject, new ArrayList<>(), 0, 0));
         when(projectService.getProject(PROJECT_ID))
@@ -407,7 +403,7 @@ class ProjectControllerTest {
         Project project = new Project(PROJECT_ID, MANAGER_ID, PROJECT_NAME, PROJECT_DESCRIPTION, START, DEADLINE);
         List<SubProjectOverview> subProjects = new ArrayList<>();
         subProjects.add(new SubProjectOverview(new SubProject(10, PROJECT_ID, DESIGN_SUBPROJECT_NAME,
-                SubProjectStatus.IN_PROGRESS, START, START.plusDays(14)), new ArrayList<>(), 0, 0));
+                WorkStatus.IN_PROGRESS, START, START.plusDays(14)), new ArrayList<>(), 0, 0));
         when(projectService.getProject(PROJECT_ID)).thenReturn(project);
         when(taskService.getSubProjectOverviews(PROJECT_ID)).thenReturn(subProjects);
 
@@ -502,9 +498,9 @@ class ProjectControllerTest {
      */
     private List<SubProjectOverview> givenProjectWithTaskAndSubtask() {
         SubProject subProject = new SubProject(DESIGN_SUBPROJECT_ID, PROJECT_ID, DESIGN_SUBPROJECT_NAME,
-                SubProjectStatus.IN_PROGRESS, START, DEADLINE);
-        Task sketch = new Task(1, DESIGN_SUBPROJECT_ID, null, SKETCH_TASK_NAME, null, 16, DEADLINE, SubProjectStatus.NOT_STARTED);
-        Task subtask = new Task(101, DESIGN_SUBPROJECT_ID, 1, "Skitse af kurven", null, 6, START, SubProjectStatus.NOT_STARTED);
+                WorkStatus.IN_PROGRESS, START, DEADLINE);
+        Task sketch = new Task(1, DESIGN_SUBPROJECT_ID, null, SKETCH_TASK_NAME, null, 16, DEADLINE, WorkStatus.NOT_STARTED);
+        Task subtask = new Task(101, DESIGN_SUBPROJECT_ID, 1, "Skitse af kurven", null, 6, START, WorkStatus.NOT_STARTED);
         List<SubProjectOverview> subProjects =
                 List.of(new SubProjectOverview(subProject, List.of(new TaskOverview(sketch, List.of(subtask), 6, 6)), 6, 6));
         when(projectService.getProject(PROJECT_ID))
@@ -785,8 +781,8 @@ class ProjectControllerTest {
     void detail_doneTask_hidesAddSubtaskButton() throws Exception {
         // Arrange: one subproject with a finished task and no subtasks
         SubProject subProject = new SubProject(DESIGN_SUBPROJECT_ID, PROJECT_ID, DESIGN_SUBPROJECT_NAME,
-                SubProjectStatus.IN_PROGRESS, START, DEADLINE);
-        Task done = new Task(1, DESIGN_SUBPROJECT_ID, null, SKETCH_TASK_NAME, null, 16, DEADLINE, SubProjectStatus.DONE);
+                WorkStatus.IN_PROGRESS, START, DEADLINE);
+        Task done = new Task(1, DESIGN_SUBPROJECT_ID, null, SKETCH_TASK_NAME, null, 16, DEADLINE, WorkStatus.DONE);
         when(projectService.getProject(PROJECT_ID))
                 .thenReturn(new Project(PROJECT_ID, MANAGER_ID, PROJECT_NAME, PROJECT_DESCRIPTION, START, DEADLINE));
         when(taskService.getSubProjectOverviews(PROJECT_ID))
@@ -873,10 +869,10 @@ class ProjectControllerTest {
     // =====================================================================
 
     /**
-     * ?deleteProject=true → a dialog with the project's name and everything below it, and a delete button that works.
+     * ?deleteProject=true → a dialog with the project's name, the warning, and a delete button that works.
      */
     @Test
-    void detail_deleteProject_showsDialogWithWhatGoesWithIt() throws Exception {
+    void detail_deleteProject_showsDialogWithWarning() throws Exception {
         // Arrange: one subproject with task 1 and its subtask 101
         givenProjectWithTaskAndSubtask();
 
@@ -887,16 +883,16 @@ class ProjectControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(model().attributeExists(ProjectController.TO_DELETE))
                 .andExpect(content().string(containsString("Slet projekt " + PROJECT_NAME + "?")))
-                .andExpect(content().string(containsString("Projektet og dets 1 delprojekt, 1 opgave og 1 delopgave")))
+                .andExpect(content().string(containsString("Alt herunder slettes også.")))
                 .andExpect(content().string(containsString("action=\"/projects/" + PROJECT_ID + "/delete\"")))
                 .andExpect(content().string(containsString("<button class=\"btn btn--danger\" type=\"submit\">Slet projekt</button>")));
     }
 
     /**
-     * ?deleteSubProject=<id> → a dialog with the subproject's tasks, subtasks and hours.
+     * ?deleteSubProject=<id> → a dialog for the subproject that posts to its delete route.
      */
     @Test
-    void detail_deleteSubProject_showsDialogWithTasksAndHours() throws Exception {
+    void detail_deleteSubProject_showsDialog() throws Exception {
         // Arrange
         givenProjectWithTaskAndSubtask();
 
@@ -905,15 +901,15 @@ class ProjectControllerTest {
                         .sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER))
                 // Assert
                 .andExpect(status().isOk())
-                .andExpect(content().string(containsString("Delprojektet og dets 1 opgave og 1 delopgave (6 timer) slettes.")))
+                .andExpect(content().string(containsString("Slet delprojekt " + DESIGN_SUBPROJECT_NAME + "?")))
                 .andExpect(content().string(containsString("action=\"/subprojects/" + DESIGN_SUBPROJECT_ID + "/delete\"")));
     }
 
     /**
-     * ?deleteTask=<a task with a subtask> → a dialog saying the subtask goes too.
+     * ?deleteTask=<a task> → a dialog for the task that posts to its delete route.
      */
     @Test
-    void detail_deleteTask_showsDialogWithSubtasks() throws Exception {
+    void detail_deleteTask_showsDialog() throws Exception {
         // Arrange
         givenProjectWithTaskAndSubtask();
 
@@ -922,7 +918,7 @@ class ProjectControllerTest {
                         .sessionAttr("userId", MANAGER_ID).sessionAttr("userRole", Role.MANAGER))
                 // Assert
                 .andExpect(status().isOk())
-                .andExpect(content().string(containsString("Opgaven og dens 1 delopgave (6 timer) slettes.")))
+                .andExpect(content().string(containsString("Slet opgave " + SKETCH_TASK_NAME + "?")))
                 .andExpect(content().string(containsString("action=\"/tasks/1/delete\"")));
     }
 
@@ -940,7 +936,6 @@ class ProjectControllerTest {
                 // Assert
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Slet delopgave Skitse af kurven?")))
-                .andExpect(content().string(containsString("Delopgaven (6 timer) slettes.")))
                 .andExpect(content().string(containsString("href=\"/projects/" + PROJECT_ID + "?editTask=101\"")));
     }
 
@@ -1057,13 +1052,13 @@ class ProjectControllerTest {
      */
     private List<SubProjectOverview> givenTaskRequiringUxWithMadsAssigned() {
         SubProject subProject = new SubProject(DESIGN_SUBPROJECT_ID, PROJECT_ID, DESIGN_SUBPROJECT_NAME,
-                SubProjectStatus.IN_PROGRESS, START, DEADLINE);
-        Task sketch = new Task(1, DESIGN_SUBPROJECT_ID, null, SKETCH_TASK_NAME, null, 16, DEADLINE, SubProjectStatus.NOT_STARTED);
+                WorkStatus.IN_PROGRESS, START, DEADLINE);
+        Task sketch = new Task(1, DESIGN_SUBPROJECT_ID, null, SKETCH_TASK_NAME, null, 16, DEADLINE, WorkStatus.NOT_STARTED);
         sketch.setCompetenceId(UX_DESIGN.getId());
         List<SubProjectOverview> subProjects =
                 List.of(new SubProjectOverview(subProject, List.of(new TaskOverview(sketch, List.of(), 16, 16)), 16, 16));
-        Map<Integer, List<EmployeeSummary>> assignees =
-                Map.of(1, List.of(new EmployeeSummary(EMPLOYEE_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, Role.EMPLOYEE)));
+        Map<Integer, List<User>> assignees =
+                Map.of(1, List.of(new User(EMPLOYEE_ID, EMPLOYEE_NAME, EMPLOYEE_EMAIL, Role.EMPLOYEE)));
 
         when(projectService.getProject(PROJECT_ID))
                 .thenReturn(new Project(PROJECT_ID, MANAGER_ID, PROJECT_NAME, PROJECT_DESCRIPTION, START, DEADLINE));

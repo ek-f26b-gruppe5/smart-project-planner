@@ -1,7 +1,7 @@
 package dk.ek.smartprojectplanner.controller;
 
 import dk.ek.smartprojectplanner.exception.InvalidInputException;
-import dk.ek.smartprojectplanner.model.EmployeeSummary;
+import dk.ek.smartprojectplanner.model.User;
 import dk.ek.smartprojectplanner.model.Role;
 import dk.ek.smartprojectplanner.model.Task;
 import dk.ek.smartprojectplanner.service.TaskService;
@@ -222,7 +222,7 @@ public class TaskController {
                                  Model model) {
         taskService.requireCanCreate(userRole);
         List<Integer> assignedIds = new ArrayList<>();
-        for (EmployeeSummary assignee : taskService.getAssignees(taskId)) {
+        for (User assignee : taskService.getAssignees(taskId)) {
             assignedIds.add(assignee.getId());
         }
         addAssignFormData(taskId, userRole, assignedIds, model);
@@ -265,7 +265,7 @@ public class TaskController {
      */
     private void addAssignFormData(int taskId, Role userRole, List<Integer> assignedIds, Model model) {
         Task task = taskService.getTask(taskId);
-        List<EmployeeSummary> employees = taskService.getAssignableEmployees(userRole);
+        List<User> employees = taskService.getAssignableEmployees(userRole);
         model.addAttribute(TASK, task);
         model.addAttribute(PROJECT_ID, taskService.getProjectIdForTask(taskId));
         model.addAttribute(EMPLOYEES, employees);

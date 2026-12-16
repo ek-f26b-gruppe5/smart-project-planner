@@ -6,7 +6,7 @@ import dk.ek.smartprojectplanner.exception.NotFoundException;
 import dk.ek.smartprojectplanner.model.Project;
 import dk.ek.smartprojectplanner.model.Role;
 import dk.ek.smartprojectplanner.model.SubProject;
-import dk.ek.smartprojectplanner.model.SubProjectStatus;
+import dk.ek.smartprojectplanner.model.WorkStatus;
 import dk.ek.smartprojectplanner.service.ProjectService;
 import dk.ek.smartprojectplanner.service.SubProjectService;
 import dk.ek.smartprojectplanner.service.UserService;
@@ -78,8 +78,8 @@ class SubProjectControllerTest {
                 .andExpect(view().name(SubProjectController.FORM_VIEW))
                 .andExpect(model().attribute(SubProjectController.PROJECT, project))
                 .andExpect(model().attribute(SubProjectController.SUB_PROJECT,
-                        hasProperty("status", is(SubProjectStatus.NOT_STARTED))))
-                .andExpect(model().attribute(SubProjectController.STATUSES, SubProjectStatus.values()))
+                        hasProperty("status", is(WorkStatus.NOT_STARTED))))
+                .andExpect(model().attribute(SubProjectController.STATUSES, WorkStatus.values()))
                 // the rendered form must post to the controller's path (the US5 lesson)
                 .andExpect(content().string(containsString("action=\"/projects/" + PROJECT_ID + "/subprojects\"")));
     }
@@ -156,7 +156,7 @@ class SubProjectControllerTest {
         assertEquals(NEW_SUBPROJECT_NAME, saved.getValue().getName());
         assertEquals(LocalDate.of(2027, 5, 1), saved.getValue().getStartDate());
         assertEquals(DEADLINE, saved.getValue().getDeadline());
-        assertEquals(SubProjectStatus.IN_PROGRESS, saved.getValue().getStatus());
+        assertEquals(WorkStatus.IN_PROGRESS, saved.getValue().getStatus());
     }
 
     /**
@@ -274,7 +274,7 @@ class SubProjectControllerTest {
     /** The design subproject exists in the webshop project. */
     private void givenSubProjectExists() {
         when(subProjectService.getSubProject(DESIGN_SUBPROJECT_ID)).thenReturn(new SubProject(DESIGN_SUBPROJECT_ID,
-                PROJECT_ID, DESIGN_SUBPROJECT_NAME, SubProjectStatus.NOT_STARTED, START, DEADLINE));
+                PROJECT_ID, DESIGN_SUBPROJECT_NAME, WorkStatus.NOT_STARTED, START, DEADLINE));
     }
 
     /**
@@ -298,7 +298,7 @@ class SubProjectControllerTest {
         ArgumentCaptor<SubProject> form = ArgumentCaptor.forClass(SubProject.class);
         verify(subProjectService).update(eq(Role.MANAGER), eq(DESIGN_SUBPROJECT_ID), form.capture());
         assertEquals("Nyt navn", form.getValue().getName());
-        assertEquals(SubProjectStatus.DONE, form.getValue().getStatus());
+        assertEquals(WorkStatus.DONE, form.getValue().getStatus());
     }
 
     /**

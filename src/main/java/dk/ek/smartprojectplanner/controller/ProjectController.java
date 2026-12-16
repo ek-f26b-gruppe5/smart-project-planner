@@ -2,14 +2,14 @@ package dk.ek.smartprojectplanner.controller;
 
 import dk.ek.smartprojectplanner.exception.InvalidInputException;
 import dk.ek.smartprojectplanner.exception.NotFoundException;
-import dk.ek.smartprojectplanner.model.DeletePreview;
-import dk.ek.smartprojectplanner.model.EmployeeSummary;
+import dk.ek.smartprojectplanner.model.view.DeletePreview;
+import dk.ek.smartprojectplanner.model.User;
 import dk.ek.smartprojectplanner.model.Project;
 import dk.ek.smartprojectplanner.model.Role;
-import dk.ek.smartprojectplanner.model.SubProjectOverview;
-import dk.ek.smartprojectplanner.model.SubProjectStatus;
+import dk.ek.smartprojectplanner.model.view.SubProjectOverview;
+import dk.ek.smartprojectplanner.model.WorkStatus;
 import dk.ek.smartprojectplanner.model.Task;
-import dk.ek.smartprojectplanner.model.TaskOverview;
+import dk.ek.smartprojectplanner.model.view.TaskOverview;
 import dk.ek.smartprojectplanner.service.ProjectService;
 import dk.ek.smartprojectplanner.service.TaskService;
 import dk.ek.smartprojectplanner.service.UserService;
@@ -70,7 +70,7 @@ public class ProjectController {
     static final String EDIT_TASK_OPEN_SUBTASKS = "editTaskOpenSubtasks"; // subtasks not "Færdig" yet; 0 for a subtask
     static final String STATUSES = "statuses";
 
-    // US8 delete dialog: what disappears if the manager confirms
+    // US8 delete dialog: the item the manager is about to delete
     static final String TO_DELETE = "toDelete";
     static final String ERROR = "error";
     static final String FLASH = "flash";
@@ -150,7 +150,7 @@ public class ProjectController {
         List<SubProjectOverview> subProjects = taskService.getSubProjectOverviews(id);
         model.addAttribute(SUB_PROJECTS, subProjects);
         model.addAttribute(TOTAL_HOURS, taskService.getTotalHours(subProjects));
-        Map<Integer, List<EmployeeSummary>> assignees = taskService.getAssigneesByTaskId(subProjects);
+        Map<Integer, List<User>> assignees = taskService.getAssigneesByTaskId(subProjects);
         model.addAttribute(ASSIGNEES, assignees);
         model.addAttribute(PROJECT_DAILY_NEED, taskService.getProjectDailyNeed(project, subProjects));
         model.addAttribute(SUB_PROJECT_DAILY_NEEDS, taskService.getSubProjectDailyNeeds(subProjects));
@@ -166,7 +166,7 @@ public class ProjectController {
      * Only for managers: the warning is for the project manager, and only managers may see the list.
      * Employees see the page as before.
      */
-    private void addCompetences(List<SubProjectOverview> subProjects, Map<Integer, List<EmployeeSummary>> assignees,
+    private void addCompetences(List<SubProjectOverview> subProjects, Map<Integer, List<User>> assignees,
                                 Role userRole, Model model) {
         if (userRole != Role.MANAGER) {
             return;
@@ -176,10 +176,9 @@ public class ProjectController {
     }
 
     /**
-     * US8: puts what the delete dialog shows in the model: the item and everything that goes with it.
+     * US8: puts what the delete dialog shows in the model: the item's kind and name, and where the form posts.
      * Nothing is deleted here. Only managers may open the dialog; the project wins over a subproject, and a
-     * subproject over a task. The item is looked up in the overviews already loaded, so it must belong to this project,
-     * and the counts need no extra queries.
+     * subproject over a task. The item is looked up in the overviews already loaded, so it must belong to this project.
      *
      * @throws dk.ek.smartprojectplanner.exception.ForbiddenException if a dialog is asked for and the role isn't MANAGER
      * @throws NotFoundException if the subproject or task isn't on this project
@@ -194,23 +193,15 @@ public class ProjectController {
         String projectPage = "/projects/" + project.getId();
 
         if (wantsProject) {
-            int tasks = 0;
-            int subtasks = 0;
-            for (SubProjectOverview subProject : subProjects) {
-                tasks += subProject.getTasks().size();
-                subtasks += countSubtasks(subProject);
-            }
             model.addAttribute(TO_DELETE, new DeletePreview("projekt", project.getName(), projectPage + "/delete",
-                    projectPage + "?editProject=true", subProjects.size(), tasks, subtasks,
-                    taskService.getTotalHours(subProjects)));
+                    projectPage + "?editProject=true"));
             return;
         }
         if (deleteSubProject != null) {
             for (SubProjectOverview subProject : subProjects) {
                 if (deleteSubProject.equals(subProject.getSubProject().getId())) {
                     model.addAttribute(TO_DELETE, new DeletePreview("delprojekt", subProject.getSubProject().getName(),
-                            "/subprojects/" + deleteSubProject + "/delete", projectPage + "?editSubProject=" + deleteSubProject,
-                            0, subProject.getTasks().size(), countSubtasks(subProject), subProject.getHours()));
+                            "/subprojects/" + deleteSubProject + "/delete", projectPage + "?editSubProject=" + deleteSubProject));
                     return;
                 }
             }
@@ -221,29 +212,19 @@ public class ProjectController {
             for (TaskOverview task : subProject.getTasks()) {
                 if (deleteTask.equals(task.getTask().getId())) {
                     model.addAttribute(TO_DELETE, new DeletePreview("opgave", task.getTask().getName(),
-                            "/tasks/" + deleteTask + "/delete", cancelUrl,
-                            0, 0, task.getSubtasks().size(), task.getHours()));
+                            "/tasks/" + deleteTask + "/delete", cancelUrl));
                     return;
                 }
                 for (Task subtask : task.getSubtasks()) {
                     if (deleteTask.equals(subtask.getId())) {
                         model.addAttribute(TO_DELETE, new DeletePreview("delopgave", subtask.getName(),
-                                "/tasks/" + deleteTask + "/delete", cancelUrl, 0, 0, 0, subtask.getHours()));
+                                "/tasks/" + deleteTask + "/delete", cancelUrl));
                         return;
                     }
                 }
             }
         }
         throw new NotFoundException(TASK_NOT_ON_PROJECT);
-    }
-
-    /** Counts the subtasks under all of a subproject's tasks. */
-    private int countSubtasks(SubProjectOverview subProject) {
-        int subtasks = 0;
-        for (TaskOverview task : subProject.getTasks()) {
-            subtasks += task.getSubtasks().size();
-        }
-        return subtasks;
     }
 
     /**
@@ -261,7 +242,7 @@ public class ProjectController {
             return;   // no panel asked for
         }
         taskService.requireCanCreate(userRole);
-        model.addAttribute(STATUSES, SubProjectStatus.values());
+        model.addAttribute(STATUSES, WorkStatus.values());
 
         if (wantsProject) {
             model.addAttribute(EDIT_PROJECT, project);

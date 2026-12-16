@@ -3,16 +3,16 @@ package dk.ek.smartprojectplanner.service;
 import dk.ek.smartprojectplanner.exception.InvalidInputException;
 import dk.ek.smartprojectplanner.exception.NotFoundException;
 import dk.ek.smartprojectplanner.model.Competence;
-import dk.ek.smartprojectplanner.model.DailyNeed;
-import dk.ek.smartprojectplanner.model.EmployeeSummary;
+import dk.ek.smartprojectplanner.model.view.DailyNeed;
+import dk.ek.smartprojectplanner.model.User;
 import dk.ek.smartprojectplanner.model.Project;
-import dk.ek.smartprojectplanner.model.ProjectSummary;
+import dk.ek.smartprojectplanner.model.view.ProjectSummary;
 import dk.ek.smartprojectplanner.model.Role;
 import dk.ek.smartprojectplanner.model.SubProject;
-import dk.ek.smartprojectplanner.model.SubProjectOverview;
-import dk.ek.smartprojectplanner.model.SubProjectStatus;
+import dk.ek.smartprojectplanner.model.view.SubProjectOverview;
+import dk.ek.smartprojectplanner.model.WorkStatus;
 import dk.ek.smartprojectplanner.model.Task;
-import dk.ek.smartprojectplanner.model.TaskOverview;
+import dk.ek.smartprojectplanner.model.view.TaskOverview;
 import dk.ek.smartprojectplanner.repository.SubProjectRepository;
 import dk.ek.smartprojectplanner.repository.TaskAssignmentRepository;
 import dk.ek.smartprojectplanner.repository.TaskRepository;
@@ -129,7 +129,7 @@ public class TaskService {
 
         // 3. save; the subproject id comes from the URL and the parent is always null (subtasks have their own method)
         Task task = new Task(null, subProjectId, null, cleaned.getName(), cleaned.getDescription(),
-                cleaned.getHours(), cleaned.getDeadline(), SubProjectStatus.NOT_STARTED);
+                cleaned.getHours(), cleaned.getDeadline(), WorkStatus.NOT_STARTED);
         task.setCompetenceId(cleaned.getCompetenceId());   // US15, already checked against the list
         return taskRepository.save(task);
     }
@@ -180,8 +180,8 @@ public class TaskService {
                 throw new InvalidInputException(DEADLINE_AFTER_PARENT_TASK);
             }
             // 7a. a finished subtask can't be reopened while its task is "Færdig" (decision log: Færdig bottom-up)
-            if (existing.getStatus() == SubProjectStatus.DONE && cleaned.getStatus() != SubProjectStatus.DONE
-                    && parent.getStatus() == SubProjectStatus.DONE) {
+            if (existing.getStatus() == WorkStatus.DONE && cleaned.getStatus() != WorkStatus.DONE
+                    && parent.getStatus() == WorkStatus.DONE) {
                 throw new InvalidInputException(PARENT_DONE_REOPEN_SUBTASK);
             }
         } else {
@@ -191,7 +191,7 @@ public class TaskService {
                 }
             }
             // 7b. a task can only become "Færdig" when all its subtasks are
-            if (existing.getStatus() != SubProjectStatus.DONE && cleaned.getStatus() == SubProjectStatus.DONE
+            if (existing.getStatus() != WorkStatus.DONE && cleaned.getStatus() == WorkStatus.DONE
                     && countOpenSubtasks(subtasks) > 0) {
                 throw new InvalidInputException(SUBTASKS_NOT_DONE);
             }
@@ -337,11 +337,11 @@ public class TaskService {
      */
     public int getRemainingHours(Task task, List<Task> subtasks) {
         if (subtasks.isEmpty()) {
-            return task.getStatus() == SubProjectStatus.DONE ? 0 : task.getHours();
+            return task.getStatus() == WorkStatus.DONE ? 0 : task.getHours();
         }
         int remaining = 0;
         for (Task subtask : subtasks) {
-            if (subtask.getStatus() != SubProjectStatus.DONE) {
+            if (subtask.getStatus() != WorkStatus.DONE) {
                 remaining = remaining + subtask.getHours();
             }
         }
@@ -396,7 +396,7 @@ public class TaskService {
     public int countOpenSubtasks(List<Task> subtasks) {
         int open = 0;
         for (Task subtask : subtasks) {
-            if (subtask.getStatus() != SubProjectStatus.DONE) {
+            if (subtask.getStatus() != WorkStatus.DONE) {
                 open++;
             }
         }
@@ -497,9 +497,9 @@ public class TaskService {
      * @return the employees with their competences (US15), sorted by name
      * @throws dk.ek.smartprojectplanner.exception.ForbiddenException if the role isn't MANAGER
      */
-    public List<EmployeeSummary> getAssignableEmployees(Role role) {
+    public List<User> getAssignableEmployees(Role role) {
         requireCanCreate(role);
-        List<EmployeeSummary> employees = userService.getAssignableEmployees();
+        List<User> employees = userService.getAssignableEmployees();
         userService.addCompetences(employees);   // US15: so the Tildel page can warn, in one query
         return employees;
     }
@@ -510,7 +510,7 @@ public class TaskService {
      * @param taskId the task's id
      * @return the assignees, sorted by name; an empty list if nobody is assigned
      */
-    public List<EmployeeSummary> getAssignees(int taskId) {
+    public List<User> getAssignees(int taskId) {
         return taskAssignmentRepository.findAssignees(List.of(taskId)).getOrDefault(taskId, List.of());
     }
 
@@ -520,16 +520,16 @@ public class TaskService {
      * @param subProjects the project's subprojects, from {@link #getSubProjectOverviews(int)}
      * @return each task's assignees by task id, with their competences (US15); a task with no assignees is not in the map
      */
-    public Map<Integer, List<EmployeeSummary>> getAssigneesByTaskId(List<SubProjectOverview> subProjects) {
+    public Map<Integer, List<User>> getAssigneesByTaskId(List<SubProjectOverview> subProjects) {
         List<Integer> taskIds = new ArrayList<>();
         for (Task task : allTasks(subProjects)) {
             taskIds.add(task.getId());
         }
-        Map<Integer, List<EmployeeSummary>> assignees = taskAssignmentRepository.findAssignees(taskIds);
+        Map<Integer, List<User>> assignees = taskAssignmentRepository.findAssignees(taskIds);
 
         // US15: the assignees' competences, for the warnings; one query for the whole page
-        List<EmployeeSummary> everyone = new ArrayList<>();
-        for (List<EmployeeSummary> taskAssignees : assignees.values()) {
+        List<User> everyone = new ArrayList<>();
+        for (List<User> taskAssignees : assignees.values()) {
             everyone.addAll(taskAssignees);
         }
         userService.addCompetences(everyone);
@@ -568,7 +568,7 @@ public class TaskService {
 
         // 3. every id must be an employee from the list the form shows (not a manager, not an unknown id)
         Set<Integer> employeeIds = new HashSet<>();
-        for (EmployeeSummary employee : userService.getAssignableEmployees()) {
+        for (User employee : userService.getAssignableEmployees()) {
             employeeIds.add(employee.getId());
         }
         if (!employeeIds.containsAll(cleanedIds)) {
@@ -603,7 +603,7 @@ public class TaskService {
         requireCanHaveSubtasks(parent);
 
         // 2b. no new subtask under a task that is "Færdig": it would be done with unfinished work under it
-        if (parent.getStatus() == SubProjectStatus.DONE) {
+        if (parent.getStatus() == WorkStatus.DONE) {
             throw new InvalidInputException(PARENT_DONE_NEW_SUBTASK);
         }
 
@@ -616,7 +616,7 @@ public class TaskService {
 
         // 4. save; subproject and parent come from the parent task, never from the form
         Task subtask = new Task(null, parent.getSubProjectId(), parent.getId(), cleaned.getName(),
-                cleaned.getDescription(), cleaned.getHours(), cleaned.getDeadline(), SubProjectStatus.NOT_STARTED);
+                cleaned.getDescription(), cleaned.getHours(), cleaned.getDeadline(), WorkStatus.NOT_STARTED);
         subtask.setCompetenceId(cleaned.getCompetenceId());   // US15, already checked against the list
         return taskRepository.save(subtask);
     }
@@ -631,7 +631,7 @@ public class TaskService {
      * @param employee the employee, with competences from {@link UserService#addCompetences(List)}
      * @return true if the task requires a competence the employee doesn't have
      */
-    public boolean lacksCompetence(Task task, EmployeeSummary employee) {
+    public boolean lacksCompetence(Task task, User employee) {
         Integer required = task.getCompetenceId();
         if (required == null) {
             return false;
@@ -651,9 +651,9 @@ public class TaskService {
      * @param employees the employees, with their competences
      * @return their ids; empty if the task requires none or everyone has it
      */
-    public Set<Integer> findLackingCompetence(Task task, List<EmployeeSummary> employees) {
+    public Set<Integer> findLackingCompetence(Task task, List<User> employees) {
         Set<Integer> lacking = new HashSet<>();
-        for (EmployeeSummary employee : employees) {
+        for (User employee : employees) {
             if (lacksCompetence(task, employee)) {
                 lacking.add(employee.getId());
             }
@@ -669,7 +669,7 @@ public class TaskService {
      * @return the ids of the assignees lacking it, by task id; a task where nobody lacks it is not in the map
      */
     public Map<Integer, Set<Integer>> findLackingCompetenceByTaskId(List<SubProjectOverview> subProjects,
-                                                                    Map<Integer, List<EmployeeSummary>> assigneesByTaskId) {
+                                                                    Map<Integer, List<User>> assigneesByTaskId) {
         Map<Integer, Set<Integer>> lackingByTaskId = new HashMap<>();
         for (Task task : allTasks(subProjects)) {
             Set<Integer> lacking = findLackingCompetence(task, assigneesByTaskId.getOrDefault(task.getId(), List.of()));

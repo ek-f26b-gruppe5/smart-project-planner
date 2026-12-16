@@ -1,15 +1,14 @@
-package dk.ek.smartprojectplanner.model;
+package dk.ek.smartprojectplanner.model.view;
 
-import java.util.Locale;
+import dk.ek.smartprojectplanner.model.User;
 
 /**
  * One employee's workload in a period (US16): the hours of their open work that fall in it,
  * and the capacity they have in it. Over capacity means more hours than capacity.
  */
 public class EmployeeLoad {
-    private static final Locale DANISH = Locale.forLanguageTag("da-DK");
 
-    private final EmployeeSummary employee;
+    private final User employee;
     private final double hours;
     private final double capacity;
 
@@ -18,13 +17,13 @@ public class EmployeeLoad {
      * @param hours    the hours in the period, shared tasks split between their assignees
      * @param capacity the hours the employee can work in the period
      */
-    public EmployeeLoad(EmployeeSummary employee, double hours, double capacity) {
+    public EmployeeLoad(User employee, double hours, double capacity) {
         this.employee = employee;
         this.hours = hours;
         this.capacity = capacity;
     }
 
-    public EmployeeSummary getEmployee() {
+    public User getEmployee() {
         return employee;
     }
 
@@ -43,7 +42,7 @@ public class EmployeeLoad {
 
     /** The free hours as the dashboard shows them, e.g. "32,6 t fri". */
     public String getFreeLabel() {
-        return String.format(DANISH, "%.1f t fri", getFreeHours());
+        return HourFormat.hours(getFreeHours()) + " t fri";
     }
 
     /** More hours than capacity: the row is marked on the page. */
@@ -70,6 +69,6 @@ public class EmployeeLoad {
      * @return e.g. "12,5 / 22,2 t"
      */
     public String getLabel() {
-        return String.format(DANISH, "%.1f / %.1f t", hours, capacity);
+        return HourFormat.hours(hours) + " / " + HourFormat.hours(capacity) + " t";
     }
 }

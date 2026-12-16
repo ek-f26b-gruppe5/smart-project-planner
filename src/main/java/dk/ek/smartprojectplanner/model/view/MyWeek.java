@@ -1,4 +1,4 @@
-package dk.ek.smartprojectplanner.model;
+package dk.ek.smartprojectplanner.model.view;
 
 import java.time.LocalDate;
 import java.util.List;

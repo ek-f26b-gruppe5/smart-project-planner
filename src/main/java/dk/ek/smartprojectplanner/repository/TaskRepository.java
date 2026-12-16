@@ -1,7 +1,7 @@
 package dk.ek.smartprojectplanner.repository;
 
 import dk.ek.smartprojectplanner.model.OpenTask;
-import dk.ek.smartprojectplanner.model.SubProjectStatus;
+import dk.ek.smartprojectplanner.model.WorkStatus;
 import dk.ek.smartprojectplanner.model.Task;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
@@ -71,7 +71,7 @@ public class TaskRepository {
                 rs.getString("description"),
                 rs.getInt("hours"),
                 rs.getObject("deadline", LocalDate.class),
-                SubProjectStatus.valueOf(rs.getString("status")));
+                WorkStatus.valueOf(rs.getString("status")));
         task.setCompetenceId(rs.getObject("competence_id", Integer.class));   // NULL = requires none (US15)
         return task;
     };

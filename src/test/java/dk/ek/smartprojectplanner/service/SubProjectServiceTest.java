@@ -6,7 +6,7 @@ import dk.ek.smartprojectplanner.exception.NotFoundException;
 import dk.ek.smartprojectplanner.model.Project;
 import dk.ek.smartprojectplanner.model.Role;
 import dk.ek.smartprojectplanner.model.SubProject;
-import dk.ek.smartprojectplanner.model.SubProjectStatus;
+import dk.ek.smartprojectplanner.model.WorkStatus;
 import dk.ek.smartprojectplanner.model.Task;
 import dk.ek.smartprojectplanner.repository.ProjectRepository;
 import dk.ek.smartprojectplanner.repository.SubProjectRepository;
@@ -95,7 +95,7 @@ class SubProjectServiceTest {
         // Arrange
         givenProjectExists();
         when(subProjectRepository.save(any())).thenReturn(1);
-        SubProject subProject = new SubProject(null, PROJECT_ID, "  " + NEW_SUBPROJECT_NAME + " ", SubProjectStatus.IN_PROGRESS,
+        SubProject subProject = new SubProject(null, PROJECT_ID, "  " + NEW_SUBPROJECT_NAME + " ", WorkStatus.IN_PROGRESS,
                 START, DEADLINE);
 
         // Act
@@ -107,7 +107,7 @@ class SubProjectServiceTest {
         verify(subProjectRepository).save(saved.capture());
         assertEquals(PROJECT_ID, saved.getValue().getProjectId());
         assertEquals(NEW_SUBPROJECT_NAME, saved.getValue().getName());
-        assertEquals(SubProjectStatus.IN_PROGRESS, saved.getValue().getStatus());
+        assertEquals(WorkStatus.IN_PROGRESS, saved.getValue().getStatus());
     }
 
     /**
@@ -129,7 +129,7 @@ class SubProjectServiceTest {
         // Assert
         ArgumentCaptor<SubProject> saved = ArgumentCaptor.forClass(SubProject.class);
         verify(subProjectRepository).save(saved.capture());
-        assertEquals(SubProjectStatus.NOT_STARTED, saved.getValue().getStatus());
+        assertEquals(WorkStatus.NOT_STARTED, saved.getValue().getStatus());
     }
 
     /**
@@ -274,19 +274,19 @@ class SubProjectServiceTest {
     /** The design subproject exists in the webshop project, and its status is IN_PROGRESS. */
     private void givenSubProjectExists() {
         SubProject existing = new SubProject(DESIGN_SUBPROJECT_ID, PROJECT_ID, DESIGN_SUBPROJECT_NAME,
-                SubProjectStatus.IN_PROGRESS, START, DEADLINE);
+                WorkStatus.IN_PROGRESS, START, DEADLINE);
         when(subProjectRepository.findById(DESIGN_SUBPROJECT_ID)).thenReturn(Optional.of(existing));
     }
 
     /** The design subproject has one task with the given deadline. */
     private void givenTaskWithDeadline(LocalDate deadline) {
         Task task = new Task(1, DESIGN_SUBPROJECT_ID, null, SKETCH_TASK_NAME, null, 16, deadline,
-                SubProjectStatus.NOT_STARTED);
+                WorkStatus.NOT_STARTED);
         when(taskRepository.findBySubProjectId(DESIGN_SUBPROJECT_ID)).thenReturn(List.of(task));
     }
 
     /** Builds a subproject the way the form would send it. */
-    private static SubProject form(String name, SubProjectStatus status, LocalDate start, LocalDate deadline) {
+    private static SubProject form(String name, WorkStatus status, LocalDate start, LocalDate deadline) {
         return new SubProject(null, null, name, status, start, deadline);
     }
 
@@ -297,7 +297,7 @@ class SubProjectServiceTest {
     void update_unknownId_throwsNotFoundAndUpdatesNothing() {
         // Arrange
         when(subProjectRepository.findById(9999)).thenReturn(Optional.empty());
-        SubProject form = form(NEW_SUBPROJECT_NAME, SubProjectStatus.DONE, START, DEADLINE);
+        SubProject form = form(NEW_SUBPROJECT_NAME, WorkStatus.DONE, START, DEADLINE);
 
         // Act + Assert
         assertThrows(NotFoundException.class, () -> subProjectService.update(Role.MANAGER, 9999, form));
@@ -312,7 +312,7 @@ class SubProjectServiceTest {
         // Arrange
         givenProjectExists();
         givenSubProjectExists();
-        SubProject form = form("  Nyt navn ", SubProjectStatus.DONE, START.plusDays(1), DEADLINE.minusDays(1));
+        SubProject form = form("  Nyt navn ", WorkStatus.DONE, START.plusDays(1), DEADLINE.minusDays(1));
         form.setId(9999);
         form.setProjectId(9999);
 
@@ -326,7 +326,7 @@ class SubProjectServiceTest {
         assertEquals(DESIGN_SUBPROJECT_ID, updated.getId());
         assertEquals(PROJECT_ID, updated.getProjectId());
         assertEquals("Nyt navn", updated.getName());
-        assertEquals(SubProjectStatus.DONE, updated.getStatus());
+        assertEquals(WorkStatus.DONE, updated.getStatus());
         assertEquals(START.plusDays(1), updated.getStartDate());
         assertEquals(DEADLINE.minusDays(1), updated.getDeadline());
     }
@@ -346,7 +346,7 @@ class SubProjectServiceTest {
         // Assert
         ArgumentCaptor<SubProject> updated = ArgumentCaptor.forClass(SubProject.class);
         verify(subProjectRepository).update(updated.capture());
-        assertEquals(SubProjectStatus.IN_PROGRESS, updated.getValue().getStatus());
+        assertEquals(WorkStatus.IN_PROGRESS, updated.getValue().getStatus());
     }
 
     /**
@@ -356,7 +356,7 @@ class SubProjectServiceTest {
     void update_deadlineOneDayBeforeStart_throwsAndUpdatesNothing() {
         // Arrange
         givenSubProjectExists();
-        SubProject form = form(NEW_SUBPROJECT_NAME, SubProjectStatus.DONE, START, START.minusDays(1));
+        SubProject form = form(NEW_SUBPROJECT_NAME, WorkStatus.DONE, START, START.minusDays(1));
 
         // Act + Assert
         InvalidInputException e = assertThrows(InvalidInputException.class,
@@ -373,7 +373,7 @@ class SubProjectServiceTest {
         // Arrange
         givenProjectExists();
         givenSubProjectExists();
-        SubProject form = form(NEW_SUBPROJECT_NAME, SubProjectStatus.DONE, START, DEADLINE.plusDays(1));
+        SubProject form = form(NEW_SUBPROJECT_NAME, WorkStatus.DONE, START, DEADLINE.plusDays(1));
 
         // Act + Assert
         InvalidInputException e = assertThrows(InvalidInputException.class,
@@ -391,7 +391,7 @@ class SubProjectServiceTest {
         givenProjectExists();
         givenSubProjectExists();
         givenTaskWithDeadline(START);
-        SubProject form = form(NEW_SUBPROJECT_NAME, SubProjectStatus.DONE, START.plusDays(1), DEADLINE);
+        SubProject form = form(NEW_SUBPROJECT_NAME, WorkStatus.DONE, START.plusDays(1), DEADLINE);
 
         // Act + Assert
         InvalidInputException e = assertThrows(InvalidInputException.class,
@@ -409,7 +409,7 @@ class SubProjectServiceTest {
         givenProjectExists();
         givenSubProjectExists();
         givenTaskWithDeadline(DEADLINE);
-        SubProject form = form(NEW_SUBPROJECT_NAME, SubProjectStatus.DONE, START, DEADLINE.minusDays(1));
+        SubProject form = form(NEW_SUBPROJECT_NAME, WorkStatus.DONE, START, DEADLINE.minusDays(1));
 
         // Act + Assert
         InvalidInputException e = assertThrows(InvalidInputException.class,
@@ -430,7 +430,7 @@ class SubProjectServiceTest {
 
         // Act
         subProjectService.update(Role.MANAGER, DESIGN_SUBPROJECT_ID,
-                form(NEW_SUBPROJECT_NAME, SubProjectStatus.DONE, START, DEADLINE.minusDays(1)));
+                form(NEW_SUBPROJECT_NAME, WorkStatus.DONE, START, DEADLINE.minusDays(1)));
 
         // Assert
         verify(subProjectRepository).update(any());
@@ -460,7 +460,7 @@ class SubProjectServiceTest {
     void update_editorIsEmployee_throwsForbiddenAndUpdatesNothing() {
         // Arrange
         doThrow(new ForbiddenException(UserService.ACCESS_DENIED)).when(userService).requireManager(Role.EMPLOYEE);
-        SubProject form = form(NEW_SUBPROJECT_NAME, SubProjectStatus.DONE, START, DEADLINE);
+        SubProject form = form(NEW_SUBPROJECT_NAME, WorkStatus.DONE, START, DEADLINE);
 
         // Act + Assert
         assertThrows(ForbiddenException.class,
@@ -521,7 +521,7 @@ class SubProjectServiceTest {
     void getSubProjects_projectHasSubProjects_returnsThem() {
         // Arrange
         List<SubProject> subProjects = new ArrayList<>();
-        subProjects.add(new SubProject(1, PROJECT_ID, DESIGN_SUBPROJECT_NAME, SubProjectStatus.NOT_STARTED, START, DEADLINE));
+        subProjects.add(new SubProject(1, PROJECT_ID, DESIGN_SUBPROJECT_NAME, WorkStatus.NOT_STARTED, START, DEADLINE));
         when(subProjectRepository.findSubProjectByProjectId(PROJECT_ID)).thenReturn(subProjects);
 
         // Act

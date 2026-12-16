@@ -1,13 +1,13 @@
-package dk.ek.smartprojectplanner.model;
+package dk.ek.smartprojectplanner.model.view;
 
-import java.util.Locale;
+import dk.ek.smartprojectplanner.model.OpenTask;
+import dk.ek.smartprojectplanner.model.Task;
 
 /**
  * One row in the employee's "Min uge" (US16): a task or subtask they are assigned to, and their share
  * of its hours in the week. A task shared with others gives an even share, as in the manager's workload.
  */
 public class MyTask {
-    private static final Locale DANISH = Locale.forLanguageTag("da-DK");
 
     private final OpenTask work;
     private final double hours;
@@ -44,6 +44,6 @@ public class MyTask {
 
     /** The week's hours as the page shows them, e.g. "7,5 t". */
     public String getHoursLabel() {
-        return String.format(DANISH, "%.1f t", hours);
+        return HourFormat.hours(hours) + " t";
     }
 }

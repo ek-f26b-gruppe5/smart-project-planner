@@ -7,7 +7,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
-/** Unit tests for Competence and the competences on EmployeeSummary (US14). */
+/** Unit tests for Competence and the competences on User (US14). */
 class CompetenceTest {
 
     /**
@@ -21,17 +21,17 @@ class CompetenceTest {
     }
 
     /**
-     * An employee summary without competences set → an empty list, never null.
+     * A user without competences set → an empty list, never null.
      */
     @Test
-    void employeeSummary_noCompetencesSet_isEmptyList() {
+    void user_noCompetencesSet_isEmptyList() {
         // Arrange
-        EmployeeSummary summary = new EmployeeSummary(2, "Mads Medarbejder", "mads@example.com", Role.EMPLOYEE);
+        User user = new User(2, "Mads Medarbejder", "mads@example.com", Role.EMPLOYEE);
 
         // Act
-        summary.setCompetences(null);
+        user.setCompetences(null);
 
         // Assert
-        assertEquals(List.of(), summary.getCompetences());
+        assertEquals(List.of(), user.getCompetences());
     }
 }
