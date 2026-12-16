@@ -40,6 +40,6 @@ classDiagram
     Bruger "1" --> "0..*" Projekt : opretter og styrer 
     Projekt "1" --> "0..*" Delprojekt : indeholder
     Delprojekt "1" --> "0..*" Opgave : indeholder
-    Opgave "0..1" --> "0..*" Opgave : har delopgaver
+    Opgave "0..1" --> "0..1" Opgave : har delopgaver
     Bruger "0..*" --> "0..*" Opgave :  medarbejder
 ```
