@@ -36,7 +36,7 @@ import java.util.Map;
 @Controller
 public class ProjectController {
 
-    // ---------- Placeholders: change when the endpoint decision is made ----------
+    // ---------- Paths and views ----------
     static final String LIST_PATH = "/projects";
     static final String DETAIL_PATH = "/projects/{id}";
     static final String NEW_PATH = "/projects/new";

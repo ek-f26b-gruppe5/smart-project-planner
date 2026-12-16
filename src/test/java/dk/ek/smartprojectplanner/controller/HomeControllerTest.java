@@ -125,6 +125,24 @@ class HomeControllerTest {
                 .andExpect(content().string(containsString("Overskredet")));
     }
 
+    /** F4: each project on the dashboard links to its page and shows how much is "Færdig". */
+    @Test
+    void index_project_showsLinkAndDonePercent() throws Exception {
+        // Arrange: 20 hours, 5 of them left → 75 % done
+        Project project = new Project(PROJECT_ID, MANAGER_ID, PROJECT_NAME, null, START, DEADLINE);
+        List<Project> projects = List.of(project);
+        when(projectService.getProjectsFor(eq(MANAGER_ID), any())).thenReturn(projects);
+        when(projectOverviewService.getProjectOverviews(projects))
+                .thenReturn(List.of(new ProjectOverview(project, List.of(), 20, 5, DailyNeed.perDay(1.0))));
+
+        // Act
+        mockMvc.perform(get("/").sessionAttr("userId", MANAGER_ID))
+                // Assert
+                .andExpect(content().string(containsString("href=\"/projects/" + PROJECT_ID + "\"")))
+                .andExpect(content().string(containsString("Færdig 75 %")))
+                .andExpect(content().string(containsString("value=\"75\"")));
+    }
+
     /**
      * Logged in with no projects, the dashboard still shows and says there are none.
      */

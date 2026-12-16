@@ -13,6 +13,7 @@ import dk.ek.smartprojectplanner.service.UserService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -26,6 +27,7 @@ import static org.hamcrest.Matchers.hasProperty;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.doThrow;
@@ -77,6 +79,24 @@ class UserControllerTest {
                 .andExpect(redirectedUrl("/"))
                 .andExpect(request().sessionAttribute("userId", MANAGER_ID))
                 .andExpect(request().sessionAttribute("userRole", Role.MANAGER));
+    }
+
+    /** A successful login gives the session a new id (F6: no session fixation). */
+    @Test
+    void login_correctCredentials_changesSessionId() throws Exception {
+        // Arrange: a session that already has an id before the login
+        when(userService.login(MANAGER_EMAIL, VALID_PASSWORD))
+                .thenReturn(new User(MANAGER_ID, MANAGER_NAME, MANAGER_EMAIL, Role.MANAGER));
+        MockHttpSession session = new MockHttpSession();
+        String idBeforeLogin = session.getId();
+
+        // Act
+        mockMvc.perform(post("/login").session(session)
+                .param("email", MANAGER_EMAIL)
+                .param("password", VALID_PASSWORD));
+
+        // Assert
+        assertNotEquals(idBeforeLogin, session.getId());
     }
 
     @Test

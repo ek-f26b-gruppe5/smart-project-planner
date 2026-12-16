@@ -196,9 +196,17 @@
             <ul class="item-list" th:unless="${projectOverviews.isEmpty()}">
                 <li class="item" th:each="po : ${projectOverviews}">
                     <div>
-                        <h2 class="item__title" th:text="${po.project.name}">Nyt parcelhus</h2>
+                        <h2 class="item__title">
+                            <a class="item__title" th:href="@{/projects/{id}(id=${po.project.id})}"
+                               th:text="${po.project.name}">Nyt parcelhus</a>
+                        </h2>
                         <p class="item__meta"
                            th:text="|${#temporals.format(po.project.startDate, 'dd.MM.yyyy')} – ${#temporals.format(po.project.deadline, 'dd.MM.yyyy')}|">01.03.2027 – 28.05.2027</p>
+                        <!-- F4: the project's status, as the share of its hours that are "Færdig" -->
+                        <div class="progress">
+                            <span th:text="|Færdig ${po.donePercent} %|">Færdig 40 %</span>
+                            <progress class="progress__bar" max="100" th:value="${po.donePercent}">40 %</progress>
+                        </div>
                     </div>
                     <div class="item__hours">
                         <span class="item__hours-value" th:text="|${po.hours} t|">18 t</span>
