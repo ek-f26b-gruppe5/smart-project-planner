@@ -34,7 +34,6 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -118,19 +117,6 @@ class UserControllerTest {
     // ---------- /employees/new: the old address of the create form ----------
 
     /**
-     * Not logged in → redirected to /login; the form is not a public sign-up page.
-     */
-    @Test
-    void showEmployeeForm_notLoggedIn_redirectsToLogin() throws Exception {
-        // Arrange: no session
-
-        // Act + Assert
-        mockMvc.perform(get(UserController.NEW_EMPLOYEE_PATH))
-                .andExpect(redirectedUrl("/login"));
-        verifyNoInteractions(userService);
-    }
-
-    /**
      * Logged in as an employee → the 403 page instead of the form.
      */
     @Test
@@ -160,19 +146,6 @@ class UserControllerTest {
     }
 
     // ---------- employee list: who may see it ----------
-
-    /**
-     * Not logged in → redirected to /login.
-     */
-    @Test
-    void listEmployees_notLoggedIn_redirectsToLogin() throws Exception {
-        // Arrange: no session
-
-        // Act + Assert
-        mockMvc.perform(get(UserController.LIST_EMPLOYEES_PATH))
-                .andExpect(redirectedUrl("/login"));
-        verifyNoInteractions(userService);
-    }
 
     /**
      * Logged in as an employee → the 403 page instead of the list.

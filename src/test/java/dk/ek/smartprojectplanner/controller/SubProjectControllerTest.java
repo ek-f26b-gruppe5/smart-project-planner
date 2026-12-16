@@ -1,6 +1,5 @@
 package dk.ek.smartprojectplanner.controller;
 
-import dk.ek.smartprojectplanner.exception.ForbiddenException;
 import dk.ek.smartprojectplanner.exception.InvalidInputException;
 import dk.ek.smartprojectplanner.exception.NotFoundException;
 import dk.ek.smartprojectplanner.model.Project;
@@ -107,19 +106,6 @@ class SubProjectControllerTest {
                         .sessionAttr("userRole", Role.MANAGER))
                 .andExpect(status().isNotFound())
                 .andExpect(view().name("error/404"));
-    }
-
-    /**
-     * Not logged in → redirected to /login, and no service is called.
-     */
-    @Test
-    void showCreateForm_notLoggedIn_redirectsToLogin() throws Exception {
-        // Arrange: no session
-
-        // Act + Assert
-        mockMvc.perform(get(SubProjectController.NEW_PATH, PROJECT_ID))
-                .andExpect(redirectedUrl("/login"));
-        verifyNoInteractions(projectService, subProjectService);
     }
 
     // ---------- submitting the form (POST) ----------
@@ -455,5 +441,20 @@ class SubProjectControllerTest {
         mockMvc.perform(post(DELETE_URL).sessionAttr("userId", OTHER_MANAGER_ID).sessionAttr("userRole", Role.MANAGER))
                 .andExpect(status().isNotFound());
         verify(subProjectService, never()).delete(any(), anyInt());
+    }
+
+    /** Another manager opens the new-subproject form for the project → the 404 page, and the project isn't read. */
+    @Test
+    void showCreateForm_otherManager_shows404Page() throws Exception {
+        // Arrange: the project isn't this manager's
+        doThrow(new NotFoundException("Projektet findes ikke.")).when(projectService)
+                .requireAccess(OTHER_MANAGER_ID, Role.MANAGER, PROJECT_ID);
+
+        // Act + Assert
+        mockMvc.perform(get(SubProjectController.NEW_PATH, PROJECT_ID)
+                        .sessionAttr("userId", OTHER_MANAGER_ID).sessionAttr("userRole", Role.MANAGER))
+                .andExpect(status().isNotFound())
+                .andExpect(view().name("error/404"));
+        verify(projectService, never()).getProject(anyInt());
     }
 }

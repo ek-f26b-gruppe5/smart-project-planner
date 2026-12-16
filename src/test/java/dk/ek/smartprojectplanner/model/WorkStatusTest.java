@@ -10,6 +10,7 @@ class WorkStatusTest {
 
     /**
      * Exactly the three agreed codes, in the order a subproject moves through them.
+     * The status dropdowns list WorkStatus.values(), so this order is the order the user sees.
      */
     @Test
     void values_areTheThreeCodesInOrder() {

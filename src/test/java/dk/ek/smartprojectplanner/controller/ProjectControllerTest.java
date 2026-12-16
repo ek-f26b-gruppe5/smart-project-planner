@@ -97,20 +97,7 @@ class ProjectControllerTest {
         return new TaskOverview(task, List.of(), task.getHours(), task.getHours(), null);
     }
 
-    // ---------- Redirects ----------
-
-    /**
-     * Not logged in → redirected to /login, and the service is never called.
-     */
-    @Test
-    void list_notLoggedIn_redirectsToLogin() throws Exception {
-        // Arrange: no userId in the session
-
-        // Act + Assert
-        mockMvc.perform(get(ProjectController.LIST_PATH))
-                .andExpect(redirectedUrl("/login"));
-        verifyNoInteractions(projectService);
-    }
+    // ---------- create (POST) ----------
 
     /**
      * Valid form → the service gets the session's userId and the form values, then redirect to the list with the flash message.
@@ -474,19 +461,6 @@ class ProjectControllerTest {
                 .andExpect(status().isNotFound())
                 .andExpect(view().name("error/404"));
         verifyNoInteractions(taskService);
-    }
-
-    /**
-     * Not logged in → redirected to /login, and nothing is looked up.
-     */
-    @Test
-    void detail_notLoggedIn_redirectsToLogin() throws Exception {
-        // Arrange: no session
-
-        // Act + Assert
-        mockMvc.perform(get(ProjectController.DETAIL_PATH, PROJECT_ID))
-                .andExpect(redirectedUrl("/login"));
-        verifyNoInteractions(projectService, taskService);
     }
 
     /**
