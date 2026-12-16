@@ -294,7 +294,7 @@ class ProjectServiceTest {
     private void givenSubProject(LocalDate start, LocalDate deadline) {
         SubProject subProject = new SubProject(DESIGN_SUBPROJECT_ID, PROJECT_ID, DESIGN_SUBPROJECT_NAME,
                 WorkStatus.NOT_STARTED, start, deadline);
-        when(subProjectRepository.findSubProjectByProjectId(PROJECT_ID)).thenReturn(List.of(subProject));
+        when(subProjectRepository.findByProjectId(PROJECT_ID)).thenReturn(List.of(subProject));
     }
 
     /**

@@ -186,19 +186,16 @@ public class UserService {
         // both will pass step 3, because nothing is saved yet.
         // The UNIQUE rule in the database then rejects the second INSERT with a
         // DataIntegrityViolationException - we catch it and show the error message
+        int newUserId;
         try {
-            userRepository.save(cleanName, cleanEmail, passwordHash, Role.EMPLOYEE, weeklyHours);
+            newUserId = userRepository.save(cleanName, cleanEmail, passwordHash, Role.EMPLOYEE, weeklyHours);
             log.info("New employee created");
         } catch (DataIntegrityViolationException ex) {
             throw new InvalidInputException(EMAIL_TAKEN);
         }
 
-        // 6. US14: give the new employee the ticked competences, in the same transaction.
-        // save() returns no id, so the new user is found by the e-mail, which is unique
+        // 6. US14: give the new employee the ticked competences, in the same transaction
         if (!cleanCompetenceIds.isEmpty()) {
-            int newUserId = userRepository.findByEmail(cleanEmail)
-                    .orElseThrow(() -> new NotFoundException(EMPLOYEE_NOT_FOUND))
-                    .getId();
             competenceRepository.replaceForUser(newUserId, cleanCompetenceIds);
         }
     }

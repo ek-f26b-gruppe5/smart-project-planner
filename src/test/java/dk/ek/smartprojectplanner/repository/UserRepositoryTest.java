@@ -6,8 +6,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.jdbc.test.autoconfigure.JdbcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.jdbc.Sql;
@@ -21,9 +22,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Integration tests for UserRepository against H2; h2init.sql resets the data before each test. */
-@SpringBootTest
+@JdbcTest
 @ActiveProfiles("test")
-@Sql("/h2init.sql")
+@Import(UserRepository.class)
+@Sql(scripts = "/h2init.sql", executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
 class UserRepositoryTest {
 
     @Autowired
@@ -78,6 +80,19 @@ class UserRepositoryTest {
     }
 
     // ---------- save ----------
+
+    /** Saves a user → gets a new id (from 100) back, and the user can be found by that id. */
+    @Test
+    void save_newUser_returnsGeneratedId() {
+        // Act
+        int generatedId = userRepository.save(NEW_EMPLOYEE_NAME, NEW_EMPLOYEE_EMAIL, "hash", Role.EMPLOYEE, User.DEFAULT_WEEKLY_HOURS);
+
+        // Assert: h2init.sql restarts the ids at 100, so a new row gets 100 or more
+        assertTrue(generatedId >= 100);
+        Optional<User> saved = userRepository.findById(generatedId);
+        assertTrue(saved.isPresent());
+        assertEquals(NEW_EMPLOYEE_EMAIL, saved.get().getEmail());
+    }
 
     /**
      * Saves a user with role MANAGER and finds them again with that role.

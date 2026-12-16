@@ -3,7 +3,8 @@ package dk.ek.smartprojectplanner.repository;
 import dk.ek.smartprojectplanner.model.Project;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.jdbc.test.autoconfigure.JdbcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
@@ -16,9 +17,10 @@ import static dk.ek.smartprojectplanner.TestData.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** Integration tests for ProjectRepository against H2; h2init.sql resets the data before each test. */
-@SpringBootTest
+@JdbcTest
 @ActiveProfiles("test")
-@Sql("/h2init.sql")
+@Import(ProjectRepository.class)
+@Sql(scripts = "/h2init.sql", executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
 class ProjectRepositoryTest {
 
     // The rows below project 1 in h2init.sql: subproject 1 and 2, task 1 and 2 (in subproject 1), Mads on task 1

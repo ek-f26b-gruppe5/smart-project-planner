@@ -10,9 +10,9 @@ import org.springframework.stereotype.Repository;
 import org.springframework.jdbc.core.RowMapper;
 import java.sql.Date;
 import java.sql.PreparedStatement;
-import java.sql.Statement;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 /** Doing all the repository work for SubProject */
@@ -46,8 +46,8 @@ public class SubProjectRepository {
 
     private final JdbcTemplate jdbcTemplate;
 
-    public SubProjectRepository(JdbcTemplate JdbcTemplate){
-        this.jdbcTemplate = JdbcTemplate;
+    public SubProjectRepository(JdbcTemplate jdbcTemplate) {
+        this.jdbcTemplate = jdbcTemplate;
     }
 
     /**
@@ -57,11 +57,9 @@ public class SubProjectRepository {
      * @return the id the database gave the new subproject
      */
     public int save(SubProject subProject) {
-
         KeyHolder keyHolder = new GeneratedKeyHolder();
-
         jdbcTemplate.update(connection -> {
-            PreparedStatement ps = connection.prepareStatement(INSERT, Statement.RETURN_GENERATED_KEYS);
+            PreparedStatement ps = connection.prepareStatement(INSERT, new String[]{"id"});
             ps.setInt(1, subProject.getProjectId());
             ps.setString(2, subProject.getName());
             ps.setString(3, subProject.getStatus() == null ? null : subProject.getStatus().name());
@@ -69,14 +67,7 @@ public class SubProjectRepository {
             ps.setDate(5, Date.valueOf(subProject.getDeadline()));
             return ps;
         }, keyHolder);
-
-        Number key = keyHolder.getKey();
-        if (key == null) {
-            throw new IllegalStateException("No id returned");
-        }
-        subProject.setId(key.intValue());
-
-        return key.intValue();
+        return Objects.requireNonNull(keyHolder.getKey(), "No id returned").intValue();
     }
 
     /**
@@ -107,7 +98,7 @@ public class SubProjectRepository {
      * @param projectId the parent project id
      * @return the subprojects as a list; an empty list if there are none
      */
-    public List<SubProject> findSubProjectByProjectId(int projectId)  {
+    public List<SubProject> findByProjectId(int projectId)  {
         return jdbcTemplate.query(SELECT_BY_PROJECT_ID, SUB_PROJECT_MAPPER, projectId);
     }
 

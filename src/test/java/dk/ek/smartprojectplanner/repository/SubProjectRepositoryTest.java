@@ -31,17 +31,17 @@ class SubProjectRepositoryTest {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
-    // ---------- findSubProjectByProjectId ----------
+    // ---------- findByProjectId ---------- //
 
     /**
      * The webshop project → its two subprojects from h2init.sql, in order, with all fields.
      */
     @Test
-    void findSubProjectByProjectId_existingProject_returnsOrderedSubProjects() {
+    void findProjectByProjectId_existingProject_returnsOrderedProjects() {
         // Arrange: h2init.sql gives the project two subprojects
 
         // Act
-        List<SubProject> result = subProjectRepository.findSubProjectByProjectId(PROJECT_ID);
+        List<SubProject> result = subProjectRepository.findByProjectId(PROJECT_ID);
 
         // Assert
         assertEquals(2, result.size());
@@ -64,11 +64,11 @@ class SubProjectRepositoryTest {
      * A project id that doesn't exist → an empty list.
      */
     @Test
-    void findSubProjectByProjectId_unknownProject_returnsEmptyList() {
+    void findByProjectId_unknownProject_returnsEmptyList() {
         // Arrange: no project has id 9999
 
         // Act
-        List<SubProject> result = subProjectRepository.findSubProjectByProjectId(9999);
+        List<SubProject> result = subProjectRepository.findByProjectId(9999);
 
         // Assert
         assertTrue(result.isEmpty());
@@ -103,7 +103,7 @@ class SubProjectRepositoryTest {
     // ---------- save ----------
 
     /**
-     * Saves a subproject → gets a new id (from 100) back, the id is set on the object, and the row is in the database with the status as its code.
+     * Saves a subproject → gets a new id (from 100) back, and the row is in the database with the status as its code.
      */
     @Test
     void save_newSubProject_generatesIdAndStoresRow() {
@@ -120,7 +120,6 @@ class SubProjectRepositoryTest {
 
         // Assert: h2init.sql restarts the ids at 100, so a new row gets 100 or more
         assertTrue(generatedId >= 100);
-        assertEquals(generatedId, subProject.getId());
 
         Integer count = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM sub_project WHERE id = ? AND status = ?",
@@ -198,7 +197,7 @@ class SubProjectRepositoryTest {
     void deleteById_unknownId_deletesNothing() {
         // Act + Assert
         assertDoesNotThrow(() -> subProjectRepository.deleteById(9999));
-        assertEquals(2, subProjectRepository.findSubProjectByProjectId(PROJECT_ID).size());
+        assertEquals(2, subProjectRepository.findByProjectId(PROJECT_ID).size());
     }
 
     // ---------- status constraint ----------
