@@ -18,16 +18,18 @@
     </div>
 -->
 
-<!-- Sidebar: the main menu. active is 'projects' or 'employees'.
-     "Dashboard" (wireframe 02) is added here when the dashboard exists -->
+<!-- Sidebar: the main menu. active is 'dashboard', 'projects' or 'employees' -->
 <aside th:fragment="sidebar(active)" class="sidebar">
-    <a class="sidebar__brand" th:href="@{/projects}">Smart Project Planner</a>
+    <a class="sidebar__brand" th:href="@{/}">Smart Project Planner</a>
     <nav class="sidebar__nav" aria-label="Hovedmenu">
+        <a class="sidebar__link" th:href="@{/}"
+           th:classappend="${active == 'dashboard'} ? 'sidebar__link--active'"
+           th:aria-current="${active == 'dashboard'} ? 'page'">Dashboard</a>
         <a class="sidebar__link" th:href="@{/projects}"
            th:classappend="${active == 'projects'} ? 'sidebar__link--active'"
            th:aria-current="${active == 'projects'} ? 'page'">Projekter</a>
-        <!-- Only managers can create employees (US5). Points to the form until an employee list exists -->
-        <a class="sidebar__link" th:href="@{/employees/new}"
+        <!-- Only managers see the employee list (US5) -->
+        <a class="sidebar__link" th:href="@{/employees}"
            th:if="${session.userRole != null and session.userRole.name() == 'MANAGER'}"
            th:classappend="${active == 'employees'} ? 'sidebar__link--active'"
            th:aria-current="${active == 'employees'} ? 'page'">Medarbejdere</a>
@@ -44,6 +46,89 @@
         </form>
     </div>
 </header>
+
+
+<!-- A task's assignees (US13): initials in a circle, the full name on hover and for screen readers.
+     people: a list of User, or null if nobody is assigned, which shows a dash.
+     lacking: the ids of the assignees who lack the task's competence (US15), or null; they get a dashed
+     circle with a warning sign, and the warning in the title and for screen readers -->
+<th:block th:fragment="assignees(people, lacking)">
+    <span class="text-muted" th:if="${people == null or people.isEmpty()}">–</span>
+    <span class="avatars" th:unless="${people == null or people.isEmpty()}">
+        <span class="avatar" th:each="p : ${people}"
+              th:with="warn=${lacking != null and lacking.contains(p.id)}"
+              th:classappend="${warn} ? 'avatar--warning'"
+              th:title="${warn} ? |${p.name} mangler opgavens kompetence| : ${p.name}">
+            <span aria-hidden="true" th:text="${p.initials}">MM</span>
+            <span class="visually-hidden"
+                  th:text="${warn} ? |${p.name}, mangler opgavens kompetence| : ${p.name}">Mads Medarbejder</span>
+        </span>
+    </span>
+</th:block>
+
+
+<!-- The competence a task requires (US15), as a chip: its name from the list in the model.
+     competenceId: the task's competence id, or null, which shows nothing. Nothing shows either when the
+     model has no list, which is the case for employees -->
+<th:block th:fragment="competenceTag(competenceId)">
+    <th:block th:if="${competenceId != null and competences != null}">
+        <th:block th:each="c : ${competences}">
+            <span class="competence" th:if="${c.id == competenceId}" th:title="|Kræver kompetencen ${c.name}|" th:text="${c.name}">UX-design</span>
+        </th:block>
+    </th:block>
+</th:block>
+
+
+<!-- The select for the competence a task requires (US15), used when creating a task, a subtask and in the edit panel.
+     idPrefix: makes the ids unique on the page. selectedId: the chosen competence, or null for "Ingen".
+     The empty value is bound as null, so the task requires none -->
+<div class="form__field" th:fragment="competenceSelect(idPrefix, selectedId)">
+    <label class="form__label" th:for="|${idPrefix}-competence|">Kræver kompetence</label>
+    <select class="form__input" name="competenceId" th:id="|${idPrefix}-competence|"
+            th:attr="aria-describedby=|${idPrefix}-competence-hint|">
+        <option value="" th:selected="${selectedId == null}">Ingen</option>
+        <option th:each="c : ${competences}" th:value="${c.id}" th:selected="${c.id == selectedId}" th:text="${c.name}">UX-design</option>
+    </select>
+    <p class="form__hint" th:id="|${idPrefix}-competence-hint|">
+        Medarbejdere uden kompetencen kan stadig tildeles, men får en advarsel.</p>
+</div>
+
+
+<!-- Hours per working day until a deadline (US10): "3,5 t/dag", "Overskredet" in red, or "–".
+     need: a DailyNeed, or null if there is none, which also shows a dash -->
+<th:block th:fragment="dailyNeed(need)">
+    <span th:classappend="${need != null and need.overdue} ? 'text-danger'"
+          th:text="${need != null} ? ${need.label} : '–'">3,5 t/dag</span>
+</th:block>
+
+
+<!-- The week navigation on the dashboard (US16), shared by the manager's workload and the employee's "Min uge".
+     week: a WeekView (Workload or MyWeek). ← is hidden for the current week, because the numbers are the work
+     that is left; an empty week explains itself and links to where the next work starts -->
+<th:block th:fragment="weekNav(week)">
+    <nav class="week-nav" aria-label="Uge for arbejdsbelastning">
+        <a class="btn btn--small" th:unless="${week.current}" th:href="@{/(uge=${week.previousWeek},aar=${week.previousYear})}">← Forrige uge</a>
+        <strong th:text="|Uge ${week.weekNumber} · ${week.year}|">Uge 51 · 2026</strong>
+        <span class="text-muted" th:text="|${#temporals.format(week.from, 'dd.MM')}–${#temporals.format(week.to, 'dd.MM.yyyy')}|">16.12–18.12.2026</span>
+        <a class="btn btn--small" th:href="@{/(uge=${week.nextWeek},aar=${week.nextYear})}">Næste uge →</a>
+        <a class="btn btn--small btn--link" th:unless="${week.current}" th:href="@{/}">Denne uge</a>
+        <form class="week-nav__form" method="get" th:action="@{/}">
+            <label class="form__label" for="go-week">Uge</label>
+            <input class="form__input week-nav__input" id="go-week" type="number" name="uge" min="1" max="53" required th:value="${week.weekNumber}">
+            <label class="form__label" for="go-year">År</label>
+            <input class="form__input week-nav__input" id="go-year" type="number" name="aar" min="2000" max="2100" required th:value="${week.year}">
+            <button class="btn btn--small" type="submit">Gå til uge</button>
+        </form>
+    </nav>
+
+    <!-- An empty week explains itself, so it doesn't look broken -->
+    <p class="alert alert--warning" th:if="${week.empty}">
+        <span th:text="|Ingen planlagte timer i uge ${week.weekNumber}.|">Ingen planlagte timer i uge 51.</span>
+        <a class="alert__action" th:if="${week.hasNextWork()}"
+           th:href="@{/(uge=${week.nextWorkWeek},aar=${week.nextWorkYear})}"
+           th:text="|Det næste arbejde starter i uge ${week.nextWorkWeek} · ${week.nextWorkYear} →|">Det næste arbejde starter i uge 1 · 2027 →</a>
+    </p>
+</th:block>
 
 </body>
 </html>

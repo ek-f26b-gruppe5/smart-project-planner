@@ -21,11 +21,12 @@
 
 ### Architecture
 - Controller → Service → Repository; SQL only in repositories, business rules in services
-- 
+- `model/` holds the domain classes and what repositories return; `model/view/` holds what exists only for the Thymeleaf pages (overviews, workload views, the delete dialog, the employee form).
 ### Database
 - JdbcTemplate with `?` placeholders; no string concatenation, no `SELECT *`
 - `@Transactional` on multi-table writes
 - Table changes in both `schema.sql` and `h2init.sql`
+- Production never runs `schema.sql`: a column added to an existing table also needs an `ALTER TABLE` in `src/main/resources/db/`, run by hand before the release
 
 ### Errors, logging, security
 - Catch specific exceptions; custom exceptions from services; `@ControllerAdvice` for the rest

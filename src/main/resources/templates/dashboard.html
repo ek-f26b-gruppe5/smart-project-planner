@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="da" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Dashboard')}"><title>Dashboard</title></head>
+<body>
+<div class="app">
+    <aside th:replace="~{fragments/page :: sidebar('dashboard')}"></aside>
+    <div class="app__main">
+        <header th:replace="~{fragments/page :: topbar(~{::crumbs})}">
+            <nav th:fragment="crumbs" aria-label="Brødkrummer">
+                <ol class="crumbs">
+                    <li><span class="crumbs__current" aria-current="page">Dashboard</span></li>
+                </ol>
+            </nav>
+        </header>
+        <main class="app__content page">
+            <div class="page__head">
+                <div>
+                    <h1 class="page__title">Overblik</h1>
+                    <p class="page__subtitle" th:text="${myWeek != null} ? 'Din uge og de projekter, du har opgaver i.' : 'Alle dine projekter samlet ét sted.'">Alle dine projekter samlet ét sted.</p>
+                </div>
+                <div class="page__actions"
+                     th:if="${session.userRole != null and session.userRole.name() == 'MANAGER'}">
+                    <a class="btn btn--primary" th:href="@{/projects/new}">+ Opret projekt</a>
+                </div>
+            </div>
+
+            <th:block th:if="${flash}"><p th:replace="~{fragments/layout :: flash(${flash})}"></p></th:block>
+
+            <!-- Key numbers. The projects come sorted by deadline, so the first one has the nearest deadline -->
+            <div class="stats">
+                <div class="stat">
+                    <span class="stat__label">Projekter</span>
+                    <span class="stat__value" th:text="${projects.size()}">3</span>
+                </div>
+                <!-- US16: this or the chosen week's warnings, for a manager. They name who and what,
+                     and link down to the card with the numbers -->
+                <!-- US16: an employee's own week, as a key number -->
+                <div class="stat" th:if="${myWeek != null}" th:classappend="${myWeek.load.overCapacity} ? 'stat--warning'">
+                    <span class="stat__label" th:text="|Min uge ${myWeek.weekNumber}|">Min uge 51</span>
+                    <span class="stat__value" th:text="${myWeek.load.label}">12,5 / 37,0 t</span>
+                    <a class="stat__hint" href="#my-week" th:text="${myWeek.load.overCapacity} ? 'Over kapacitet – se opgaverne' : |${myWeek.tasks.size()} opgaver|">3 opgaver</a>
+                </div>
+                <div class="stat" th:if="${workload != null}" th:classappend="${workload.overloadedCount > 0} ? 'stat--warning'">
+                    <span class="stat__label">Overbelastede</span>
+                    <span class="stat__value" th:text="${workload.overloadedCount}">1</span>
+                    <a class="stat__hint" th:if="${workload.overloadedCount > 0}" href="#employee-load"
+                       th:text="${workload.overloadedNames}">Tobias, Line</a>
+                    <span class="stat__hint" th:unless="${workload.overloadedCount > 0}"
+                          th:text="|Ingen i uge ${workload.weekNumber}|">Ingen i uge 51</span>
+                </div>
+                <div class="stat" th:if="${workload != null}" th:classappend="${!workload.taskWarnings.isEmpty()} ? 'stat--warning'">
+                    <span class="stat__label">Opgaver der mangler kompetence</span>
+                    <span class="stat__value" th:text="${workload.taskWarnings.size()}">2</span>
+                    <a class="stat__hint" th:unless="${workload.taskWarnings.isEmpty()}" href="#action-list">Se hvilke</a>
+                    <span class="stat__hint" th:if="${workload.taskWarnings.isEmpty()}"
+                          th:text="|Ingen i uge ${workload.weekNumber}|">Ingen i uge 51</span>
+                </div>
+                <div class="stat">
+                    <span class="stat__label">Nærmeste deadline</span>
+                    <span class="stat__value" th:if="${projects.isEmpty()}">–</span>
+                    <span class="stat__value" th:unless="${projects.isEmpty()}"
+                          th:text="${#temporals.format(projects[0].deadline, 'dd.MM.yyyy')}">28.05.2027</span>
+                    <span class="stat__hint" th:unless="${projects.isEmpty()}"
+                          th:text="${projects[0].name}">Nyt parcelhus</span>
+                </div>
+            </div>
+
+            <!-- US16: the workload for one ISO week (/?uge=3&aar=2027). Managers only. There is no week before
+                 this one, because the numbers are the work that is left, not hours that were worked -->
+            <section class="workload" th:if="${workload != null}" aria-labelledby="workload-title">
+                <th:block th:replace="~{fragments/page :: weekNav(${workload})}"></th:block>
+
+                <!-- The week's tasks without enough of their competence on them, to act on. Each links to the task's
+                     Tildel page, where US15 shows who has the competence, and suggests who has hours left -->
+                <div class="card action-list" id="action-list" th:unless="${workload.taskWarnings.isEmpty()}">
+                    <h2 class="workload__title" th:text="|Kræver handling · Uge ${workload.weekNumber}|">Kræver handling · Uge 51</h2>
+                    <ul class="action-list__items">
+                        <li class="action-list__item" th:each="w : ${workload.taskWarnings}">
+                            <span class="warning-text"><strong th:text="${w.task.name}">Nyt designsystem</strong></span>
+                            <span class="competence" th:text="${w.competence.name}">UX-design</span>
+                            <span th:text="${w.reason.text}">Ingen tildelt</span>
+                            <span class="text-muted" th:if="${w.suggestions.isEmpty()}" th:text="|Ingen med ${w.competence.name} har timer fri|">Ingen med UX-design har timer fri</span>
+                            <span class="text-muted" th:unless="${w.suggestions.isEmpty()}">Ledige:
+                                <th:block th:each="h, stat : ${w.suggestions}"><span th:text="|${h.employee.name} (${h.freeLabel})|">Anna (32,6 t fri)</span><th:block th:unless="${stat.last}">, </th:block></th:block>
+                            </span>
+                            <a class="btn btn--small action-list__action" th:href="@{/tasks/{id}/assignees(id=${w.task.id})}">Tildel →</a>
+                        </li>
+                    </ul>
+                </div>
+
+                <div class="workload__cards">
+                    <!-- Per employee, the most loaded first, so overload is at the top -->
+                    <div class="card" id="employee-load">
+                        <h2 class="workload__title" id="workload-title" th:text="|Arbejdsbelastning · Uge ${workload.weekNumber}|">Arbejdsbelastning · Uge 51</h2>
+                        <p class="text-muted" th:if="${workload.employeeRows.isEmpty()}">Der er ingen medarbejdere endnu.</p>
+                        <table class="table" th:unless="${workload.employeeRows.isEmpty()}">
+                            <thead>
+                            <tr>
+                                <th class="table__head" scope="col">Medarbejder</th>
+                                <th class="table__head" scope="col">Timer / kapacitet</th>
+                            </tr>
+                            </thead>
+                            <tbody>
+                            <tr th:each="row : ${workload.employeeRows}">
+                                <td class="table__cell">
+                                    <span class="person">
+                                        <span class="avatar" th:text="${row.employee.initials}">MM</span>
+                                        <span th:text="${row.employee.name}">Mads Medarbejder</span>
+                                    </span>
+                                </td>
+                                <td class="table__cell">
+                                    <span th:unless="${row.overCapacity}" th:text="${row.label}">12,5 / 37,0 t</span>
+                                    <span class="warning-text" th:if="${row.overCapacity}" title="Over kapacitet"><span th:text="${row.label}">50,0 / 37,0 t</span><span class="visually-hidden">, over kapacitet</span></span>
+                                </td>
+                            </tr>
+                            </tbody>
+                        </table>
+                        <p class="form__hint">Kapaciteten sættes pr. medarbejder under <a th:href="@{/employees}">Medarbejdere</a>.</p>
+                    </div>
+
+                    <!-- Per competence: the hours needed against the capacity of the employees who have it -->
+                    <div class="card" id="competence-load">
+                        <h2 class="workload__title" th:text="|Timebehov pr. kompetence · Uge ${workload.weekNumber}|">Timebehov pr. kompetence · Uge 51</h2>
+                        <p class="text-muted" th:if="${workload.competences.isEmpty()}">Der er ingen kompetencer i listen.</p>
+                        <table class="table" th:unless="${workload.competences.isEmpty()}">
+                            <thead>
+                            <tr>
+                                <th class="table__head" scope="col">Kompetence</th>
+                                <th class="table__head" scope="col">Behov</th>
+                                <th class="table__head" scope="col">Til rådighed</th>
+                                <th class="table__head" scope="col">Mangler</th>
+                            </tr>
+                            </thead>
+                            <tbody>
+                            <tr th:each="c : ${workload.competences}">
+                                <td class="table__cell"><span class="competence" th:text="${c.competence.name}">UX-design</span></td>
+                                <td class="table__cell" th:text="${c.demandLabel}">80,0 t</td>
+                                <td class="table__cell" th:text="${c.availableLabel}">37,0 t</td>
+                                <td class="table__cell">
+                                    <span class="warning-text" th:if="${c.isShort()}" th:text="${c.shortfallLabel}">43,0 t</span>
+                                    <span class="text-muted" th:unless="${c.isShort()}">–</span>
+                                </td>
+                            </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                <p class="form__hint">Timer fordelt ligeligt over arbejdsdagene til deadline. Delte opgaver deles ligeligt mellem de tildelte.
+                    Behov tæller alle åbne opgaver med kompetencen, også dem uden medarbejder.</p>
+            </section>
+
+            <!-- US16: an employee's own week: their share of each task's hours, against their capacity.
+                 The same week rules and navigation as the manager's workload -->
+            <section class="workload" th:if="${myWeek != null}" aria-labelledby="my-week-title">
+                <th:block th:replace="~{fragments/page :: weekNav(${myWeek})}"></th:block>
+
+                <div class="card" id="my-week" th:unless="${myWeek.empty}">
+                    <h2 class="workload__title" id="my-week-title" th:text="|Min uge · Uge ${myWeek.weekNumber}|">Min uge · Uge 51</h2>
+                    <p>
+                        <span th:unless="${myWeek.load.overCapacity}" th:text="|${myWeek.load.label} denne uge|">12,5 / 37,0 t denne uge</span>
+                        <span class="warning-text" th:if="${myWeek.load.overCapacity}" title="Over kapacitet"><span th:text="${myWeek.load.label}">50,0 / 37,0 t</span><span>, over kapacitet. Tal med din projektleder.</span></span>
+                    </p>
+                    <table class="table">
+                        <thead>
+                        <tr>
+                            <th class="table__head" scope="col">Opgave</th>
+                            <th class="table__head" scope="col">Projekt</th>
+                            <th class="table__head" scope="col">Kompetence</th>
+                            <th class="table__head" scope="col">Deadline</th>
+                            <th class="table__head" scope="col">Status</th>
+                            <th class="table__head" scope="col">Timer i ugen</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <tr th:each="t : ${myWeek.tasks}">
+                            <td class="table__cell"><a th:href="@{/projects/{id}(id=${t.projectId})}" th:text="${t.task.parentTaskId != null} ? |↳ ${t.task.name}| : ${t.task.name}">Skitse af kurven</a></td>
+                            <td class="table__cell" th:text="${t.projectName}">Ny webshop</td>
+                            <td class="table__cell">
+                                <span class="competence" th:if="${t.competenceName != null}" th:text="${t.competenceName}">Frontend</span>
+                                <span class="text-muted" th:if="${t.competenceName == null}">–</span>
+                            </td>
+                            <td class="table__cell" th:text="${#temporals.format(t.task.deadline, 'dd.MM.yyyy')}">12.01.2027</td>
+                            <td class="table__cell" th:text="${t.task.status.label}">I gang</td>
+                            <td class="table__cell" th:text="${t.hoursLabel}">4,3 t</td>
+                        </tr>
+                        </tbody>
+                    </table>
+                    <p class="form__hint">Timer fordelt ligeligt over arbejdsdagene til deadline. Deler du en opgave med andre, tæller din andel.</p>
+                </div>
+            </section>
+
+            <p class="text-muted" th:if="${projects.isEmpty()}"
+               th:text="${myWeek != null} ? 'Du er ikke tildelt opgaver i nogen projekter endnu.' : 'Du har ingen projekter endnu.'">Du har ingen projekter endnu.</p>
+
+            <!-- One row per project: total hours (US9) and hours per working day until the deadline (US10) -->
+            <ul class="item-list" th:unless="${projectOverviews.isEmpty()}">
+                <li class="item" th:each="po : ${projectOverviews}">
+                    <div>
+                        <h2 class="item__title">
+                            <a class="item__title" th:href="@{/projects/{id}(id=${po.project.id})}"
+                               th:text="${po.project.name}">Nyt parcelhus</a>
+                        </h2>
+                        <p class="item__meta"
+                           th:text="|${#temporals.format(po.project.startDate, 'dd.MM.yyyy')} – ${#temporals.format(po.project.deadline, 'dd.MM.yyyy')}|">01.03.2027 – 28.05.2027</p>
+                        <!-- F4: the project's status, as the share of its hours that are "Færdig" -->
+                        <div class="progress">
+                            <span th:text="|Færdig ${po.donePercent} %|">Færdig 40 %</span>
+                            <progress class="progress__bar" max="100" th:value="${po.donePercent}">40 %</progress>
+                        </div>
+                    </div>
+                    <div class="item__hours">
+                        <span class="item__hours-value" th:text="|${po.hours} t|">18 t</span>
+                        <span class="item__hours-rate">Samlet tid</span>
+                    </div>
+                    <div class="item__hours">
+                        <span class="item__hours-value"
+                              th:classappend="${po.dailyNeed.overdue} ? 'text-danger'"
+                              th:text="${po.dailyNeed.label}">3,5 t/dag</span>
+                        <span class="item__hours-rate">Dagligt behov</span>
+                    </div>
+                </li>
+            </ul>
+        </main>
+        <footer th:replace="~{fragments/layout :: footer}"></footer>
+    </div>
+</div>
+</body>
+</html>

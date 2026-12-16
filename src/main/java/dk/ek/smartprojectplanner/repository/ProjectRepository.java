@@ -12,16 +12,38 @@ import java.sql.PreparedStatement;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
-/** SQL for the project table. */
+/**
+ * SQL for the project table.
+ */
 @Repository
 public class ProjectRepository {
 
     private static final String INSERT =
             "INSERT INTO project (manager_id, name, description, start_date, deadline) VALUES (?, ?, ?, ?, ?)";
+
+    private static final String UPDATE =
+            "UPDATE project SET name = ?, description = ?, start_date = ?, deadline = ? WHERE id = ?";
+
+    private static final String DELETE =
+            "DELETE FROM project WHERE id = ?";
+
     private static final String SELECT_BY_MANAGER =
             "SELECT id, manager_id, name, description, start_date, deadline FROM project "
                     + "WHERE manager_id = ? ORDER BY deadline, id";
+
+    // "Mine projekter" for an employee: every project where they are assigned to a task or subtask
+    private static final String SELECT_BY_ASSIGNEE =
+            "SELECT DISTINCT p.id, p.manager_id, p.name, p.description, p.start_date, p.deadline FROM project p "
+                    + "JOIN sub_project sp ON sp.project_id = p.id "
+                    + "JOIN task t ON t.sub_project_id = sp.id "
+                    + "JOIN task_user tu ON tu.task_id = t.id "
+                    + "WHERE tu.user_id = ? ORDER BY p.deadline, p.id";
+
+    private static final String SELECT_BY_ID =
+            "SELECT id, manager_id, name, description, start_date, deadline FROM project WHERE id = ?";
+
 
     private static final RowMapper<Project> PROJECT_MAPPER = (rs, rowNum) -> new Project(
             rs.getInt("id"),
@@ -58,6 +80,28 @@ public class ProjectRepository {
     }
 
     /**
+     * Updates a project's name, description, start date and deadline.
+     * The manager is never changed.
+     *
+     * @param project the project with its new values; its id decides which project is updated
+     */
+    public void update(Project project) {
+        jdbcTemplate.update(UPDATE, project.getName(), project.getDescription(), project.getStartDate(),
+                project.getDeadline(), project.getId());
+    }
+
+    /**
+     * Deletes a project. Its subprojects, tasks, subtasks and assignments are deleted with it,
+     * because the foreign keys in schema.sql use ON DELETE CASCADE.
+     * An id no project has deletes nothing and throws no exception, so the service checks that the project exists first.
+     *
+     * @param id the id of the project to delete
+     */
+    public void deleteById(int id) {
+        jdbcTemplate.update(DELETE, id);
+    }
+
+    /**
      * Finds all projects managed by one user, earliest deadline first.
      *
      * @param managerId the logged-in user's id
@@ -65,5 +109,28 @@ public class ProjectRepository {
      */
     public List<Project> findByManagerId(int managerId) {
         return jdbcTemplate.query(SELECT_BY_MANAGER, PROJECT_MAPPER, managerId);
+    }
+
+    /**
+     * Finds the projects an employee is assigned to tasks in, earliest deadline first. Each project once,
+     * however many of its tasks the employee is on.
+     *
+     * @param userId the employee's id
+     * @return the projects; an empty list if the employee isn't assigned to anything
+     */
+    public List<Project> findByAssignee(int userId) {
+        return jdbcTemplate.query(SELECT_BY_ASSIGNEE, PROJECT_MAPPER, userId);
+    }
+
+    /**
+     * Finds one project by its id.
+     *
+     * @param id the project's id
+     * @return the project, or empty if no project has that id
+     */
+    public Optional<Project> findById(int id) {
+        return jdbcTemplate.query(SELECT_BY_ID, PROJECT_MAPPER, id)
+                .stream()
+                .findFirst();
     }
 }

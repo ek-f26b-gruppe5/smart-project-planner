@@ -76,6 +76,7 @@
     --counter-size: 2rem;
     --avatar-size: 1.625rem;
     --progress-height: 0.5rem;
+    --table-min-width: 56rem;
 }
 
 
@@ -342,6 +343,12 @@ a {
     background-color: var(--color-primary-hover);
 }
 
+/* A primary button whose panel is open, e.g. "+ Ny medarbejder" while creating */
+.btn--primary.btn--pressed {
+    background-color: var(--color-primary-hover);
+    border-color: var(--color-primary-hover);
+}
+
 .btn--danger {
     color: var(--color-danger);
     border-color: var(--color-danger);
@@ -350,6 +357,14 @@ a {
 .btn--small {
     padding: var(--space-2xs) var(--space-sm);
     font-size: var(--font-size-small);
+}
+
+/* A button that can't be used yet, e.g. "Gem" before its endpoint exists, or deleting yourself */
+.btn[disabled] {
+    color: var(--color-text-faint);
+    border-color: var(--color-border-soft);
+    background-color: var(--color-background);
+    cursor: not-allowed;
 }
 
 .btn--link {
@@ -366,6 +381,11 @@ a {
     background-color: var(--color-background);
     border: var(--border-width-strong) solid var(--color-border);
     border-radius: var(--radius-large);
+}
+
+/* The card being edited in the side panel, e.g. a subproject on the project page (US7) */
+.card--selected {
+    background-color: var(--color-surface);
 }
 
 /* 4.3 Breadcrumbs: chips in the topbar, the current page is filled */
@@ -472,6 +492,9 @@ a {
     display: flex;
     flex-direction: column;
     gap: var(--space-sm);
+    margin: 0;
+    padding: 0;
+    list-style: none;
 }
 
 .item {
@@ -800,7 +823,229 @@ a {
     text-align: center;
 }
 
-/* 4.15 Small screens: components in one column */
+/* 4.15 Table extras: a framed box that scrolls sideways on small screens */
+.table-box {
+    overflow-x: auto;
+    border: var(--border-width-strong) solid var(--color-border);
+    border-radius: var(--radius-large);
+}
+
+.table--wide {
+    min-width: var(--table-min-width);
+}
+
+.table__row--selected .table__cell {
+    background-color: var(--color-surface);
+}
+
+.table tbody tr:last-child .table__cell {
+    border-bottom: 0;
+}
+
+.table__actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--space-xs);
+}
+
+/* A person in a table: avatar with initials, then the name */
+.person {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    font-weight: var(--font-weight-medium);
+    white-space: nowrap;
+}
+
+.table .pill {
+    white-space: nowrap;
+}
+
+/* Compact: next to a side panel, the secondary columns are hidden */
+.table--compact {
+    min-width: 0;
+}
+
+.table--compact .table__col--secondary {
+    display: none;
+}
+
+/* 4.16 Competences: a competence shown as a small text chip */
+.competence {
+    display: inline-flex;
+    align-items: center;
+    padding: 0 var(--space-sm);
+    border: var(--border-width-strong) solid var(--color-border);
+    border-radius: var(--radius);
+    font-size: var(--font-size-xsmall);
+    font-weight: var(--font-weight-medium);
+    white-space: nowrap;
+}
+
+/* US15: an assignee who lacks the task's competence. Dashed, like the other warnings, with a sign in the corner */
+.avatar--warning {
+    position: relative;
+    border-style: dashed;
+    border-width: var(--border-width-strong);
+}
+
+.avatar--warning::after {
+    content: "⚠";
+    position: absolute;
+    top: -0.5rem;
+    right: -0.5rem;
+    font-size: var(--font-size-xsmall);
+}
+
+/* US15: a short warning in a line of text, e.g. "Mangler UX-design" on the Tildel page */
+.warning-text {
+    font-size: var(--font-size-small);
+}
+
+.warning-text::before {
+    content: "⚠ ";
+}
+
+/* US16: the week the workload shows, on the dashboard: arrows, the week, and "Gå til uge" */
+.week-nav {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-sm);
+    margin-bottom: var(--space-md);
+}
+
+.week-nav__form {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+    margin-left: auto;
+}
+
+.week-nav__input {
+    width: 5.5rem;
+}
+
+/* US16: the workload on the dashboard: the week navigation, then two cards side by side (stacked when narrow) */
+.workload {
+    margin-bottom: var(--space-lg);
+}
+
+/* US16: the dashboard's "Kræver handling": one line per task, with the Tildel button at the end */
+.action-list {
+    margin-bottom: var(--space-md);
+}
+
+.action-list__items {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.action-list__item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-sm);
+    padding: var(--space-sm) 0;
+    border-bottom: var(--border-width) solid var(--color-border);
+    font-size: var(--font-size-small);
+}
+
+.action-list__item:last-child {
+    border-bottom: none;
+}
+
+.action-list__action {
+    margin-left: auto;
+}
+
+.workload__cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr));
+    gap: var(--space-md);
+}
+
+.workload__title {
+    font-size: var(--font-size-large);
+    margin-top: 0;
+}
+
+/* 4.17 Panel: the side panel next to a table, e.g. "Rediger medarbejder" */
+.panel {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-md);
+}
+
+.panel__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-sm);
+}
+
+.panel__title {
+    margin: 0;
+}
+
+.panel__group {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-sm);
+    min-width: 0;
+    margin: 0;
+    padding: var(--space-md) 0 0;
+    border: 0;
+    border-top: var(--border-width-strong) solid var(--color-border);
+}
+
+.panel__group-title {
+    margin: 0;
+    padding: 0;
+    font-size: var(--font-size-xsmall);
+    font-weight: var(--font-weight-medium);
+    text-transform: uppercase;
+    color: var(--color-text-muted);
+}
+
+.panel__fact {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xs);
+}
+
+.panel__list {
+    margin: 0;
+    padding-left: var(--space-lg);
+    font-size: var(--font-size-small);
+}
+
+/* The panel is narrow: the buttons wrap instead of running out of it */
+.panel__actions {
+    flex-wrap: wrap;
+}
+
+.panel__actions .btn {
+    white-space: nowrap;
+}
+
+.panel__buttons {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--space-sm);
+    margin-left: auto;
+}
+
+/* A checkbox with its label on the same line */
+.check {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+}
+
+/* 4.18 Small screens: components in one column */
 @media (max-width: 56rem) {
     .split,
     .form__row,
@@ -815,6 +1060,17 @@ a {
 
 .text-muted {
     color: var(--color-text-muted);
+}
+
+/* A subproject's numbers side by side in its card head: total hours and hours per day (US10) */
+.section__numbers {
+    display: flex;
+    gap: var(--space-lg);
+}
+
+/* A deadline that has passed with work left (US10) */
+.text-danger {
+    color: var(--color-danger);
 }
 
 .visually-hidden {

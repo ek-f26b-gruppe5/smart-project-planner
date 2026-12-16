@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="da" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Opret delprojekt')}"><title>Opret delprojekt</title></head>
+<body>
+<div class="app">
+    <aside th:replace="~{fragments/page :: sidebar('projects')}"></aside>
+    <div class="app__main">
+        <header th:replace="~{fragments/page :: topbar(~{::crumbs})}">
+            <nav th:fragment="crumbs" aria-label="Brødkrummer">
+                <ol class="crumbs">
+                    <li><a class="crumbs__link" th:href="@{/projects}">Projekter</a></li>
+                    <li><a class="crumbs__link" th:href="@{/projects/{id}(id=${project.id})}" th:text="${project.name}">Projekt</a></li>
+                    <li><span class="crumbs__current" aria-current="page">Opret delprojekt</span></li>
+                </ol>
+            </nav>
+        </header>
+        <main class="app__content page">
+            <div class="page__head">
+                <div>
+                    <h1 class="page__title">Opret delprojekt</h1>
+                    <p class="page__subtitle" th:text="|I projektet: ${project.name}|">I projektet: Nyt parcelhus</p>
+                </div>
+            </div>
+
+            <form class="card form" method="post"
+                  th:action="@{/projects/{id}/subprojects(id=${project.id})}" th:object="${subProject}">
+                <th:block th:if="${error}"><p th:replace="~{fragments/layout :: error(${error})}"></p></th:block>
+
+                <div class="form__field">
+                    <label class="form__label" for="name">Navn <span class="form__required">*</span></label>
+                    <input class="form__input" type="text" th:field="*{name}" required maxlength="100">
+                </div>
+
+                <div class="form__row">
+                    <div class="form__field">
+                        <label class="form__label" for="startDate">Startdato <span class="form__required">*</span></label>
+                        <input class="form__input" type="date" th:field="*{startDate}" required>
+                    </div>
+                    <div class="form__field">
+                        <label class="form__label" for="deadline">Deadline <span class="form__required">*</span></label>
+                        <input class="form__input" type="date" th:field="*{deadline}" required>
+                    </div>
+                </div>
+                <p class="form__hint"
+                   th:text="|Projektets periode: ${#temporals.format(project.startDate, 'dd.MM.yyyy')} – ${#temporals.format(project.deadline, 'dd.MM.yyyy')}|">Projektets periode: 01.03.2027 – 28.05.2027</p>
+
+                <div class="form__field">
+                    <label class="form__label" for="status">Status</label>
+                    <select class="form__input" th:field="*{status}">
+                        <option th:each="s : ${statuses}" th:value="${s}" th:text="${s.label}">Ikke startet</option>
+                    </select>
+                </div>
+
+                <div class="form__actions">
+                    <a class="btn" th:href="@{/projects/{id}(id=${project.id})}">Annullér</a>
+                    <button class="btn btn--primary" type="submit">Gem</button>
+                </div>
+            </form>
+        </main>
+        <footer th:replace="~{fragments/layout :: footer}"></footer>
+    </div>
+</div>
+</body>
+</html>
