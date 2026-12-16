@@ -7,7 +7,7 @@ A project manager breaks a project into subprojects, tasks and subtasks, gives e
 - the hours per working day needed to meet each deadline;
 - each employee's and each competence's workload per week, with warnings when someone is overbooked or lacks a required competence.
 
-**Live application:** https://smart-project-planner-gruppe5.azurewebsites.net
+**Live application:** [https://smart-project-planner-gruppe5.azurewebsites.net](https://smart-project-planner-gruppe5-fjg8cchyasdse4ek.swedencentral-01.azurewebsites.net/)
 (Azure Free tier: the first request after a quiet period can take 30–60 seconds while the app starts.)
 
 ## Features
