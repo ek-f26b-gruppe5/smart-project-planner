@@ -1,3 +1,5 @@
+## Beslutningsflow-diagram
+
 ```mermaid
 flowchart TD
     Start([Start: Bruger logger ind]) --> CheckRolle{Hvilken rolle har brugeren?}
