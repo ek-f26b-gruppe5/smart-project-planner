@@ -1,4 +1,4 @@
-## Domæne-diagram
+## Domæne-model
 
 ```mermaid
 classDiagram
@@ -16,7 +16,6 @@ classDiagram
         +beskrivelse
         +startDato
         +deadline
-        +timer
     }
 
     class Delprojekt {
