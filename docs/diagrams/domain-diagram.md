@@ -1,4 +1,4 @@
-##Domæne Model
+## Domæne-diagram
 
 ```mermaid
 classDiagram
