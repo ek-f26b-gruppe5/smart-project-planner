@@ -76,12 +76,3 @@ CREATE TABLE IF NOT EXISTS employee_competence (
     CONSTRAINT fk_employee_competence_user       FOREIGN KEY (user_id) REFERENCES app_user (id) ON DELETE CASCADE,
     CONSTRAINT fk_employee_competence_competence FOREIGN KEY (competence_id) REFERENCES competence (id) ON DELETE CASCADE
 );
-
--- The list itself, from the case (Alpha Solutions, iteration 2). Fixed ids, so other data can refer to them.
--- INSERT IGNORE skips rows that are already there, so the script can run again
-INSERT IGNORE INTO competence (id, name) VALUES
-    (1, 'Projektledelse'),
-    (2, 'UX-design'),
-    (3, 'Frontend'),
-    (4, 'Integration'),
-    (5, 'Test');
