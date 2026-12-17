@@ -448,7 +448,7 @@ class SubProjectServiceTest {
         verifyNoInteractions(subProjectRepository, projectRepository, taskRepository);
     }
 
-    // ---------- delete ----------
+    // ---------- ./ ----------
 
     /**
      * An employee tries to delete a subproject → ForbiddenException, and no repository is touched.
