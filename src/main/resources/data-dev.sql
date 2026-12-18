@@ -99,12 +99,3 @@ UPDATE task SET deadline = DATE_ADD(CURDATE(), INTERVAL 6 DAY) WHERE id = 201;
 UPDATE task SET deadline = DATE_ADD(CURDATE(), INTERVAL 10 DAY) WHERE id = 202;
 UPDATE task SET deadline = DATE_ADD(CURDATE(), INTERVAL 5 DAY) WHERE id = 203;
 UPDATE task SET deadline = DATE_ADD(CURDATE(), INTERVAL 8 DAY) WHERE id = 204;
-
--- The list itself, from the case (Alpha Solutions, iteration 2). Fixed ids, so other data can refer to them.
--- INSERT IGNORE skips rows that are already there, so the script can run again
-INSERT IGNORE INTO competence (id, name) VALUES
-    (1, 'Projektledelse'),
-    (2, 'UX-design'),
-    (3, 'Frontend'),
-    (4, 'Integration'),
-    (5, 'Test');
